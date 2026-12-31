@@ -34,6 +34,24 @@ public sealed class ProcessTracker
     public ProcessInfo? Find(ProcessKey key) => _entries.GetValueOrDefault(key)?.Info;
 
     /// <summary>
+    /// Der jüngste Prozess mit dieser PID, der bis <paramref name="timeUtc"/> erstellt wurde. Die Zuordnung ist
+    /// exakt, wenn er da noch lebte, sonst abgeleitet; ohne Treffer unbekannt.
+    /// </summary>
+    public (ProcessKey? Key, AttributionQuality Quality) FindByProcessId(int processId, DateTime timeUtc)
+    {
+        var entry = _byProcessId.GetValueOrDefault(processId)?
+            .Where(candidate => candidate.Info.Key.CreatedUtc <= timeUtc)
+            .MaxBy(candidate => candidate.Info.Key.CreatedUtc);
+        if (entry is null)
+        {
+            return (null, AttributionQuality.Unknown);
+        }
+
+        var alive = entry.Info.EndedUtc is null || entry.Info.EndedUtc >= timeUtc;
+        return (entry.Info.Key, alive ? AttributionQuality.Exact : AttributionQuality.Inferred);
+    }
+
+    /// <summary>
     /// Vor jedem angeforderten Bestand aufrufen. Laufend geglaubte Prozesse, die darin fehlen, werden nach
     /// <see cref="RundownDuration"/> von <see cref="Tick"/> als beendet markiert.
     /// </summary>

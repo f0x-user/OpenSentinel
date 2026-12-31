@@ -7,7 +7,18 @@ public enum GapKind
     EventsDropped,
     ReadError,
     CommandLinesUnavailable,
+    InventoryUnavailable,
+    StateEvicted,
+}
+
+/// <summary>Welche Überwachung von einer Lücke betroffen ist.</summary>
+public enum GapSource
+{
+    Process,
+    File,
+    Registry,
 }
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>
-public sealed record MonitoringGap(DateTime TimeUtc, GapKind Kind, long Count, string Text, DateTime? EndUtc = null);
+public sealed record MonitoringGap(
+    DateTime TimeUtc, GapKind Kind, long Count, string Text, DateTime? EndUtc = null, GapSource Source = GapSource.Process);

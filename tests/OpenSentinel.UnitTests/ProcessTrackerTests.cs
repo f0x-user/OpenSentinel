@@ -216,6 +216,20 @@ public class ProcessTrackerTests
         Assert.NotNull(_tracker.Find(new ProcessKey(1, T0)));
     }
 
+    [Fact]
+    public void Process_is_found_by_process_id_and_time()
+    {
+        Apply(Start(100, T0));
+        Apply(Stop(100, T0, T0.AddSeconds(1), 0));
+        Apply(Start(100, T0.AddSeconds(5)));
+
+        Assert.Equal((new ProcessKey(100, T0), AttributionQuality.Exact), _tracker.FindByProcessId(100, T0.AddSeconds(1)));
+        Assert.Equal((new ProcessKey(100, T0), AttributionQuality.Inferred), _tracker.FindByProcessId(100, T0.AddSeconds(3)));
+        Assert.Equal((new ProcessKey(100, T0.AddSeconds(5)), AttributionQuality.Exact), _tracker.FindByProcessId(100, T0.AddHours(1)));
+        Assert.Equal((null, AttributionQuality.Unknown), _tracker.FindByProcessId(100, T0.AddTicks(-1)));
+        Assert.Equal((null, AttributionQuality.Unknown), _tracker.FindByProcessId(101, T0));
+    }
+
     private IReadOnlyList<ProcessInfo> Apply(ProcessEvent processEvent) => _tracker.Apply(processEvent, T0);
 
     private ProcessInfo Find(int processId, DateTime created) => _tracker.Find(new ProcessKey(processId, created))!;

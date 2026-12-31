@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Abweichend vom Projektnamen, sonst verdeckt der Namensraum die .NET-Klasse „Registry“. -->
+    <RootNamespace>OpenSentinel.RegistryMonitoring</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup>
     <!-- Abweichend vom Projektnamen, sonst verdeckt der Namensraum die gleichnamige .NET-Klasse. -->
     <RootNamespace>OpenSentinel.RegistryMonitoring</RootNamespace>
   </PropertyGroup>

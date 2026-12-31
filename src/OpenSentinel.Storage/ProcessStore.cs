@@ -1,14 +1,15 @@
 using Microsoft.Data.Sqlite;
+using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
 
 namespace OpenSentinel.Storage;
 
-/// <summary>SQLite-Ablage der Prozesse und Überwachungslücken. Genau ein Schreiber, nicht threadsicher.</summary>
-public sealed class ProcessStore : IDisposable
+/// <summary>SQLite-Ablage der Prozesse, Aktivitäten und Überwachungslücken. Genau ein Schreiber, nicht threadsicher.</summary>
+public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private const int DeleteBatch = 100;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
 
@@ -53,7 +54,11 @@ public sealed class ProcessStore : IDisposable
         }
     }
 
-    public void Save(IReadOnlyCollection<ProcessInfo> processes, IReadOnlyCollection<MonitoringGap> gaps)
+    public void Save(
+        IReadOnlyCollection<ProcessInfo> processes,
+        IReadOnlyCollection<MonitoringGap> gaps,
+        IReadOnlyCollection<FileActivity>? files = null,
+        IReadOnlyCollection<RegistryActivity>? registry = null)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(gaps);
@@ -64,16 +69,18 @@ public sealed class ProcessStore : IDisposable
             foreach (var gap in gaps)
             {
                 using var command = Command(
-                    "INSERT INTO monitoring_gaps (time, kind, count, text, end_time) VALUES ($time, $kind, $count, $text, $end)",
+                    "INSERT INTO monitoring_gaps (time, kind, count, text, end_time, source) VALUES ($time, $kind, $count, $text, $end, $source)",
                     transaction,
                     ("$time", gap.TimeUtc.ToFileTimeUtc()),
                     ("$kind", (int)gap.Kind),
                     ("$count", gap.Count),
                     ("$text", gap.Text),
-                    ("$end", gap.EndUtc?.ToFileTimeUtc()));
+                    ("$end", gap.EndUtc?.ToFileTimeUtc()),
+                    ("$source", (int)gap.Source));
                 command.ExecuteNonQuery();
             }
 
+            SaveActivities(files ?? [], registry ?? [], transaction);
             transaction.Commit();
         }
 
@@ -120,10 +127,12 @@ public sealed class ProcessStore : IDisposable
         return close.Count;
     }
 
-    /// <summary>Löscht beendete Prozesse und Lücken jenseits der Aufbewahrungszeit.</summary>
+    /// <summary>Löscht Aktivitäten, beendete Prozesse und Lücken jenseits der Aufbewahrungszeit.</summary>
     public void ApplyRetention(DateTime nowUtc)
     {
         var cutoff = (nowUtc - _retention).ToFileTimeUtc();
+        Execute("DELETE FROM file_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
+        Execute("DELETE FROM registry_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
         _nextRetention = nowUtc + RetentionInterval;
@@ -133,7 +142,7 @@ public sealed class ProcessStore : IDisposable
     {
         using var command = Command("""
             SELECT pid, created, sequence, parent_pid, parent_created, parent_key_pid, attribution, session_id, is_elevated,
-                   image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note
+                   image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note, image_confirmed
             FROM processes ORDER BY created, pid
             """);
         using var reader = command.ExecuteReader();
@@ -155,7 +164,12 @@ public sealed class ProcessStore : IDisposable
                 ExitCode = reader.IsDBNull(12) ? null : reader.GetInt32(12),
                 Inspection = reader.IsDBNull(14)
                     ? null
-                    : new FileInspection(Text(reader, 13), (SignatureStatus)reader.GetInt32(14), Text(reader, 15), Text(reader, 16)),
+                    : new FileInspection(
+                        Text(reader, 13),
+                        (SignatureStatus)reader.GetInt32(14),
+                        Text(reader, 15),
+                        Text(reader, 16),
+                        !reader.IsDBNull(17) && reader.GetBoolean(17)),
             });
         }
 
@@ -164,7 +178,7 @@ public sealed class ProcessStore : IDisposable
 
     public IReadOnlyList<MonitoringGap> ReadGaps()
     {
-        using var command = Command("SELECT time, kind, count, text, end_time FROM monitoring_gaps ORDER BY time, id");
+        using var command = Command("SELECT time, kind, count, text, end_time, source FROM monitoring_gaps ORDER BY time, id");
         using var reader = command.ExecuteReader();
         var result = new List<MonitoringGap>();
         while (reader.Read())
@@ -174,13 +188,19 @@ public sealed class ProcessStore : IDisposable
                 (GapKind)reader.GetInt32(1),
                 reader.GetInt64(2),
                 reader.GetString(3),
-                reader.IsDBNull(4) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(4))));
+                reader.IsDBNull(4) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(4)),
+                (GapSource)reader.GetInt32(5)));
         }
 
         return result;
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        _fileUpsert?.Dispose();
+        _registryUpsert?.Dispose();
+        _connection.Dispose();
+    }
 
     private void Initialize()
     {
@@ -200,14 +220,26 @@ public sealed class ProcessStore : IDisposable
 
         Execute("PRAGMA journal_mode = WAL");
         Execute("PRAGMA synchronous = NORMAL");
-        if (version != 0)
+        if (version == SchemaVersion)
         {
             return;
         }
 
+        // Anlegen und Umstellen in einer Transaktion: Nach einem Abbruch bleibt der alte Stand.
         using var transaction = _connection.BeginTransaction();
+        if (version == 0)
+        {
+            CreateSchema1(transaction);
+        }
+
+        MigrateToSchema2(transaction);
+        transaction.Commit();
+    }
+
+    private void CreateSchema1(SqliteTransaction transaction)
+    {
         using var command = Command(
-            $"""
+            """
             CREATE TABLE processes (
                 pid INTEGER NOT NULL,
                 created INTEGER NOT NULL,
@@ -237,11 +269,9 @@ public sealed class ProcessStore : IDisposable
                 text TEXT NOT NULL,
                 end_time INTEGER
             );
-            PRAGMA user_version = {SchemaVersion};
             """,
             transaction);
         command.ExecuteNonQuery();
-        transaction.Commit();
     }
 
     // Bekannte Angaben werden nicht durch fehlende überschrieben. Ende und Exitcode folgen immer dem neuen Stand.
@@ -252,9 +282,9 @@ public sealed class ProcessStore : IDisposable
             using var command = Command(
                 """
                 INSERT INTO processes (pid, created, sequence, parent_pid, parent_created, parent_key_pid, attribution, session_id,
-                    is_elevated, image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note)
+                    is_elevated, image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note, image_confirmed)
                 VALUES ($pid, $created, $sequence, $parentPid, $parentCreated, $parentKeyPid, $attribution, $session,
-                    $elevated, $image, $commandLine, $ended, $exitCode, $sha256, $status, $signer, $note)
+                    $elevated, $image, $commandLine, $ended, $exitCode, $sha256, $status, $signer, $note, $confirmed)
                 ON CONFLICT (pid, created) DO UPDATE SET
                     sequence = COALESCE(excluded.sequence, sequence),
                     parent_pid = COALESCE(excluded.parent_pid, parent_pid),
@@ -270,6 +300,7 @@ public sealed class ProcessStore : IDisposable
                     sha256 = CASE WHEN excluded.signature_status IS NULL THEN sha256 ELSE excluded.sha256 END,
                     signer = CASE WHEN excluded.signature_status IS NULL THEN signer ELSE excluded.signer END,
                     inspection_note = CASE WHEN excluded.signature_status IS NULL THEN inspection_note ELSE excluded.inspection_note END,
+                    image_confirmed = CASE WHEN excluded.signature_status IS NULL THEN image_confirmed ELSE excluded.image_confirmed END,
                     signature_status = COALESCE(excluded.signature_status, signature_status)
                 """,
                 transaction,
@@ -289,7 +320,8 @@ public sealed class ProcessStore : IDisposable
                 ("$sha256", process.Inspection?.Sha256),
                 ("$status", (int?)process.Inspection?.SignatureStatus),
                 ("$signer", process.Inspection?.Signer),
-                ("$note", process.Inspection?.Note));
+                ("$note", process.Inspection?.Note),
+                ("$confirmed", process.Inspection?.ImageConfirmed));
             command.ExecuteNonQuery();
         }
     }
@@ -310,7 +342,13 @@ public sealed class ProcessStore : IDisposable
         var target = _maxBytes / 10 * 9;
         while ((Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size") > target)
         {
-            // Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein beendeter Prozess mehr übrig ist.
+            // Zuerst die ältesten Aktivitäten. Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein
+            // beendeter Prozess mehr übrig ist.
+            if (DeleteOldestActivities() > 0)
+            {
+                continue;
+            }
+
             var deleted = Execute(
                 "DELETE FROM processes WHERE rowid IN (SELECT rowid FROM processes WHERE ended IS NOT NULL ORDER BY ended LIMIT $limit)",
                 ("$limit", DeleteBatch));

@@ -1,7 +1,10 @@
 using System.Data.Common;
+using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.ETW;
+using OpenSentinel.FileSystem;
 using OpenSentinel.Processes;
+using OpenSentinel.RegistryMonitoring;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.Service;
@@ -14,11 +17,17 @@ internal sealed class ProcessRecorder(
     ILogger logger)
 {
     private const int MaxUnsaved = 20_000;
+    private const int MaxUnsavedActivities = 100_000;
+    private const int ActivityBatch = 10_000;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(1);
 
     private readonly ProcessTracker _tracker = new();
     private readonly Dictionary<ProcessKey, ProcessInfo> _unsaved = [];
     private readonly List<MonitoringGap> _gaps = [];
+    private readonly ActivityAggregator _activities = new(Environment.ProcessId, ActivityAggregator.SystemDirectories());
+    private readonly FileClassifier _fileClassifier = new();
+    private List<FileActivity> _unsavedFiles = [];
+    private List<RegistryActivity> _unsavedRegistry = [];
     private DateTime _nextFlush;
     private DateTime? _rundownRequested;
     private bool _openRecordsClosed;
@@ -45,6 +54,23 @@ internal sealed class ProcessRecorder(
         {
             Collect(_tracker.SetInspection(info.Key, new FileInspection(null, SignatureStatus.NotChecked, null, "Prüfwarteschlange voll.")));
         }
+    }
+
+    /// <summary>Ordnet einen Dateizugriff dem Prozess zu, der zu seiner Zeit die PID hatte.</summary>
+    public void Handle(FileAccessRecord record)
+    {
+        record = record with { Path = paths.Resolve(record.Path), NewPath = paths.Resolve(record.NewPath) };
+        var (key, quality) = _tracker.FindByProcessId(record.ProcessId, record.FirstUtc);
+        // Beim Umbenennen zählt die genauere der beiden Kategorien.
+        var before = _fileClassifier.Classify(record.Path);
+        var after = _fileClassifier.Classify(record.NewPath);
+        _activities.Add(record, key?.CreatedUtc, Weaker(record.Attribution, quality), before > after ? before : after);
+    }
+
+    public void Handle(RegistryAccessRecord record)
+    {
+        var (key, quality) = _tracker.FindByProcessId(record.ProcessId, record.TimeUtc);
+        _activities.Add(record, key?.CreatedUtc, quality, RegistryClassifier.Classify(record.Path, record.ValueName));
     }
 
     public void AddGap(MonitoringGap gap)
@@ -79,7 +105,13 @@ internal sealed class ProcessRecorder(
             }
         }
 
-        if (nowUtc >= _nextFlush || _unsaved.Count >= 1000)
+        FlushIfDue(nowUtc);
+    }
+
+    /// <summary>Speichert, wenn es Zeit ist oder viel ansteht; ohne den Prozessstand zu verändern.</summary>
+    public void FlushIfDue(DateTime nowUtc)
+    {
+        if (nowUtc >= _nextFlush || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch)
         {
             Flush();
             _nextFlush = nowUtc + FlushInterval;
@@ -88,26 +120,34 @@ internal sealed class ProcessRecorder(
 
     public bool Flush()
     {
-        if (_unsaved.Count == 0 && _gaps.Count == 0)
+        var (files, registry) = _activities.Take();
+        _unsavedFiles.AddRange(files);
+        _unsavedRegistry.AddRange(registry);
+        var activities = _unsavedFiles.Count + _unsavedRegistry.Count;
+        if (_unsaved.Count == 0 && _gaps.Count == 0 && activities == 0)
         {
             return true;
         }
 
-        var saved = Guard(() => store.Save(_unsaved.Values, _gaps));
+        var saved = Guard(() => store.Save(_unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry));
         // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt.
-        if (saved || _unsaved.Count + _gaps.Count > MaxUnsaved)
+        if (saved || _unsaved.Count + _gaps.Count > MaxUnsaved || activities > MaxUnsavedActivities)
         {
             if (!saved)
             {
-                ServiceLog.DataDiscarded(logger, _unsaved.Count + _gaps.Count);
+                ServiceLog.DataDiscarded(logger, _unsaved.Count + _gaps.Count + activities);
             }
 
             _unsaved.Clear();
             _gaps.Clear();
+            _unsavedFiles = [];
+            _unsavedRegistry = [];
         }
 
         return saved;
     }
+
+    private static AttributionQuality Weaker(AttributionQuality left, AttributionQuality right) => left < right ? left : right;
 
     private void Collect(IReadOnlyList<ProcessInfo> changed)
     {

@@ -1,0 +1,22 @@
+using System.Threading.Channels;
+using OpenSentinel.Core.Processes;
+using OpenSentinel.FileSystem;
+using OpenSentinel.RegistryMonitoring;
+
+namespace OpenSentinel.Service;
+
+/// <summary>Übergabe von der Datei- und Registry-Überwachung an die Verarbeitungsschleife.</summary>
+internal sealed class ActivityBuffer
+{
+    // Muss die Wartezeit von 3 s auch unter Last überbrücken.
+    private const int Capacity = 300_000;
+
+    public Channel<FileAccessRecord> Files { get; } = Channel.CreateBounded<FileAccessRecord>(Capacity);
+
+    public Channel<RegistryAccessRecord> Registry { get; } = Channel.CreateBounded<RegistryAccessRecord>(Capacity);
+
+    public Channel<MonitoringGap> Gaps { get; } = Channel.CreateUnbounded<MonitoringGap>();
+
+    /// <summary>Wahr, sobald gespeichert werden kann; falsch, wenn nicht überwacht wird.</summary>
+    public TaskCompletionSource<bool> Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+}

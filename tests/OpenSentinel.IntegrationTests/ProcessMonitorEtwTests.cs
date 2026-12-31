@@ -15,16 +15,7 @@ public sealed class ProcessMonitorEtwTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        if (Environment.IsPrivilegedProcess)
-        {
-            StopSession(_environment.SessionNames.CoreSession);
-            StopSession(_environment.SessionNames.SystemSession);
-        }
-
-        _environment.Dispose();
-    }
+    public void Dispose() => _environment.Dispose();
 
     [Fact]
     public async Task All_short_lived_processes_are_recorded_completely()
@@ -49,7 +40,7 @@ public sealed class ProcessMonitorEtwTests : IDisposable
         using (var host = _environment.BuildHost())
         {
             await StartAsync(host);
-            StopSession(_environment.SessionNames.CoreSession);
+            TestEnvironment.StopSession(_environment.SessionNames.CoreSession);
             await WaitForSessionsAsync();
             await RunTestProgramAsync(3);
             await StopAsync(host);
@@ -111,12 +102,6 @@ public sealed class ProcessMonitorEtwTests : IDisposable
         }
 
         await Task.Delay(TimeSpan.FromSeconds(1), Token);
-    }
-
-    private static void StopSession(string name)
-    {
-        using var session = TraceEventSession.GetActiveSession(name);
-        session?.Stop(noThrow: true);
     }
 
     private async Task RunTestProgramAsync(int children)

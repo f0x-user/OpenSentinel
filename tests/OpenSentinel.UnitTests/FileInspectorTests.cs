@@ -18,13 +18,61 @@ public sealed partial class FileInspectorTests : IDisposable
     public async Task Hash_and_signature_are_determined_in_the_background()
     {
         var path = Write("a.exe", "abc");
-        await using var inspector = new FileInspector(_verifier);
+        await using var inspector = new FileInspector(_verifier, imageMatches: (_, _) => true);
         var key = new ProcessKey(1, DateTime.UnixEpoch);
 
         Assert.True(inspector.TryEnqueue(key, path));
         var result = await inspector.Results.ReadAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal((key, new FileInspection(AbcHash, SignatureStatus.Valid, "Test", null)), result);
+        Assert.Equal((key, new FileInspection(AbcHash, SignatureStatus.Valid, "Test", null, ImageConfirmed: true)), result);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Result_is_not_confirmed_if_the_process_changes_but_is_kept(bool before, bool after)
+    {
+        var path = Write("a.exe", "abc");
+        var answers = new Queue<bool>([before, after]);
+        var checkedPaths = new List<string>();
+        await using var inspector = new FileInspector(_verifier, imageMatches: (_, checkedPath) =>
+        {
+            checkedPaths.Add(checkedPath);
+            return answers.Dequeue();
+        });
+
+        inspector.TryEnqueue(new ProcessKey(1, DateTime.UnixEpoch), path);
+        var (_, result) = await inspector.Results.ReadAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(result.ImageConfirmed);
+        Assert.Equal((AbcHash, SignatureStatus.Valid), (result.Sha256, result.SignatureStatus));
+        Assert.Contains("Nicht bestätigt", result.Note, StringComparison.Ordinal);
+        Assert.All(checkedPaths, checkedPath => Assert.Equal(path, checkedPath));
+    }
+
+    [Fact]
+    public async Task Process_is_asked_before_the_file_is_opened_and_after_the_check()
+    {
+        var path = Write("a.exe", "abc");
+        var steps = new List<string>();
+        _verifier.OnVerify = () => steps.Add("Signatur");
+        await using var inspector = new FileInspector(
+            _verifier,
+            file =>
+            {
+                steps.Add("Öffnen");
+                return File.OpenHandle(file);
+            },
+            imageMatches: (_, _) =>
+            {
+                steps.Add("Prozess");
+                return true;
+            });
+
+        inspector.TryEnqueue(new ProcessKey(1, DateTime.UnixEpoch), path);
+        await inspector.Results.ReadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Prozess", "Öffnen", "Signatur", "Prozess"], steps);
     }
 
     [Fact]

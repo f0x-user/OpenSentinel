@@ -34,7 +34,11 @@ public static class ServiceHost
         builder.Services.AddHostedService<SentinelWorker>();
         builder.Services.AddSingleton(new TraceSessionNames());
         builder.Services.AddSingleton<ISignatureVerifier, WinTrustSignatureVerifier>();
+        builder.Services.AddSingleton<ActivityBuffer>();
         builder.Services.AddHostedService<ProcessMonitor>();
+        // Nach der Prozessüberwachung: Der Host beendet in umgekehrter Reihenfolge, so wird noch alles verarbeitet.
+        builder.Services.AddHostedService<FileMonitor>();
+        builder.Services.AddHostedService<RegistryMonitor>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();

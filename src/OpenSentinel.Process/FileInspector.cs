@@ -31,6 +31,7 @@ public sealed class FileInspector : IAsyncDisposable
     private readonly Func<string, SafeFileHandle> _open;
     private readonly Func<string, DriveType> _driveType;
     private readonly TimeSpan _maxDuration;
+    private readonly Func<ProcessKey, string, bool> _imageMatches;
     private readonly Channel<(ProcessKey Key, string Path)> _requests = Channel.CreateBounded<(ProcessKey, string)>(10_000);
     private readonly Channel<(ProcessKey Key, string Path)> _largeRequests = Channel.CreateBounded<(ProcessKey, string)>(1_000);
     private readonly Channel<(ProcessKey Key, FileInspection Result)> _results = Channel.CreateUnbounded<(ProcessKey, FileInspection)>();
@@ -44,8 +45,10 @@ public sealed class FileInspector : IAsyncDisposable
         ISignatureVerifier? verifier = null,
         Func<string, SafeFileHandle>? open = null,
         Func<string, DriveType>? driveType = null,
-        TimeSpan? maxDuration = null)
+        TimeSpan? maxDuration = null,
+        Func<ProcessKey, string, bool>? imageMatches = null)
     {
+        _imageMatches = imageMatches ?? RunningImage.Matches;
         _verifier = verifier;
         _open = open ?? LocalFile.Open;
         _driveType = driveType ?? (root => new DriveInfo(root).DriveType);
@@ -156,6 +159,7 @@ public sealed class FileInspector : IAsyncDisposable
                 FileInspection? result;
                 try
                 {
+                    var confirmed = _imageMatches(key, path);
                     result = Inspect(path, deferAbove);
                     if (result is null)
                     {
@@ -166,6 +170,9 @@ public sealed class FileInspector : IAsyncDisposable
 
                         result = NotChecked("Prüfwarteschlange für große Dateien voll.");
                     }
+
+                    // Vor und nach der Prüfung: Dazwischen könnte die Datei ausgetauscht und neu gestartet worden sein.
+                    result = Bind(result, confirmed && _imageMatches(key, path));
                 }
                 catch (OperationCanceledException)
                 {
@@ -183,6 +190,14 @@ public sealed class FileInspector : IAsyncDisposable
         catch (OperationCanceledException)
         {
         }
+    }
+
+    private static FileInspection Bind(FileInspection result, bool confirmed)
+    {
+        const string Hint = "Nicht bestätigt, dass das Ergebnis zum laufenden Programm gehört (Prozess beendet oder anderer Pfad).";
+        return confirmed
+            ? result with { ImageConfirmed = true }
+            : result with { Note = result.Note is null ? Hint : $"{result.Note} {Hint}" };
     }
 
     private static string Hash(SafeFileHandle handle, CancellationToken token)

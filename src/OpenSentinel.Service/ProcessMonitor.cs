@@ -7,14 +7,21 @@ using OpenSentinel.Storage;
 
 namespace OpenSentinel.Service;
 
-/// <summary>Prozessüberwachung: hält die ETW-Sitzungen am Laufen und reicht die Ereignisse weiter.</summary>
+/// <summary>
+/// Prozessüberwachung: hält die ETW-Sitzungen am Laufen und reicht die Ereignisse weiter. Ihre Schleife
+/// verarbeitet auch die Datei- und Registry-Zugriffe, damit alles in einem Thread bleibt.
+/// </summary>
 internal sealed class ProcessMonitor(
     IOptions<StorageOptions> options,
     TraceSessionNames sessionNames,
+    ActivityBuffer activities,
     ILogger<ProcessMonitor> logger,
     ISignatureVerifier? verifier = null) : BackgroundService
 {
     private const int MaxEventsPerRound = 5000;
+    private const int MaxActivitiesPerRound = 20_000;
+    // Bis dahin sind auch verspätet zugestellte Prozessstarts verarbeitet.
+    private static readonly TimeSpan ActivityDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan CounterInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(60);
@@ -22,6 +29,19 @@ internal sealed class ProcessMonitor(
     private static DateTime Now => DateTime.UtcNow;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await RunAsync(stoppingToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Ohne Speicher sollen auch die anderen Überwachungen nicht starten; sonst ist es schon gesetzt.
+            activities.Ready.TrySetResult(false);
+        }
+    }
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         // Ohne Rechte weder Überwachung noch Datenordner; den Hinweis gibt der SentinelWorker aus.
         if (!Environment.IsPrivilegedProcess)
@@ -47,6 +67,7 @@ internal sealed class ProcessMonitor(
             await using (inspector.ConfigureAwait(false))
             {
                 var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger);
+                activities.Ready.TrySetResult(true);
                 await MonitorAsync(recorder, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -76,7 +97,7 @@ internal sealed class ProcessMonitor(
                     gapReason = exception.Message;
                 }
 
-                await WaitAsync(delay, stoppingToken).ConfigureAwait(false);
+                await IdleAsync(recorder, delay, stoppingToken).ConfigureAwait(false);
                 delay = Next(delay);
                 continue;
             }
@@ -120,7 +141,7 @@ internal sealed class ProcessMonitor(
                 gapStart = Now;
                 gapReason = await session.Ended.ConfigureAwait(false);
                 ServiceLog.SessionEnded(logger, gapReason, delay.TotalSeconds);
-                await WaitAsync(delay, stoppingToken).ConfigureAwait(false);
+                await IdleAsync(recorder, delay, stoppingToken).ConfigureAwait(false);
                 delay = Next(delay);
             }
         }
@@ -128,11 +149,57 @@ internal sealed class ProcessMonitor(
         if (gapStart is { } open)
         {
             recorder.AddGap(new MonitoringGap(open, GapKind.SessionEnded, 1, gapReason, Now));
+        }
+
+        // Datei- und Registry-Überwachung sind schon beendet; jetzt auch das Zurückgehaltene verarbeiten.
+        while (PumpActivities(recorder, DateTime.MaxValue))
+        {
             recorder.Flush();
+        }
+
+        recorder.Flush();
+    }
+
+    // Während die Prozesssitzung nicht läuft, gehen Datei- und Registry-Zugriffe weiter.
+    private async Task IdleAsync(ProcessRecorder recorder, TimeSpan duration, CancellationToken stoppingToken)
+    {
+        var end = Now + duration;
+        while (!stoppingToken.IsCancellationRequested && Now < end)
+        {
+            PumpActivities(recorder, Now - ActivityDelay);
+            recorder.FlushIfDue(Now);
+            await WaitAsync(PollInterval, stoppingToken).ConfigureAwait(false);
         }
     }
 
-    private static async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)
+    /// <summary>Verarbeitet Zugriffe bis <paramref name="until"/>. Wahr, wenn noch weitere anstehen können.</summary>
+    private bool PumpActivities(ProcessRecorder recorder, DateTime until)
+    {
+        while (activities.Gaps.Reader.TryRead(out var gap))
+        {
+            recorder.AddGap(gap);
+        }
+
+        var files = 0;
+        while (files < MaxActivitiesPerRound && activities.Files.Reader.TryPeek(out var next) && next.LastUtc <= until
+            && activities.Files.Reader.TryRead(out var record))
+        {
+            recorder.Handle(record);
+            files++;
+        }
+
+        var registry = 0;
+        while (registry < MaxActivitiesPerRound && activities.Registry.Reader.TryPeek(out var next) && next.TimeUtc <= until
+            && activities.Registry.Reader.TryRead(out var record))
+        {
+            recorder.Handle(record);
+            registry++;
+        }
+
+        return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound;
+    }
+
+    private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)
     {
         var counters = default(TraceCounters);
         var nextCounters = Now + CounterInterval;
@@ -152,10 +219,15 @@ internal sealed class ProcessMonitor(
                 nextCounters = Now + CounterInterval;
             }
 
-            if (handled < MaxEventsPerRound)
+            var more = PumpActivities(recorder, Now - ActivityDelay);
+            if (handled < MaxEventsPerRound && !more)
             {
                 recorder.Tick(Now);
                 await WaitAsync(PollInterval, stoppingToken).ConfigureAwait(false);
+            }
+            else if (handled < MaxEventsPerRound)
+            {
+                recorder.Tick(Now);
             }
             else
             {

@@ -1,3 +1,4 @@
+using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenSentinel.Core.Configuration;
@@ -15,7 +16,12 @@ internal sealed class TestEnvironment : IDisposable
     public TestEnvironment()
     {
         var id = Guid.NewGuid().ToString("N")[..8];
-        SessionNames = new TraceSessionNames($"OpenSentinel-Test-Core-{id}", $"OpenSentinel-Test-System-{id}");
+        SessionNames = new TraceSessionNames(
+            $"OpenSentinel-Test-Core-{id}",
+            $"OpenSentinel-Test-System-{id}",
+            $"OpenSentinel-Test-Volume-{id}",
+            $"OpenSentinel-Test-Registry-{id}",
+            $"OpenSentinel-Test-Inventory-{id}");
     }
 
     public TraceSessionNames SessionNames { get; }
@@ -28,5 +34,27 @@ internal sealed class TestEnvironment : IDisposable
 
     public ProcessStore OpenStore() => new(DataDirectory, new StorageOptions(), TimeProvider.System);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public static void StopSession(string name)
+    {
+        using var session = TraceEventSession.GetActiveSession(name);
+        session?.Stop(noThrow: true);
+    }
+
+    public void Dispose()
+    {
+        // Falls ein Test abbricht, bleiben keine Sitzungen zurück.
+        if (Environment.IsPrivilegedProcess)
+        {
+            foreach (var name in new[]
+            {
+                SessionNames.CoreSession, SessionNames.SystemSession, SessionNames.FileSession,
+                SessionNames.RegistrySession, SessionNames.InventorySession,
+            })
+            {
+                StopSession(name);
+            }
+        }
+
+        Directory.Delete(_root, recursive: true);
+    }
 }

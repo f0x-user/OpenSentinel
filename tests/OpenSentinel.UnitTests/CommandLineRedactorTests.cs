@@ -32,6 +32,18 @@ public class CommandLineRedactorTests
     [InlineData("git clone https://nutzer:GEHEIM@example.org/r.git")]
     [InlineData("git clone https://GEHEIM@example.org/r.git")]
     [InlineData("a \"https://example.org/?token=GEHEIM&x=1\"")]
+    [InlineData("curl -H \"Authorization: ApiKey GEHEIM\" x")]
+    [InlineData("curl -H \"Authorization: Negotiate GEHEIM LEER==\" x")]
+    [InlineData("curl -H \"Authorization: Digest username=\\\"a\\\", response=\\\"GEHEIM\\\"\" x")]
+    [InlineData("curl -H 'Authorization: Digest username=\"a\", response=\"GEHEIM\"' x")]
+    [InlineData("cmd /c \"curl -H \\\"Authorization: ApiKey GEHEIM LEER\\\" x\"")]
+    [InlineData("a {\"Authorization\": \"Custom GEHEIM LEER\"}")]
+    [InlineData("a Authorization=Custom GEHEIM LEER")]
+    [InlineData("a Authorization: \"ApiKey GEHEIM LEER\"")]
+    [InlineData("a --secret-key GEHEIM")]
+    [InlineData("a --secretkey=GEHEIM")]
+    [InlineData("a --private-key \"GEHEIM LEER\"")]
+    [InlineData("a PRIVATE_KEY=GEHEIM")]
     public void Secret_is_removed(string commandLine)
     {
         var result = CommandLineRedactor.Redact(commandLine);
@@ -40,6 +52,12 @@ public class CommandLineRedactorTests
         Assert.DoesNotContain("LEER", result, StringComparison.Ordinal);
         Assert.Contains("***", result, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("curl -H \"Authorization: ApiKey abc def\" https://x", "curl -H \"Authorization: ***\" https://x")]
+    [InlineData("curl -H 'Authorization: Digest a=\"b\"' x", "curl -H 'Authorization: ***' x")]
+    public void Authorization_header_is_redacted_up_to_its_closing_quote(string commandLine, string expected) =>
+        Assert.Equal(expected, CommandLineRedactor.Redact(commandLine));
 
     [Fact]
     public void Surrounding_parts_are_kept() =>

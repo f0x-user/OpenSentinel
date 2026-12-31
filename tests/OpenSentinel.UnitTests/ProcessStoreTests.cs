@@ -27,7 +27,7 @@ public sealed class ProcessStoreTests : IDisposable
             IsElevated = true,
             ImagePath = @"C:\a.exe",
             CommandLine = "a 'x'; DROP TABLE processes",
-            Inspection = new FileInspection("00", SignatureStatus.Valid, "Test", null),
+            Inspection = new FileInspection("00", SignatureStatus.Valid, "Test", null, ImageConfirmed: true),
         };
         store.Save([full], []);
         store.Save([new ProcessInfo { Key = full.Key, EndedUtc = Now.AddSeconds(1), ExitCode = -5 }], []);
@@ -39,7 +39,7 @@ public sealed class ProcessStoreTests : IDisposable
     public void Gaps_are_stored()
     {
         using var store = Open();
-        var gap = new MonitoringGap(Now, GapKind.SessionEnded, 1, "Text", Now.AddSeconds(2));
+        var gap = new MonitoringGap(Now, GapKind.SessionEnded, 1, "Text", Now.AddSeconds(2), GapSource.Registry);
 
         store.Save([], [gap]);
 

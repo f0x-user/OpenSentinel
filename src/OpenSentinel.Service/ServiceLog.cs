@@ -43,4 +43,10 @@ internal static partial class ServiceLog
 
     [LoggerMessage(EventId = 1308, Level = LogLevel.Error, Message = "{Count} nicht speicherbare Datensätze wurden verworfen.")]
     public static partial void DataDiscarded(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 1400, Level = LogLevel.Information, Message = "Überwachung gestartet: {Source}.")]
+    public static partial void ActivityMonitoringStarted(ILogger logger, GapSource source);
+
+    [LoggerMessage(EventId = 1401, Level = LogLevel.Error, Message = "ETW-Sitzung der Überwachung {Source} kann nicht gestartet werden ({Reason}). Neuer Versuch in {Seconds} s.")]
+    public static partial void ActivitySessionStartFailed(ILogger logger, GapSource source, string reason, double seconds);
 }

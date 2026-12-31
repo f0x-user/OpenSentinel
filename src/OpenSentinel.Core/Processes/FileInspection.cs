@@ -13,8 +13,12 @@ public enum SignatureStatus
 
 public sealed record SignatureResult(SignatureStatus Status, string? Signer, string? Note);
 
-/// <summary>Hash und Signaturstand einer Programmdatei.</summary>
-public sealed record FileInspection(string? Sha256, SignatureStatus SignatureStatus, string? Signer, string? Note);
+/// <summary>
+/// Hash und Signaturstand einer Programmdatei. <see cref="FileInspection.ImageConfirmed"/> ist wahr, wenn der
+/// Prozess vor und nach der Prüfung noch lief und Windows für ihn denselben Pfad nannte.
+/// </summary>
+public sealed record FileInspection(
+    string? Sha256, SignatureStatus SignatureStatus, string? Signer, string? Note, bool ImageConfirmed = false);
 
 public interface ISignatureVerifier
 {
