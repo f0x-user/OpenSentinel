@@ -7,14 +7,18 @@ namespace OpenSentinel.Service;
 
 /// <summary>
 /// Fasst Zugriffe je Prozess, Pfad, Zuordnung und Minute zusammen. Was nicht einzeln gespeichert wird,
-/// landet in einer Sammelzeile je Prozess und Minute; verworfen wird nichts. Nicht threadsicher.
+/// landet in einer Sammelzeile je Prozess und Minute; verworfen wird nichts. Von den Ständen einer Verbindung
+/// bleibt der letzte; DNS-Anfragen werden je Prozess, Name, Typ, Status und Minute gezählt. Nicht threadsicher.
 /// </summary>
 internal sealed class ActivityAggregator(int ownProcessId, IReadOnlyCollection<string> systemDirectories)
 {
     private readonly Dictionary<ActivityKey, (FileCategory Category, FileCounters Counters)> _files = new(KeyComparer.Instance);
     private readonly Dictionary<ActivityKey, (RegistryCategory Category, RegistryCounters Counters)> _registry = new(KeyComparer.Instance);
 
-    public int Count => _files.Count + _registry.Count;
+    private readonly Dictionary<(int, DateTime?, DateTime, NetworkProtocol, string, int, string, int), NetworkConnection> _connections = [];
+    private readonly Dictionary<(int, DateTime?, DateTime, string, uint, uint), DnsQuery> _dns = [];
+
+    public int Count => _files.Count + _registry.Count + _connections.Count + _dns.Count;
 
     /// <summary>
     /// Verzeichnisse, in denen reines Öffnen und Lesen nicht einzeln gespeichert wird. Ausgenommen sind
@@ -75,6 +79,30 @@ internal sealed class ActivityAggregator(int ownProcessId, IReadOnlyCollection<s
         var value = _registry.GetValueOrDefault(key);
         var kept = individual && category > value.Category ? category : value.Category;
         _registry[key] = (kept, value.Counters + counters);
+    }
+
+    /// <param name="connection">Mit bereits zugeordnetem Prozess.</param>
+    public void Add(NetworkConnection connection) =>
+        _connections[(
+            connection.ProcessId, connection.ProcessCreatedUtc, connection.FirstUtc, connection.Protocol,
+            connection.LocalAddress, connection.LocalPort, connection.RemoteAddress, connection.RemotePort)] = connection;
+
+    /// <param name="query">Mit zugeordnetem Prozess; die Zeit wird auf die Minute gekürzt.</param>
+    public void Add(DnsQuery query)
+    {
+        var minute = Minute(query.MinuteUtc);
+        var key = (query.ProcessId, query.ProcessCreatedUtc, minute, query.Name, query.Type, query.Status);
+        var count = _dns.TryGetValue(key, out var known) ? known.Count : 0;
+        _dns[key] = query with { MinuteUtc = minute, Count = count + query.Count };
+    }
+
+    public (IReadOnlyList<NetworkConnection> Connections, IReadOnlyList<DnsQuery> Dns) TakeNetwork()
+    {
+        var connections = _connections.Values.ToArray();
+        var dns = _dns.Values.ToArray();
+        _connections.Clear();
+        _dns.Clear();
+        return (connections, dns);
     }
 
     public (IReadOnlyList<FileActivity> Files, IReadOnlyList<RegistryActivity> Registry) Take()

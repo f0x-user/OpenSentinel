@@ -1,9 +1,15 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Win32;
+using OpenSentinel.TestProgram;
 
 // Erzeugt kurzlebige Kinder und Enkel für die Integrationstests.
 // Aufruf: root <Marker> <Anzahl>. Exitcodes: Wurzel 0, Kind 7, Enkel 9.
 // Außerdem bekannte Zugriffe: activity <Ordner> <Registry-Testschlüssel> und write <Ordner>.
+// Netzwerk nur über Loopback: net-server und net-client <TCPv4> <TCPv6> <UDPv4> <UDPv6> <DNS-Name>.
+// Gefälschte DNS-Antwort: fake-dns <Name> <PID des angeblich Anfragenden>.
 switch (args[0])
 {
     case "activity":
@@ -12,6 +18,14 @@ switch (args[0])
     case "write":
         WriteExactly(Path.Combine(args[1], "nachher.bin"), 2222);
         return 0;
+    case "net-server":
+        NetServer();
+        return 0;
+    case "net-client":
+        NetClient([.. args[1..5].Select(port => int.Parse(port, CultureInfo.InvariantCulture))], args[5]);
+        return 0;
+    case "fake-dns":
+        return FakeDnsEvent.Write(args[1], uint.Parse(args[2], CultureInfo.InvariantCulture));
 }
 
 var (role, marker, number) = (args[0], args[1], args[2]);
@@ -73,6 +87,135 @@ static void Activity(string folder, string testKey)
     heldKey.SetValue("spaet", "x");
 
     static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0);
+}
+
+// Meldet die Ports und bedient Verbindungen, bis die Eingabe endet.
+static void NetServer()
+{
+    IPAddress[] addresses = [IPAddress.Loopback, IPAddress.IPv6Loopback];
+    var ports = new List<int>();
+    foreach (var address in addresses)
+    {
+        var listener = new TcpListener(address, 0);
+        listener.Start();
+        ports.Add(((IPEndPoint)listener.LocalEndpoint).Port);
+        new Thread(() =>
+        {
+            while (true)
+            {
+                var connection = listener.AcceptSocket();
+                new Thread(() => Serve(connection)) { IsBackground = true }.Start();
+            }
+        })
+        { IsBackground = true }.Start();
+    }
+
+    foreach (var address in addresses)
+    {
+        var socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        socket.Bind(new IPEndPoint(address, 0));
+        ports.Add(((IPEndPoint)socket.LocalEndPoint!).Port);
+        new Thread(() =>
+        {
+            var buffer = new byte[2000];
+            while (true)
+            {
+                EndPoint sender = new IPEndPoint(address, 0);
+                socket.ReceiveFrom(buffer, ref sender);
+                socket.SendTo(new byte[333], sender);
+            }
+        })
+        { IsBackground = true }.Start();
+    }
+
+    Console.WriteLine(string.Join(' ', ports));
+    Console.ReadLine();
+
+    static void Serve(Socket connection)
+    {
+        using (connection)
+        {
+            ReceiveExactly(connection, 12345);
+            connection.Send(new byte[54321]);
+            // Erst schließen, wenn die Gegenseite fertig ist.
+            connection.Receive(new byte[1]);
+        }
+    }
+}
+
+static void NetClient(int[] ports, string dnsName)
+{
+    // Vor dem Start des Dienstes geöffnet; erst nach der Freigabe durch den Test wird weitergemacht.
+    var early = Connect(IPAddress.Loopback, ports[0]);
+    Console.WriteLine("ready");
+    Console.ReadLine();
+
+    Exchange(early);
+    Exchange(Connect(IPAddress.Loopback, ports[0]));
+    Exchange(Connect(IPAddress.IPv6Loopback, ports[1]));
+    Datagrams(IPAddress.Loopback, ports[2]);
+    Datagrams(IPAddress.IPv6Loopback, ports[3]);
+
+    // Ein gerade freigegebener Port: Dort lauscht niemand.
+    var released = new TcpListener(IPAddress.Loopback, 0);
+    released.Start();
+    var refused = ((IPEndPoint)released.LocalEndpoint).Port;
+    released.Stop();
+    try
+    {
+        Connect(IPAddress.Loopback, refused).Dispose();
+    }
+    catch (SocketException exception) when (exception.SocketErrorCode == SocketError.ConnectionRefused)
+    {
+        Console.WriteLine(refused);
+    }
+
+    try
+    {
+        Dns.GetHostAddresses(dnsName);
+    }
+    catch (SocketException)
+    {
+        // Der Name existiert nicht.
+    }
+
+    Console.ReadLine();
+
+    static Socket Connect(IPAddress address, int port)
+    {
+        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        socket.Connect(address, port);
+        return socket;
+    }
+
+    static void Exchange(Socket socket)
+    {
+        using (socket)
+        {
+            socket.Send(new byte[12345]);
+            ReceiveExactly(socket, 54321);
+            socket.Shutdown(SocketShutdown.Send);
+            socket.Receive(new byte[1]);
+        }
+    }
+
+    static void Datagrams(IPAddress address, int port)
+    {
+        using var socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        socket.Connect(address, port);
+        var buffer = new byte[2000];
+        for (var i = 0; i < 5; i++)
+        {
+            socket.Send(new byte[777]);
+            socket.Receive(buffer);
+        }
+    }
+}
+
+static void ReceiveExactly(Socket socket, int length)
+{
+    using var stream = new NetworkStream(socket, ownsSocket: false);
+    stream.ReadExactly(new byte[length]);
 }
 
 // Ungepuffert: genau ein Schreibvorgang mit genau dieser Länge.

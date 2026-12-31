@@ -27,6 +27,12 @@ internal sealed class EventBytes
         return this;
     }
 
+    public EventBytes Bytes(params byte[] values)
+    {
+        _data.AddRange(values);
+        return this;
+    }
+
     public EventBytes Text(string value)
     {
         _data.AddRange(Encoding.Unicode.GetBytes(value + "\0"));

@@ -39,6 +39,7 @@ public static class ServiceHost
         // Nach der Prozessüberwachung: Der Host beendet in umgekehrter Reihenfolge, so wird noch alles verarbeitet.
         builder.Services.AddHostedService<FileMonitor>();
         builder.Services.AddHostedService<RegistryMonitor>();
+        builder.Services.AddHostedService<NetworkMonitor>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();

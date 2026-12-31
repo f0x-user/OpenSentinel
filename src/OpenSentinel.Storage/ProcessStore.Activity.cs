@@ -24,8 +24,14 @@ public sealed partial class ProcessStore
     private SqliteCommand? _fileUpsert;
     private SqliteCommand? _registryUpsert;
 
-    public IReadOnlyList<FileActivity> ReadFileActivity() => Read(
+    public IReadOnlyList<FileActivity> ReadFileActivity() => ReadFileActivity("");
+
+    public IReadOnlyList<RegistryActivity> ReadRegistryActivity() => ReadRegistryActivity("");
+
+    private List<FileActivity> ReadFileActivity(string filter, params (string Name, object? Value)[] parameters) => Read(
         "file_activity",
+        filter,
+        parameters,
         FileCounterColumns,
         (key, category, counter) => new FileActivity(key, (FileCategory)category, new FileCounters
         {
@@ -44,8 +50,10 @@ public sealed partial class ProcessStore
             NotFound = counter(12),
         }));
 
-    public IReadOnlyList<RegistryActivity> ReadRegistryActivity() => Read(
+    private List<RegistryActivity> ReadRegistryActivity(string filter, params (string Name, object? Value)[] parameters) => Read(
         "registry_activity",
+        filter,
+        parameters,
         RegistryCounterColumns,
         (key, category, counter) => new RegistryActivity(key, (RegistryCategory)category, new RegistryCounters
         {
@@ -68,7 +76,7 @@ public sealed partial class ProcessStore
             ALTER TABLE monitoring_gaps ADD COLUMN source INTEGER NOT NULL DEFAULT 0;
             {CreateTable("file_activity", FileCounterColumns)}
             {CreateTable("registry_activity", RegistryCounterColumns)}
-            PRAGMA user_version = {SchemaVersion};
+            PRAGMA user_version = 2;
             """,
             transaction);
         command.ExecuteNonQuery();
@@ -160,9 +168,15 @@ public sealed partial class ProcessStore
         return command;
     }
 
-    private List<T> Read<T>(string table, string[] counters, Func<ActivityKey, int, Func<int, long>, T> create)
+    private List<T> Read<T>(
+        string table,
+        string filter,
+        (string Name, object? Value)[] parameters,
+        string[] counters,
+        Func<ActivityKey, int, Func<int, long>, T> create)
     {
-        using var command = Command($"SELECT {KeyColumns}, category, {string.Join(", ", counters)} FROM {table} ORDER BY minute, id");
+        using var command = Command(
+            $"SELECT {KeyColumns}, category, {string.Join(", ", counters)} FROM {table} {filter} ORDER BY minute, id", null, parameters);
         using var reader = command.ExecuteReader();
         var result = new List<T>();
         while (reader.Read())
@@ -183,14 +197,18 @@ public sealed partial class ProcessStore
         return result;
     }
 
-    // Aus der Tabelle mit dem ältesten Eintrag.
+    // Aus der Tabelle mit dem ältesten Eintrag; leere Tabellen stehen am Ende.
     private int DeleteOldestActivities()
     {
-        var files = Scalar("SELECT IFNULL(MIN(minute), 9223372036854775807) FROM file_activity");
-        var registry = Scalar("SELECT IFNULL(MIN(minute), 9223372036854775807) FROM registry_activity");
-        var table = files <= registry ? "file_activity" : "registry_activity";
+        var (table, time) = new[]
+        {
+            (Table: "file_activity", Time: "minute"),
+            (Table: "registry_activity", Time: "minute"),
+            (Table: "connections", Time: "last"),
+            (Table: "dns_queries", Time: "minute"),
+        }.MinBy(entry => Scalar($"SELECT IFNULL(MIN({entry.Time}), 9223372036854775807) FROM {entry.Table}"));
         return Execute(
-            $"DELETE FROM {table} WHERE id IN (SELECT id FROM {table} ORDER BY minute, id LIMIT $limit)",
+            $"DELETE FROM {table} WHERE id IN (SELECT id FROM {table} ORDER BY {time}, id LIMIT $limit)",
             ("$limit", ActivityDeleteBatch));
     }
 }

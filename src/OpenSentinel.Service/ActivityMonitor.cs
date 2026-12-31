@@ -79,8 +79,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
             ServiceLog.ActivityMonitoringStarted(logger, source);
             LoadInventory(pipeline, requested);
 
-            var counters = default(TraceCounters);
-            var evicted = 0L;
+            var reported = default(Reported);
             var nextCounters = Now + CounterInterval;
             while (!stoppingToken.IsCancellationRequested && !session.Ended.IsCompleted)
             {
@@ -88,15 +87,15 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
                 pipeline.Tick(Now);
                 if (Now >= nextCounters)
                 {
-                    (counters, evicted) = Report(pipeline, counters, evicted);
+                    reported = Report(pipeline, reported);
                     nextCounters = Now + CounterInterval;
                 }
             }
 
-            (counters, evicted) = Report(pipeline, counters, evicted);
+            reported = Report(pipeline, reported);
             session.Stop();
             pipeline.Flush();
-            Report(pipeline, counters, evicted);
+            Report(pipeline, reported);
 
             if (!stoppingToken.IsCancellationRequested && session.Ended.IsCompleted)
             {
@@ -142,15 +141,17 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
         }
     }
 
-    private (TraceCounters Counters, long Evicted) Report(Pipeline pipeline, TraceCounters previous, long previousEvicted)
+    private Reported Report(Pipeline pipeline, Reported previous)
     {
         var current = pipeline.Session.ReadCounters();
         var evicted = pipeline.Evicted();
-        Add(GapKind.EventsLost, current.EventsLost - previous.EventsLost, "ETW hat Ereignisse verworfen.");
+        var untrusted = pipeline.Untrusted?.Invoke() ?? 0;
+        Add(GapKind.EventsLost, current.EventsLost - previous.Counters.EventsLost, "ETW hat Ereignisse verworfen.");
         Add(GapKind.EventsDropped, Interlocked.Exchange(ref _dropped, 0), "Der interne Puffer war voll.");
-        Add(GapKind.ReadError, current.ReadErrors - previous.ReadErrors, "Ereignisse konnten nicht gelesen werden.");
-        Add(GapKind.StateEvicted, evicted - previousEvicted, "Zu viele offene Vorgänge, Angaben wurden verdrängt.");
-        return (current, evicted);
+        Add(GapKind.ReadError, current.ReadErrors - previous.Counters.ReadErrors, "Ereignisse konnten nicht gelesen werden.");
+        Add(GapKind.StateEvicted, evicted - previous.Evicted, "Zu viele offene Vorgänge, Angaben wurden verdrängt.");
+        Add(GapKind.UntrustedEvents, untrusted - previous.Untrusted, "Ereignisse von nicht vertrauenswürdigen Absendern verworfen.");
+        return new Reported(current, evicted, untrusted);
 
         void Add(GapKind kind, long count, string text)
         {
@@ -169,9 +170,18 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
         await Task.Delay(delay, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     /// <summary>
-    /// Ein Lauf einer Sitzung. <see cref="Tick"/>, <see cref="Flush"/> und <see cref="Evicted"/> sperren gegen
-    /// den Verarbeitungsthread der Sitzung. <see cref="LoadInventory"/> liefert die Zahl verlorener Einträge.
+    /// Ein Lauf einer Sitzung. <see cref="Tick"/>, <see cref="Flush"/>, <see cref="Evicted"/> und
+    /// <see cref="Untrusted"/> sperren gegen den Verarbeitungsthread der Sitzung. <see cref="LoadInventory"/>
+    /// liefert die Zahl verlorener Einträge.
     /// </summary>
     protected sealed record Pipeline(
-        TraceSessionBase Session, Func<long> LoadInventory, Action<DateTime> Tick, Action Flush, Func<long> Evicted);
+        TraceSessionBase Session,
+        Func<long> LoadInventory,
+        Action<DateTime> Tick,
+        Action Flush,
+        Func<long> Evicted,
+        Func<long>? Untrusted = null);
+
+    /// <summary>Schon als Lücke gemeldete Stände der Zähler.</summary>
+    private readonly record struct Reported(TraceCounters Counters, long Evicted, long Untrusted);
 }

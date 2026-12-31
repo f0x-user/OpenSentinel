@@ -9,7 +9,7 @@ namespace OpenSentinel.Service;
 
 /// <summary>
 /// Prozessüberwachung: hält die ETW-Sitzungen am Laufen und reicht die Ereignisse weiter. Ihre Schleife
-/// verarbeitet auch die Datei- und Registry-Zugriffe, damit alles in einem Thread bleibt.
+/// verarbeitet auch die Datei-, Registry- und Netzwerkzugriffe, damit alles in einem Thread bleibt.
 /// </summary>
 internal sealed class ProcessMonitor(
     IOptions<StorageOptions> options,
@@ -151,7 +151,7 @@ internal sealed class ProcessMonitor(
             recorder.AddGap(new MonitoringGap(open, GapKind.SessionEnded, 1, gapReason, Now));
         }
 
-        // Datei- und Registry-Überwachung sind schon beendet; jetzt auch das Zurückgehaltene verarbeiten.
+        // Datei-, Registry- und Netzwerküberwachung sind schon beendet; jetzt auch das Zurückgehaltene verarbeiten.
         while (PumpActivities(recorder, DateTime.MaxValue))
         {
             recorder.Flush();
@@ -160,7 +160,7 @@ internal sealed class ProcessMonitor(
         recorder.Flush();
     }
 
-    // Während die Prozesssitzung nicht läuft, gehen Datei- und Registry-Zugriffe weiter.
+    // Während die Prozesssitzung nicht läuft, gehen die anderen Zugriffe weiter.
     private async Task IdleAsync(ProcessRecorder recorder, TimeSpan duration, CancellationToken stoppingToken)
     {
         var end = Now + duration;
@@ -196,7 +196,24 @@ internal sealed class ProcessMonitor(
             registry++;
         }
 
-        return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound;
+        var connections = 0;
+        while (connections < MaxActivitiesPerRound && activities.Connections.Reader.TryPeek(out var next) && next.LastUtc <= until
+            && activities.Connections.Reader.TryRead(out var connection))
+        {
+            recorder.Handle(connection);
+            connections++;
+        }
+
+        var dns = 0;
+        while (dns < MaxActivitiesPerRound && activities.Dns.Reader.TryPeek(out var next) && next.TimeUtc <= until
+            && activities.Dns.Reader.TryRead(out var record))
+        {
+            recorder.Handle(record);
+            dns++;
+        }
+
+        return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound
+            || connections == MaxActivitiesPerRound || dns == MaxActivitiesPerRound;
     }
 
     private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)

@@ -9,6 +9,7 @@ public enum GapKind
     CommandLinesUnavailable,
     InventoryUnavailable,
     StateEvicted,
+    UntrustedEvents,
 }
 
 /// <summary>Welche Überwachung von einer Lücke betroffen ist.</summary>
@@ -17,6 +18,7 @@ public enum GapSource
     Process,
     File,
     Registry,
+    Network,
 }
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>

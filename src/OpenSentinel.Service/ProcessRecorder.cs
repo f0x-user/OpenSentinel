@@ -3,6 +3,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.ETW;
 using OpenSentinel.FileSystem;
+using OpenSentinel.Network;
 using OpenSentinel.Processes;
 using OpenSentinel.RegistryMonitoring;
 using OpenSentinel.Storage;
@@ -28,6 +29,8 @@ internal sealed class ProcessRecorder(
     private readonly FileClassifier _fileClassifier = new();
     private List<FileActivity> _unsavedFiles = [];
     private List<RegistryActivity> _unsavedRegistry = [];
+    private List<NetworkConnection> _unsavedConnections = [];
+    private List<DnsQuery> _unsavedDns = [];
     private DateTime _nextFlush;
     private DateTime? _rundownRequested;
     private bool _openRecordsClosed;
@@ -71,6 +74,27 @@ internal sealed class ProcessRecorder(
     {
         var (key, quality) = _tracker.FindByProcessId(record.ProcessId, record.TimeUtc);
         _activities.Add(record, key?.CreatedUtc, quality, RegistryClassifier.Classify(record.Path, record.ValueName));
+    }
+
+    public void Handle(NetworkConnection connection)
+    {
+        // Immer nach der ersten Zeit: So treffen auch spätere Zwischenstände denselben Prozess.
+        var (key, quality) = _tracker.FindByProcessId(connection.ProcessId, connection.FirstUtc);
+        // Eine Antwort von vor dem Prozessstart galt einem früheren Prozess mit derselben PID.
+        var foreignName = key is not null && connection.HostNameUtc < key.Value.CreatedUtc;
+        _activities.Add(connection with
+        {
+            ProcessCreatedUtc = key?.CreatedUtc,
+            Attribution = quality,
+            HostName = foreignName ? null : connection.HostName,
+        });
+    }
+
+    public void Handle(DnsRecord record)
+    {
+        var (key, quality) = _tracker.FindByProcessId(record.ProcessId, record.TimeUtc);
+        _activities.Add(new DnsQuery(
+            record.ProcessId, key?.CreatedUtc, record.TimeUtc, record.Name, record.Type, record.Status, quality, record.Results, 1));
     }
 
     public void AddGap(MonitoringGap gap)
@@ -123,13 +147,17 @@ internal sealed class ProcessRecorder(
         var (files, registry) = _activities.Take();
         _unsavedFiles.AddRange(files);
         _unsavedRegistry.AddRange(registry);
-        var activities = _unsavedFiles.Count + _unsavedRegistry.Count;
+        var (connections, dns) = _activities.TakeNetwork();
+        _unsavedConnections.AddRange(connections);
+        _unsavedDns.AddRange(dns);
+        var activities = _unsavedFiles.Count + _unsavedRegistry.Count + _unsavedConnections.Count + _unsavedDns.Count;
         if (_unsaved.Count == 0 && _gaps.Count == 0 && activities == 0)
         {
             return true;
         }
 
-        var saved = Guard(() => store.Save(_unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry));
+        var saved = Guard(() => store.Save(
+            _unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns));
         // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt.
         if (saved || _unsaved.Count + _gaps.Count > MaxUnsaved || activities > MaxUnsavedActivities)
         {
@@ -142,6 +170,8 @@ internal sealed class ProcessRecorder(
             _gaps.Clear();
             _unsavedFiles = [];
             _unsavedRegistry = [];
+            _unsavedConnections = [];
+            _unsavedDns = [];
         }
 
         return saved;

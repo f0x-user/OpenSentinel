@@ -21,7 +21,8 @@ internal sealed class TestEnvironment : IDisposable
             $"OpenSentinel-Test-System-{id}",
             $"OpenSentinel-Test-Volume-{id}",
             $"OpenSentinel-Test-Registry-{id}",
-            $"OpenSentinel-Test-Inventory-{id}");
+            $"OpenSentinel-Test-Inventory-{id}",
+            $"OpenSentinel-Test-Network-{id}");
     }
 
     public TraceSessionNames SessionNames { get; }
@@ -48,7 +49,7 @@ internal sealed class TestEnvironment : IDisposable
             foreach (var name in new[]
             {
                 SessionNames.CoreSession, SessionNames.SystemSession, SessionNames.FileSession,
-                SessionNames.RegistrySession, SessionNames.InventorySession,
+                SessionNames.RegistrySession, SessionNames.InventorySession, SessionNames.NetworkSession,
             })
             {
                 StopSession(name);

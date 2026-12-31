@@ -9,7 +9,7 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
     private const int DeleteBatch = 100;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
 
@@ -58,7 +58,9 @@ public sealed partial class ProcessStore : IDisposable
         IReadOnlyCollection<ProcessInfo> processes,
         IReadOnlyCollection<MonitoringGap> gaps,
         IReadOnlyCollection<FileActivity>? files = null,
-        IReadOnlyCollection<RegistryActivity>? registry = null)
+        IReadOnlyCollection<RegistryActivity>? registry = null,
+        IReadOnlyCollection<NetworkConnection>? connections = null,
+        IReadOnlyCollection<DnsQuery>? dns = null)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(gaps);
@@ -81,6 +83,7 @@ public sealed partial class ProcessStore : IDisposable
             }
 
             SaveActivities(files ?? [], registry ?? [], transaction);
+            SaveNetwork(connections ?? [], dns ?? [], transaction);
             transaction.Commit();
         }
 
@@ -133,6 +136,8 @@ public sealed partial class ProcessStore : IDisposable
         var cutoff = (nowUtc - _retention).ToFileTimeUtc();
         Execute("DELETE FROM file_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM registry_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
+        Execute("DELETE FROM connections WHERE last < $cutoff", ("$cutoff", cutoff));
+        Execute("DELETE FROM dns_queries WHERE minute < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
         _nextRetention = nowUtc + RetentionInterval;
@@ -199,6 +204,8 @@ public sealed partial class ProcessStore : IDisposable
     {
         _fileUpsert?.Dispose();
         _registryUpsert?.Dispose();
+        _connectionUpsert?.Dispose();
+        _dnsUpsert?.Dispose();
         _connection.Dispose();
     }
 
@@ -232,7 +239,12 @@ public sealed partial class ProcessStore : IDisposable
             CreateSchema1(transaction);
         }
 
-        MigrateToSchema2(transaction);
+        if (version < 2)
+        {
+            MigrateToSchema2(transaction);
+        }
+
+        MigrateToSchema3(transaction);
         transaction.Commit();
     }
 

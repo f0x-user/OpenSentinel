@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.FileSystem\OpenSentinel.FileSystem.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Registry\OpenSentinel.Registry.csproj" />
+    <ProjectReference Include="..\..\src\OpenSentinel.Network\OpenSentinel.Network.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Process\OpenSentinel.Process.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Storage\OpenSentinel.Storage.csproj" />
   </ItemGroup>
