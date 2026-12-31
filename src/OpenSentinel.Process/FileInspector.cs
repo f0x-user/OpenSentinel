@@ -7,36 +7,50 @@ using OpenSentinel.Core.Processes;
 namespace OpenSentinel.Processes;
 
 /// <summary>
-/// Ermittelt SHA-256 und Signaturstand in einem einzelnen Hintergrund-Worker. Geöffnet werden ausschließlich
+/// Ermittelt SHA-256 und Signaturstand im Hintergrund. Große Dateien haben eine eigene Warteschlange,
+/// damit sie die übrigen nicht aufhalten. Geöffnet werden ausschließlich
 /// lokale Dateien, weil schon das Öffnen eines Netzwerkpfads eine Verbindung auslösen würde.
 /// </summary>
 public sealed class FileInspector : IAsyncDisposable
 {
     private const int CacheSize = 4096;
 
-    // Dateien, deren Inhalt erst beim Zugriff aus einem Cloudspeicher geladen würde.
-    private const FileAttributes RemoteContent = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
+    // Größere Dateien kann Windows nicht als Programm laden. Beide Grenzen verhindern, dass eine
+    // einzelne Datei die Prüfung aller anderen aufhält.
+    private const long LargeFileSize = 64L * 1024 * 1024;
+    private const long MaxFileSize = 4L * 1024 * 1024 * 1024;
+    private static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(30);
+
+    // Inhalt würde erst beim Zugriff aus einem Cloudspeicher geladen (RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS).
+    // „Offline“ zählt bewusst nicht: Das kann jeder Benutzer setzen und so die Prüfung umgehen.
+    private const FileAttributes RemoteContent = (FileAttributes)0x40000 | (FileAttributes)0x400000;
 
     private readonly ISignatureVerifier? _verifier;
     private readonly Func<string, SafeFileHandle> _open;
     private readonly Func<string, DriveType> _driveType;
+    private readonly TimeSpan _maxDuration;
     private readonly Channel<(ProcessKey Key, string Path)> _requests = Channel.CreateBounded<(ProcessKey, string)>(10_000);
+    private readonly Channel<(ProcessKey Key, string Path)> _largeRequests = Channel.CreateBounded<(ProcessKey, string)>(1_000);
     private readonly Channel<(ProcessKey Key, FileInspection Result)> _results = Channel.CreateUnbounded<(ProcessKey, FileInspection)>();
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<CacheKey, LinkedListNode<(CacheKey Key, FileInspection Value)>> _cache = [];
     private readonly LinkedList<(CacheKey Key, FileInspection Value)> _recent = new();
     private readonly Lock _cacheLock = new();
-    private readonly Task _worker;
+    private readonly Task _workers;
 
     public FileInspector(
         ISignatureVerifier? verifier = null,
         Func<string, SafeFileHandle>? open = null,
-        Func<string, DriveType>? driveType = null)
+        Func<string, DriveType>? driveType = null,
+        TimeSpan? maxDuration = null)
     {
         _verifier = verifier;
-        _open = open ?? (path => File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        _open = open ?? LocalFile.Open;
         _driveType = driveType ?? (root => new DriveInfo(root).DriveType);
-        _worker = Task.Run(RunAsync);
+        _maxDuration = maxDuration ?? MaxDuration;
+        _workers = Task.WhenAll(
+            Task.Run(() => RunAsync(_requests.Reader, LargeFileSize)),
+            Task.Run(() => RunAsync(_largeRequests.Reader, long.MaxValue)));
     }
 
     public ChannelReader<(ProcessKey Key, FileInspection Result)> Results => _results.Reader;
@@ -44,7 +58,10 @@ public sealed class FileInspector : IAsyncDisposable
     /// <summary>Stellt eine Prüfung an. <see langword="false"/>, wenn die Warteschlange voll ist.</summary>
     public bool TryEnqueue(ProcessKey key, string path) => _requests.Writer.TryWrite((key, path));
 
-    public FileInspection Inspect(string path)
+    public FileInspection Inspect(string path) => Inspect(path, long.MaxValue)!;
+
+    // null: Die Datei ist größer als deferAbove und gehört in die Warteschlange für große Dateien.
+    private FileInspection? Inspect(string path, long deferAbove)
     {
         ArgumentNullException.ThrowIfNull(path);
         try
@@ -60,14 +77,27 @@ public sealed class FileInspector : IAsyncDisposable
                 return NotChecked("Netzlaufwerk oder nicht unterstützter Laufwerkstyp.");
             }
 
-            if (FindObstacle(path) is { } obstacle)
+            using var handle = _open(path);
+            if ((File.GetAttributes(handle) & RemoteContent) != 0)
             {
-                return NotChecked(obstacle);
+                return NotChecked("Dateiinhalt liegt nicht lokal vor.");
             }
 
-            using var handle = _open(path);
+            var length = RandomAccess.GetLength(handle);
+            if (length > MaxFileSize)
+            {
+                return Error("Datei ist größer als 4 GB und wurde nicht geprüft.");
+            }
+
+            if (length > deferAbove)
+            {
+                return null;
+            }
+
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            limit.CancelAfter(_maxDuration);
             // Immer neu berechnen: Größe und Zeiten kann der Besitzer der Datei fälschen.
-            var hash = Hash(handle);
+            var hash = Hash(handle, limit.Token);
             var key = new CacheKey(path.ToUpperInvariant(), hash);
             if (FromCache(key) is { } cached)
             {
@@ -76,8 +106,8 @@ public sealed class FileInspector : IAsyncDisposable
 
             var signature = _verifier?.Verify(path, handle)
                 ?? new SignatureResult(SignatureStatus.NotChecked, null, "Keine Signaturprüfung verfügbar.");
-            // Sonst ließe sich der Hash der einen Fassung mit der Signatur einer anderen verbinden.
-            if (Hash(handle) != hash)
+            // Die Schreibsperre erfasst keine Änderungen über zuvor eingeblendete Dateien (Memory Mapping).
+            if (Hash(handle, limit.Token) != hash)
             {
                 return Error("Datei wurde während der Prüfung verändert.");
             }
@@ -85,6 +115,14 @@ public sealed class FileInspector : IAsyncDisposable
             var result = new FileInspection(hash, signature.Status, signature.Signer, signature.Note);
             ToCache(key, result);
             return result;
+        }
+        catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
+        {
+            return Error("Prüfung dauerte zu lange und wurde abgebrochen.");
+        }
+        catch (ReparsePointException exception)
+        {
+            return NotChecked(exception.Message);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -99,21 +137,31 @@ public sealed class FileInspector : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _requests.Writer.TryComplete();
+        _largeRequests.Writer.TryComplete();
         await _stop.CancelAsync().ConfigureAwait(false);
-        await _worker.ConfigureAwait(false);
+        await _workers.ConfigureAwait(false);
         _stop.Dispose();
     }
 
-    private async Task RunAsync()
+    private async Task RunAsync(ChannelReader<(ProcessKey Key, string Path)> requests, long deferAbove)
     {
         try
         {
-            await foreach (var (key, path) in _requests.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            await foreach (var (key, path) in requests.ReadAllAsync(_stop.Token).ConfigureAwait(false))
             {
-                FileInspection result;
+                FileInspection? result;
                 try
                 {
-                    result = Inspect(path);
+                    result = Inspect(path, deferAbove);
+                    if (result is null)
+                    {
+                        if (_largeRequests.Writer.TryWrite((key, path)))
+                        {
+                            continue;
+                        }
+
+                        result = NotChecked("Prüfwarteschlange für große Dateien voll.");
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -133,7 +181,7 @@ public sealed class FileInspector : IAsyncDisposable
         }
     }
 
-    private string Hash(SafeFileHandle handle)
+    private static string Hash(SafeFileHandle handle, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[81920];
@@ -141,34 +189,12 @@ public sealed class FileInspector : IAsyncDisposable
         int read;
         while ((read = RandomAccess.Read(handle, buffer, offset)) > 0)
         {
-            _stop.Token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             hash.AppendData(buffer, 0, read);
             offset += read;
         }
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
-    }
-
-    // Von der Wurzel abwärts prüfen, damit keine Verknüpfung durchlaufen wird, die ins Netzwerk zeigen könnte.
-    private static string? FindObstacle(string path)
-    {
-        var current = path[..3];
-        foreach (var part in path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, part);
-            var attributes = File.GetAttributes(current);
-            if ((attributes & RemoteContent) != 0)
-            {
-                return "Dateiinhalt liegt nicht lokal vor.";
-            }
-
-            if ((attributes & FileAttributes.ReparsePoint) != 0 && new FileInfo(current).LinkTarget is not null)
-            {
-                return "Pfad enthält eine Verknüpfung.";
-            }
-        }
-
-        return null;
     }
 
     private FileInspection? FromCache(CacheKey key)

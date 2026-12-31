@@ -55,16 +55,22 @@ public static class DataDirectory
 
         // Auch nach dem Anlegen prüfen: Jemand anderes kann den Ordner gerade erst erstellt haben.
         EnsureTrustedOwner(path);
-        var directory = new DirectoryInfo(path);
-        directory.SetAccessControl(CreateAccessRules());
+        EnsureOnlyTrustedAccess(path);
+    }
 
-        var rules = directory.GetAccessControl(AccessControlSections.Access)
+    /// <summary>
+    /// Ein Ordner, in den andere Konten schreiben konnten, wird nicht nachträglich abgesichert, sondern abgelehnt:
+    /// Er könnte bereits untergeschobene Dateien enthalten, und offene Zugriffe blieben bestehen.
+    /// </summary>
+    internal static void EnsureOnlyTrustedAccess(string path)
+    {
+        var rules = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access)
             .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier));
         foreach (FileSystemAccessRule rule in rules)
         {
-            if (!IsTrusted((SecurityIdentifier)rule.IdentityReference))
+            if (rule.AccessControlType == AccessControlType.Allow && !IsTrusted((SecurityIdentifier)rule.IdentityReference))
             {
-                throw new StorageException($"Datenordner „{path}“ erlaubt weiteren Konten den Zugriff und wird nicht verwendet.");
+                throw new StorageException($"Datenordner „{path}“ erlaubt weiteren Konten den Zugriff und wird nicht verwendet. Bitte prüfen und löschen oder einen neuen Ordner angeben.");
             }
         }
     }

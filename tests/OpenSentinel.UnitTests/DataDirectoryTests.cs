@@ -25,6 +25,19 @@ public sealed class DataDirectoryTests : IDisposable
     }
 
     [Fact]
+    public void Folder_accessible_to_other_accounts_is_rejected()
+    {
+        var directory = Directory.CreateDirectory(_temp.File("offen"));
+        var security = directory.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.Modify, AccessControlType.Allow));
+        directory.SetAccessControl(security);
+
+        var exception = Assert.Throws<StorageException>(() => DataDirectory.EnsureOnlyTrustedAccess(directory.FullName));
+
+        Assert.Contains("weiteren Konten", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Configured_folder_is_created_without_elevation()
     {
         Assert.SkipWhen(Environment.IsPrivilegedProcess, "Gilt nur ohne Administratorrechte.");
@@ -41,6 +54,8 @@ public sealed class DataDirectoryTests : IDisposable
 
         var path = DataDirectory.Prepare(_temp.File("daten"));
         File.WriteAllText(Path.Combine(path, "a"), "a");
+        // Der eigene Ordner wird beim nächsten Start wieder angenommen.
+        DataDirectory.Prepare(path);
 
         var security = new DirectoryInfo(path).GetAccessControl();
         Assert.True(security.AreAccessRulesProtected);

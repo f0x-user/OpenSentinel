@@ -60,7 +60,8 @@ public sealed class FileInspectorTests : IDisposable
     public async Task File_changed_during_the_check_is_an_error_and_not_cached()
     {
         var path = Write("a.exe", "abc");
-        await using var inspector = new FileInspector(_verifier);
+        // Ohne Schreibsperre, wie bei einer Änderung über eine eingeblendete Datei.
+        await using var inspector = new FileInspector(_verifier, file => File.OpenHandle(file, share: FileShare.ReadWrite));
         _verifier.OnVerify = () => File.WriteAllText(path, "xyz");
 
         Assert.Equal(SignatureStatus.Error, inspector.Inspect(path).SignatureStatus);
@@ -138,6 +139,91 @@ public sealed class FileInspectorTests : IDisposable
         Assert.Equal(SignatureStatus.Error, inspector.Inspect(path).SignatureStatus);
     }
 
+    [Fact]
+    public async Task Offline_attribute_does_not_prevent_the_check()
+    {
+        var path = Write("a.exe", "abc");
+        File.SetAttributes(path, FileAttributes.Offline);
+        await using var inspector = new FileInspector(_verifier);
+
+        Assert.Equal(AbcHash, inspector.Inspect(path).Sha256);
+    }
+
+    [Fact]
+    public async Task Oversized_file_is_not_read()
+    {
+        var path = Write("a.exe", "abc");
+        // Belegt keinen Speicherplatz.
+        using var process = Process.Start(new ProcessStartInfo("fsutil.exe", ["sparse", "setflag", path]) { RedirectStandardOutput = true })!;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, process.ExitCode);
+        using (var stream = File.OpenWrite(path))
+        {
+            stream.SetLength((4L * 1024 * 1024 * 1024) + 1);
+        }
+
+        await using var inspector = new FileInspector(_verifier);
+
+        var result = inspector.Inspect(path);
+
+        Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
+        Assert.Contains("4 GB", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_is_aborted_after_the_time_limit()
+    {
+        await using var inspector = new FileInspector(_verifier, maxDuration: TimeSpan.FromMilliseconds(1));
+        _verifier.OnVerify = () => Thread.Sleep(200);
+
+        var result = inspector.Inspect(Write("a.exe", "abc"));
+
+        Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
+        Assert.Contains("zu lange", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task File_cannot_be_overwritten_during_the_check()
+    {
+        var path = Write("a.exe", "abc");
+        await using var inspector = new FileInspector(_verifier);
+        Exception? failure = null;
+        _verifier.OnVerify = () => failure = Record.Exception(() => File.WriteAllText(path, "xyz"));
+
+        Assert.Equal(AbcHash, inspector.Inspect(path).Sha256);
+        Assert.IsType<IOException>(failure);
+    }
+
+    [Fact]
+    public async Task Large_file_does_not_block_small_files()
+    {
+        var large = Write("gross.exe", "");
+        using (var stream = File.OpenWrite(large))
+        {
+            stream.SetLength((64L * 1024 * 1024) + 1);
+        }
+
+        var small = Write("a.exe", "abc");
+        using var release = new ManualResetEventSlim();
+        _verifier.OnVerifyPath = path =>
+        {
+            if (path == large)
+            {
+                release.Wait(TimeSpan.FromSeconds(20));
+            }
+        };
+        await using var inspector = new FileInspector(_verifier);
+        var token = TestContext.Current.CancellationToken;
+
+        inspector.TryEnqueue(new ProcessKey(1, DateTime.UnixEpoch), large);
+        inspector.TryEnqueue(new ProcessKey(2, DateTime.UnixEpoch), small);
+
+        Assert.Equal(2, (await inspector.Results.ReadAsync(token)).Key.ProcessId);
+        release.Set();
+        var last = await inspector.Results.ReadAsync(token);
+        Assert.Equal((1, SignatureStatus.Valid), (last.Key.ProcessId, last.Result.SignatureStatus));
+    }
+
     private string Write(string name, string content)
     {
         File.WriteAllText(_temp.File(name), content);
@@ -150,10 +236,13 @@ public sealed class FileInspectorTests : IDisposable
 
         public Action? OnVerify { get; set; }
 
+        public Action<string>? OnVerifyPath { get; set; }
+
         public SignatureResult Verify(string path, SafeFileHandle handle)
         {
             Calls++;
             OnVerify?.Invoke();
+            OnVerifyPath?.Invoke(path);
             return new SignatureResult(SignatureStatus.Valid, "Test", null);
         }
     }

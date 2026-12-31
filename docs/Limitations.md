@@ -32,13 +32,13 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 
 ### Prozessüberwachung (Phase 2)
 
-- **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`).
+- **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`) sowie Werte ohne Anführungszeichen, die mit `-` beginnen.
 - **Hash und Signatur** beschreiben die Datei zum Prüfzeitpunkt kurz nach dem Start. Wird sie dazwischen ausgetauscht, passt das Ergebnis nicht zum laufenden Programm.
-- **Zwischenspeicher:** Der Hash wird bei jedem Start neu berechnet, nur das Signaturergebnis wird je Pfad und Hash wiederverwendet. Das kostet bei großen Programmen mehr Lesezugriffe.
+- **Zwischenspeicher:** Der Hash wird bei jedem Start neu berechnet, nur das Signaturergebnis wird je Pfad und Hash wiederverwendet. Das kostet bei großen Programmen mehr Lesezugriffe. Während der Prüfung ist Schreiben gesperrt; nur eine schon vorher beschreibbar eingeblendete Datei (Memory Mapping) ließe sich noch gezielt hin und zurück ändern.
 - **Signatur:** Prüfung nur offline, widerrufene Zertifikate werden nicht erkannt. „Gültig“ heißt vertrauenswürdige Kette, nicht harmlos. Eine veränderte Windows-Datei ohne eigene Signatur erscheint als „nicht signiert“, nicht als „verändert“.
-- **Nicht geprüfte Dateien:** Netzwerkpfade, Cloud-Platzhalter und Pfade mit Verknüpfungen werden nie geöffnet, weil das eine Netzwerkverbindung auslösen könnte.
+- **Nicht geprüfte Dateien:** Netzwerkpfade, Pfade mit Verknüpfungen und nicht lokal vorhandene Cloud-Dateien werden nicht gelesen, weil das eine Netzwerkverbindung auslösen könnte. Über 4 GB oder nach 30 s bricht die Prüfung mit einem sichtbaren Fehler ab. Dateien über 64 MB haben eine eigene Warteschlange. Massenhafte Programmstarts können die Prüfung trotzdem verzögern; eine volle Warteschlange wird im Datensatz vermerkt.
 - **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.
-- **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads.
+- **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads. Ein vorhandener Ordner, auf den weitere Konten Zugriff haben, wird abgelehnt.
 
 ## 3. Projektrisiken
 

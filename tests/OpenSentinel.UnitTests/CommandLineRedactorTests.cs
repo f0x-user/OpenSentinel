@@ -102,4 +102,18 @@ public class CommandLineRedactorTests
 
         Assert.True(watch.ElapsedMilliseconds < 200, $"{watch.ElapsedMilliseconds} ms");
     }
+
+    [Theory]
+    [InlineData("""app.exe "--password" "geheim" --host x""")]
+    [InlineData("""app.exe "--password" "-geheim" --host x""")]
+    [InlineData("""app.exe "--password" geheim --host x""")]
+    [InlineData("""app.exe '--api-key' 'geheim' --host x""")]
+    [InlineData("""app.exe "/password" "ge heim" --host x""")]
+    public void Separately_quoted_switch_is_redacted(string commandLine)
+    {
+        var result = CommandLineRedactor.Redact(commandLine);
+
+        Assert.DoesNotContain("heim", result, StringComparison.Ordinal);
+        Assert.EndsWith("--host x", result, StringComparison.Ordinal);
+    }
 }
