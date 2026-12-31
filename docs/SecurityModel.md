@@ -65,7 +65,7 @@ Der berechtigte Benutzer steht als SID in `OpenSentinel:Interface:AllowedUserSid
 
 **Bestätigen** nennt die Stufe, die der Benutzer gesehen hat. Ist die Warnung inzwischen höher, wird abgelehnt; steigt sie später, gilt sie wieder als offen. Jede Bestätigung steht mit Kennung im Ereignisprotokoll, und die Warnung bleibt erhalten.
 
-**Restrisiko:** Programme unter demselben Konto können die Pipe ebenfalls benutzen, also Daten lesen, Warnungen bestätigen oder alle Verbindungen belegen. Windows bietet dagegen keine verlässliche Trennung.
+**Restrisiko:** Programme unter demselben Konto können die Pipe ebenfalls benutzen, also Daten lesen, Warnungen bestätigen oder alle Verbindungen belegen. Sie können auch die Oberfläche beenden oder nachahmen. Windows bietet dagegen keine verlässliche Trennung.
 
 ## Was OpenSentinel nie tut
 

@@ -1,6 +1,6 @@
 # Installation
 
-Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen (Phase 4) und bewertet Verhaltensketten (Phase 5).** Blockierte Verbindungen sind nicht umgesetzt; Details in [Limitations.md](Limitations.md).
+Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen, bewertet Verhaltensketten und zeigt die Ergebnisse in einer Oberfläche (Phase 6).** Blockierte Verbindungen sind nicht umgesetzt; Details in [Limitations.md](Limitations.md).
 
 ## Voraussetzungen
 
@@ -19,6 +19,32 @@ dotnet run --project src/OpenSentinel.UI
 Ohne Administratorrechte startet der Dienst mit einem Hinweis, überwacht nichts und legt keine Daten an.
 
 Eine Registrierung als Windows-Dienst aus einem normalen Benutzerordner wird **nicht empfohlen**: Der Dienst liefe mit hohen Rechten, während jedes Programm des Benutzers seine Dateien austauschen könnte.
+
+## Oberfläche einrichten
+
+Die Oberfläche läuft mit normalen Rechten. Der Dienst gibt seine Daten nur an ein einziges, eingetragenes Konto weiter.
+
+1. Kennung (SID) des Kontos anzeigen, das die Oberfläche benutzt: `whoami /user`
+2. Die Kennung in der `opensentinel.json` **neben der Programmdatei des Dienstes** eintragen:
+
+   ```json
+   "Interface": {
+     "AllowedUserSid": "S-1-5-21-…"
+   }
+   ```
+
+3. Den Dienst mit Administratorrechten neu starten.
+4. `OpenSentinel.UI.exe` als dieses Konto starten, nicht als Administrator.
+
+Ohne Eintrag legt der Dienst keinen Zugang an, und die Oberfläche meldet „Keine Verbindung zum Dienst“. Gruppen und eingebaute Konten erhalten nie Zugang.
+
+- **Schließen** blendet das Fenster nur aus. **Beenden** geht über das Menü im Infobereich.
+- `OpenSentinel.UI.exe --tray` startet ausgeblendet. Der Autostart lässt sich in den Einstellungen einschalten und ist anfangs aus.
+- **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. „Nicht stören“ von Windows kann die Hinweise unterdrücken.
+- **Als gesehen bestätigen** löscht nichts. Steigt die Stufe später, gilt die Warnung wieder als offen.
+- Einstellungen des Dienstes zeigt die Oberfläche nur an.
+
+Dienst und Oberfläche gehören in **getrennte Ordner**. Im selben Ordner fehlt dem Dienst eine Bibliothek, und er startet nicht.
 
 ## Konfiguration
 
@@ -42,6 +68,10 @@ Die Werte werden geprüft. `RetentionDays`, `PacketCaptureRetentionHours` und `M
 | `Enabled` | true | true/false; false schaltet die Verhaltensanalyse und die Modulsitzung aus |
 | `AllowedSha256` | `[]` | Liste vollständiger SHA-256-Werte, je Eintrag genau 64 Hexzeichen |
 
+| Schlüssel unter `OpenSentinel:Interface` | Standard | Erlaubt |
+|---|---|---|
+| `AllowedUserSid` | leer (kein Zugang) | SID genau eines Benutzerkontos |
+
 Mit `AllowedSha256` vertraut der Benutzer einem Programm anhand seiner Prüfsumme. Der Dienst nennt die Anzahl beim Start im Protokoll. Das ist eine bewusste Ausnahme, keine Empfehlung; sie gilt nur für genau diese Datei.
 
 ## Optionaler Paketmitschnitt
@@ -52,7 +82,7 @@ Der Dienst warnt, wenn Npcap nicht auf Administratoren beschränkt ist. Er ände
 
 ## Verhaltensanalyse und Befehl `alerts`
 
-Warnungen erscheinen im Ereignisprotokoll des Dienstes, sobald sie mindestens Stufe „Mittel“ erreichen. Die Meldung enthält Stufe, Titel und eine Kennung, aber keine Pfade. Die Details sind nur über den Befehl `alerts` abrufbar:
+Warnungen erscheinen im Ereignisprotokoll des Dienstes, sobald sie mindestens Stufe „Mittel“ erreichen. Die Meldung enthält Stufe, Titel und eine Kennung, aber keine Pfade. Die Details zeigen die Oberfläche und der Befehl `alerts`:
 
 ```powershell
 OpenSentinel.Service.exe alerts

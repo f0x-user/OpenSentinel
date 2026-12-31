@@ -2,7 +2,7 @@
 
 Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es soll zeigen, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und verdächtige Ereignisketten verständlich melden.
 
-> **Status: frühe Entwicklung (Phase 5).** Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen werden überwacht und zu Verhaltensketten bewertet. Warnungen erscheinen im Ereignisprotokoll und über `OpenSentinel.Service.exe alerts`. Getestet ist nur Windows 11. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen sind nicht umgesetzt. Die Oberfläche zeigt die Daten noch nicht an.
+> **Status: frühe Entwicklung (Phase 6).** Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen werden überwacht und zu Verhaltensketten bewertet. Die Oberfläche zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen; mit laufendem Dienst ist sie noch nicht geprüft. Getestet ist nur Windows 11. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen sind nicht umgesetzt.
 
 ## Grundsätze
 
@@ -19,7 +19,10 @@ Voraussetzung: Windows und .NET SDK 10.0.400 oder neuer (10.0.x).
 dotnet build
 dotnet test
 dotnet run --project src/OpenSentinel.Service   # Dienst in der Konsole, Ende mit Strg+C
+dotnet run --project src/OpenSentinel.UI        # Oberfläche, ohne Administratorrechte
 ```
+
+Die Oberfläche zeigt erst Daten, wenn Ihr Konto beim Dienst eingetragen ist, siehe [Oberfläche einrichten](docs/Installation.md#oberfläche-einrichten).
 
 Mehr dazu in [Installation.md](docs/Installation.md).
 

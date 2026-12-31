@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 5). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 6). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -86,7 +86,18 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Warnungsspeicher:** Viele Warnungen können ältere verdrängen. Das wird mit einem Lückeneintrag festgehalten.
 - **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
 - **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
-- **Ausgabe:** Keine Oberfläche. Warnungen erscheinen nur im Ereignisprotokoll und über `alerts`.
+
+### Oberfläche (Phase 6)
+
+- **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.
+- **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
+- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows kann Hinweise im Infobereich unterdrücken, etwa bei „Nicht stören“. Das Popup hängt davon nicht ab.
+- **Verzögerung:** Die Oberfläche fragt alle 3 Sekunden ab. Das kommt zur Verzögerung von ETW hinzu.
+- **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
+- **Zeitleiste:** Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess.
+- **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
+- **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
+- **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre ([Decisions.md](Decisions.md#10-ergänzungen-aus-phase-6)). Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
 
 ## 3. Projektrisiken
 
@@ -107,6 +118,11 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
+| P1 | Tests mit Adminrechten auf dem Stand von Phase 6 | 6 |
+| P2 | Dienst mit Adminrechten auf dem Stand von Phase 6, mit eingerichteter Pipe unter dem geschützten Namen | 6 |
+| P3 | Oberfläche ohne Adminrechte am laufenden Dienst: Anzeige, Hinweis, Popup, Bestätigen | 6 |
+
+P1 bis P3 stehen aus, weil in Phase 6 keine Administratorrechte zur Verfügung standen.
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
@@ -147,3 +163,17 @@ Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im M
 | Dienst unter normaler Nutzung (Builds, Git, Archiv packen, Webabruf, PowerShell, Python), zwei Läufe, beim zweiten die Lernzeit künstlich beendet | kein Hoch, kein Kritisch, keine Lücken, keine eigenen Netzendpunkte. Zwei Warnungen Mittel (45 und 55 Punkte) nach dem Packen von Dokumenten, danach sendete `dotnet` rund 11 KB |
 
 Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s, Ruhe 1,4 %, Nutzung 8,6 bis 10,6 %; Arbeitsspeicher 145 bis 240 MB. Der Probelauf lief mit dem Stand `bb77739`, vor drei kleinen Korrekturen in `52336a3`.
+
+**Oberfläche und Pipe (Phase 6)**, ohne Adminrechte auf Windows 11. Der Pipe-Server lief dabei im Test unter einem Namen ohne geschütztes Präfix, denn dieses verlangt Adminrechte:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Pipe unter dem geschützten Präfix anlegen | ohne Adminrechte verweigert |
+| Zugriff eines nicht eingetragenen Benutzers | verweigert |
+| Zugriff über SMB (Rechnername und 127.0.0.1) | verweigert; ohne `PIPE_REJECT_REMOTE_CLIENTS` kam der Zugriff über den Rechnernamen durch |
+| Weitere Instanz der Pipe durch den berechtigten Benutzer | verweigert |
+| Oberflächenlogik am echten Pipe-Server und einer echten Datenbank: Stand, Prozesse, Zeitleiste, Bestätigen, Ausfall | bestanden |
+| Oberfläche gestartet, ohne Dienst | läuft ohne Adminrechte, meldet die fehlende Verbindung; keine TCP- oder UDP-Endpunkte, 146 MB |
+| Zweiter Start; Name durch ein fremdes Programm belegt | zeigt das erste Fenster; startet trotzdem |
+| Popup auf dem Bildschirm | im Vordergrund, nimmt den Tastaturfokus nicht |
+| Prozessbaum mit einer Kette von 20.000 Prozessen | wird angezeigt, kein Absturz |
