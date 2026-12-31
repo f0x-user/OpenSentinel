@@ -29,8 +29,7 @@ internal static class AlertBuilder
         var gap = HasLossGap(gaps, first, last);
 
         var facts = findings.Select(finding => new IndicatorFact(
-            finding.Indicator, finding.TimeUtc, finding.LastUtc, finding.Attribution, finding.Process.IsCheckPending,
-            finding.LikelyTelemetry)).ToArray();
+            finding.Indicator, finding.TimeUtc, finding.LastUtc, finding.Attribution, finding.Process.IsCheckPending)).ToArray();
         var traits = new OperationTraits(
             context.OnlyProtected, context.OnlyTrusted, context.Members.Any(member => member.Role == ProgramRole.Unfamiliar), gap);
         var assessment = RiskAssessment.Assess(facts, traits);

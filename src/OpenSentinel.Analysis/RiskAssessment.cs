@@ -13,14 +13,12 @@ public enum AttackChain
 }
 
 /// <param name="CheckPending">Die Prüfung des beteiligten Programms steht noch aus.</param>
-/// <param name="LikelyTelemetry">Wenig gesendet, von einem Programm mit bekannter Telemetrie, das nichts von den Daten gelesen hat.</param>
 public sealed record IndicatorFact(
     IndicatorKind Indicator,
     DateTime FirstUtc,
     DateTime LastUtc,
     AttributionQuality Attribution = AttributionQuality.Exact,
-    bool CheckPending = false,
-    bool LikelyTelemetry = false);
+    bool CheckPending = false);
 
 /// <param name="HasLossGap">Im Zeitraum fehlen Ereignisse.</param>
 public sealed record OperationTraits(bool OnlyProtected, bool OnlyTrusted, bool HasUnfamiliar, bool HasLossGap);
@@ -109,16 +107,6 @@ public static class RiskAssessment
             Limit(true, RiskLevel.Medium, "Nur signierte oder geschützte Programme sind beteiligt.");
         }
 
-        // Übergaben zwischen Prozessen sind unsichtbar: Die Warnung bleibt bestehen, nur ihre Stufe sinkt. Dass das
-        // Programm nichts gelesen hat, zählt nur bei lückenloser Überwachung.
-        Limit(
-            !traits.HasUnfamiliar && !traits.HasLossGap
-                && byKind.TryGetValue(IndicatorKind.UploadAfterRead, out var upload)
-                && upload is { LikelyTelemetry: true, Attribution: AttributionQuality.Exact }
-                && facts.All(fact => fact.Indicator is IndicatorKind.ManyPersonalFiles or IndicatorKind.ArchiveAfterRead
-                    or IndicatorKind.UploadAfterRead or IndicatorKind.NewDestination),
-            RiskLevel.Low,
-            "Wenig gesendet, von einem Programm mit bekannter Telemetrie, das selbst keine der Dateien gelesen hat.");
         Limit(
             !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
                 && !Has(IndicatorKind.HiddenCommand),

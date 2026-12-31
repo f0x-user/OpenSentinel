@@ -26,9 +26,6 @@ internal sealed record Finding(
     /// <summary>Ob sich die zeitliche Reihenfolge nicht sicher bestimmen lässt.</summary>
     public bool Ambiguous { get; init; }
 
-    /// <summary>Wenig gesendet, und nur von Programmen mit bekannter Telemetrie, die nichts von den Daten gelesen haben.</summary>
-    public bool LikelyTelemetry { get; init; }
-
     public const int MaxFiles = 20;
 
     /// <summary>Beispiele für die Zeitleiste, in fester Reihenfolge.</summary>

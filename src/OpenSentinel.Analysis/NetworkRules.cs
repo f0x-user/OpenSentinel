@@ -14,10 +14,6 @@ internal static class NetworkRules
     private static readonly TimeSpan ManyAddressesSpan = TimeSpan.FromMinutes(5);
     private static readonly string[] Browsers = ["chrome", "msedge", "msedgewebview2", "brave", "firefox"];
 
-    // Senden bekanntermaßen nach jedem Aufruf kleine Mengen Telemetrie. Bewusst kurz: Jedes weitere Programm hier
-    // wäre ein Weg, übergebene Daten unauffälliger zu versenden.
-    private static readonly string[] TelemetrySenders = ["dotnet"];
-
     public static void Apply(RuleContext context)
     {
         var traffic = context.Members
@@ -78,15 +74,9 @@ internal static class NetworkRules
             Target = target,
             Bytes = used.Sum(t => t.Traffic.Sent),
             Ambiguous = ambiguous,
-            LikelyTelemetry = used.Sum(t => t.Traffic.Sent) < UploadBytes && used.All(t => IsTelemetrySender(t.Process)),
             Attribution = used.Min(t => t.Traffic.Attribution),
         });
     }
-
-    /// <summary>Bekanntes Programm aus einem geschützten Ordner, das selbst keine der Daten gelesen hat.</summary>
-    private static bool IsTelemetrySender(ProcessBehavior process) =>
-        process.Role == ProgramRole.Protected && TelemetrySenders.Contains(process.Name)
-        && process.Personal.Count == 0 && process.Credentials.Count == 0 && process.ReadArchives.Count == 0;
 
     private static (string Target, ProcessBehavior Process, long Sent) Strongest(
         IEnumerable<(ProcessBehavior Process, TrafficFact Traffic)> traffic) =>

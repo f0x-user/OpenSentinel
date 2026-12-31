@@ -116,37 +116,6 @@ public class FalsePositiveTests
         Assert.All(scenario.Alerts.Values, alert => Assert.InRange(alert.Level, RiskLevel.Information, RiskLevel.Medium));
     }
 
-    // Wie im Probelauf von Phase 5: Dokumente packen, danach sendet dotnet im selben Prozessbaum Telemetrie.
-    // Die Warnung bleibt, weil eine Übergabe zwischen den Prozessen unsichtbar wäre, aber ohne Benachrichtigung.
-    [Theory]
-    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 11_000, false, false, RiskLevel.Low)]
-    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 11_000, true, false, RiskLevel.Medium)]
-    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 2_000_000, false, false, RiskLevel.Medium)]
-    [InlineData(@"C:\Windows\System32\OpenSSH\ssh.exe", 11_000, false, false, RiskLevel.Medium)]
-    [InlineData(@"C:\Program Files\Anbieter\sender.exe", 11_000, false, false, RiskLevel.Medium)]
-    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 11_000, false, true, RiskLevel.High)]
-    public void Kleine_Sendung_nach_dem_Packen(string sender, long sent, bool readsArchive, bool unfamiliar, RiskLevel expected)
-    {
-        var scenario = new Scenario();
-        var shell = unfamiliar
-            ? scenario.Process(1, Scenario.User + @"\packer.exe")
-            : scenario.Process(1, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", Sig.Valid);
-        scenario.ReadDocuments(shell, 5, 25);
-        scenario.Write(shell, 8);
-        var child = scenario.Process(2, sender, Sig.Valid, shell, 20);
-        if (readsArchive)
-        {
-            scenario.Read(child, 21, Scenario.Zip, FileCategory.Archive);
-        }
-
-        scenario.Send(child, 30, sent, host: "ziel.example");
-
-        var alert = scenario.Single(300);
-
-        Assert.Equal(expected, alert.Level);
-        Assert.Contains(IndicatorKind.UploadAfterRead, Scenario.Indicators(alert));
-    }
-
     [Fact]
     public void Git_Push_mit_vielen_Markdown_Dateien()
     {
