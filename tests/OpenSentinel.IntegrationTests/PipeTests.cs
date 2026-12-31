@@ -14,6 +14,8 @@ using OpenSentinel.Processes;
 using OpenSentinel.Service;
 using OpenSentinel.Storage;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Settings;
+using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.IntegrationTests;
 
@@ -73,6 +75,46 @@ public sealed class PipeTests : IAsyncDisposable
         Assert.Equivalent(alert, full.Alert, strict: true);
         Assert.Equal(PipeError.NotFound, (await Assert.ThrowsAsync<RequestException>(
             () => client.SendAsync<AlertDetailsResponse>(new AlertDetailsRequest(Guid.NewGuid()), Token))).Error);
+    }
+
+    /// <summary>Die Oberfläche ohne Fenster an einem echten Dienstzugang: anzeigen, öffnen, bestätigen, Ausfall.</summary>
+    [Fact]
+    public async Task User_interface_works_against_the_real_server()
+    {
+        var alert = Alert(RiskLevel.High);
+        using var store = CreateStore();
+        store.Save([new ProcessInfo { Key = new ProcessKey(7, DateTime.UtcNow), ImagePath = @"C:\ü.exe" }], [], alerts: [alert]);
+        await StartAsync();
+        _buffer.Running[GapSource.Process] = true;
+        await using var inspector = new FileInspector();
+        var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, _log);
+        using var poll = Client();
+        using var action = Client();
+        var settings = new SettingsViewModel(
+            new UiSettingsStore(Path.Combine(_environment.DataDirectory, "ui.json")), new RegistryAutostart("unbenutzt", @"Software\OpenSentinel-Test-Fehlt"));
+        var main = new MainViewModel(poll, action, TimeProvider.System, settings) { IsWindowVisible = true };
+        var updates = 0;
+        main.AlertsUpdated += _ => updates++;
+
+        await main.RefreshAsync();
+        await main.RefreshAsync();
+
+        Assert.Equal((Health.Ok, TrayState.Alert, 1), (main.Health, main.TrayState, updates));
+        main.SelectedPage = PageKind.Processes;
+        await main.RefreshAsync();
+        Assert.Single(main.Processes.Rows);
+        await main.Timeline.SearchAsync();
+        Assert.Equal(2, main.Timeline.Rows.Count);
+
+        var answer = action.SendAsync<AcknowledgeResponse>(new AcknowledgeRequest(alert.Id, RiskLevel.High), Token);
+        recorder.Acknowledge(await _buffer.Acknowledgements.Reader.ReadAsync(Token), DateTime.UtcNow);
+        Assert.True((await answer).IsAcknowledged);
+        await main.RefreshAsync();
+        Assert.Equal((TrayState.Ok, 2), (main.TrayState, updates));
+
+        await _server!.StopAsync(Token);
+        await main.RefreshAsync();
+        Assert.Equal((Health.Down, true), (main.Health, main.IsStale));
     }
 
     [Fact]
