@@ -119,11 +119,8 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| P1 | Tests mit Adminrechten auf Windows 11 auf dem Stand von Phase 6 (in der CI auf Windows Server bestanden) | 6 |
-| P2 | Dienst mit Adminrechten auf dem Stand von Phase 6, mit eingerichteter Pipe, unter normaler Nutzung | 6 |
-| P3 | Oberfläche ohne Adminrechte am laufenden Dienst: Anzeige, Hinweis, Popup, Bestätigen | 6 |
-
-P1 bis P3 stehen aus, weil in Phase 6 auf dem Entwicklungssystem keine Administratorrechte zur Verfügung standen.
+| P1 | Hinweis im Infobereich: ob Windows ihn sichtbar anzeigt | 6 |
+| P2 | Popup bei einer echten Warnung ab Hoch am laufenden Dienst | 6 |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
@@ -179,3 +176,15 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 | Zweiter Start; Name durch ein fremdes Programm belegt | zeigt das erste Fenster; startet trotzdem |
 | Popup auf dem Bildschirm | im Vordergrund, nimmt den Tastaturfokus nicht |
 | Prozessbaum mit einer Kette von 20.000 Prozessen | wird angezeigt, kein Absturz |
+
+**Dienst und Oberfläche zusammen (Phase 6)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Alle Tests mit Adminrechten | 1111: 1105 bestanden, 0 fehlgeschlagen, 6 übersprungen |
+| Verbindung über die geschützte Pipe | im ersten Lauf abgewiesen: Der Dienst musste unter der Identität des Clients eine Bibliothek nachladen und durfte es nicht. Behoben, im zweiten Lauf in Ordnung |
+| Übersicht, Warnungen, Prozesse, Zeitleiste | echte Daten, 268 Prozesse |
+| Harmlose Testwarnung: 30 Beispieldokumente lesen und packen | angezeigt, bestätigt, nach dem Anstieg von Niedrig auf Mittel wieder offen |
+| Last des Dienstes | höchstens 221 MB, rund 11 Sekunden Rechenzeit in 2 Minuten, davon 8 beim Start; keine Lücken, keine Netzendpunkte |
+
+Beide Läufe dauerten nur rund zwei bis drei Minuten.
