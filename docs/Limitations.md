@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 3). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 4). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -53,6 +53,23 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
 - **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann werden die ältesten Aktivitäten gelöscht. Feinere Regeln folgen in Phase 7.
 
+### Netzwerküberwachung (Phase 4)
+
+- **Blockierte Verbindungen:** Von der Firewall verworfene Versuche werden nicht eigens ausgewiesen. Die dafür vorgesehene WFP-Quelle ist nicht umgesetzt.
+- **UDP** kennt keinen Verbindungsaufbau. Erstes und letztes Paket begrenzen den Zeitraum, die Richtung bleibt unbekannt.
+- **Hostnamen** sind abgeleitet. Teilen sich mehrere Domains eine Adresse, kann der falsche Name erscheinen.
+- **DNS:** Programme mit eigenem DNS umgehen die Quelle; ihre Verbindungen bleiben ohne Hostname. Bei mehreren Netzen kann dieselbe Anfrage mit zwei Ergebnissen erscheinen, zum Beispiel als erfolgreich und als abgebrochen (1223) oder unbeantwortet (1460).
+
+### Paketmitschnitt (Phase 4, optional)
+
+- **Umfang:** Nur IPv4 und IPv6 auf Ethernet-, Loopback- und IP-Adaptern. Loopback wird im normalen Betrieb nicht mitgeschnitten, Pakete mit VLAN-Kennung ebenfalls nicht.
+- **Einzelne Pakete:** höchstens 2000 je Sekunde, zuzüglich höchstens 2000 mit DNS- oder TLS-Namen. Darüber zählen Pakete nur in den Flüssen. Gespeichert werden höchstens 500.000; bei voller Rate reicht das nur für rund vier Minuten.
+- **TLS-Namen** fehlen bei ECH und QUIC, bei stark zerteiltem Verbindungsaufbau und wenn das ClientHello mehr als 2048 Byte in einem Segment belegt.
+- **Zuordnung** zu Prozessen gelingt nur, wenn ETW dieselbe Verbindung gesehen hat. Im Versuch war das bei 94 von 118 TCP- und UDP-Flüssen der Fall.
+- **Unbekannte Richtung:** Gehört keine der Adressen zum Adapter, steht die Quelle als „lokal“.
+- **Neue Adapter** werden bis zu 30 s später erfasst.
+- **Npcap** verarbeitet fremde Daten in einem Treiber eines Drittanbieters. Fehler darin kann OpenSentinel nicht abfangen.
+
 ## 3. Projektrisiken
 
 | Risiko | Folge | Gegenmaßnahme |
@@ -72,10 +89,8 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| V7 | Prozess-ID bei UDP, eingehenden Verbindungen und QUIC; Byte-Reihenfolge der Ports | 4 |
-| V8 | DNS-Ereignis 3008 nennt den anfragenden Prozess statt des DNS-Dienstes | 4 |
 
-**Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Dessen Ereignisse sind fälschbar und dürfen in Phase 4 nicht als alleiniger Beleg dienen.
+**Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
 ## 5. Praktisch geprüft
 
@@ -86,19 +101,20 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 | V1 | 400 von 400 kurzlebigen Prozessen mit richtiger Kommandozeile. Mit einer zweiten privaten Systemsitzung parallel: 200 von 200 in beiden. Der `NT Kernel Logger` war nicht Teil des Versuchs |
 | V2 | Startereignis Version 4 mit Sequenznummern; 400 von 400 Prozessen mit richtigem Start, Ende, Exitcode, Pfad und Elternprozess. Bestand: 262 von 263 laufenden Prozessen |
 | V3 | Nach hartem Abbruch laufen Sitzungen weiter und lassen sich unter gleichem Namen übernehmen. Eine von außen beendete Sitzung wird nach 36 ms bemerkt |
-
 | V4 | Prozess-ID stimmt bei direkten Zugriffen. Beim Kopieren und bei verzögertem Schreiben steht dort PID 4; dann zählt der öffnende Prozess. Eingeblendete Dateien erzeugen kein Leseereignis |
 | V5 | `FilePath` ist beim Umbenennen der **neue** Name; der alte stammt aus dem Öffnen |
 | V6 | Ruhig: rund 1.000 Datei- und 3.000 bis 4.000 Registry-Ereignisse/s. Vier parallele Builds: rund 40.000 Dateiereignisse/s |
+| V7 | TCP, UDP und QUIC, ein- und ausgehend: richtige Prozess-ID in den Nutzdaten, nicht im Ereigniskopf. Ports in Netzwerk-Reihenfolge, Bytezahlen bei TCP und UDP exakt. Rund 2.200 Ereignisse/s Grundlast |
+| V8 | Die Ereignisse 3018 und 3020 kommen vom DNS-Dienst und nennen den anfragenden Prozess. 3006 und 3008 kommen vom Programm selbst |
 
-**Eigene Last** des Dienstes nach Phase 3, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
+**Eigene Last** des Dienstes nach Phase 4 mit eingeschaltetem Paketmitschnitt, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
 
 | Abschnitt | CPU | Arbeitsspeicher |
 |---|---|---|
-| Start, 12 s, mit Erstprüfung aller laufenden Programme | 59 % | 125 MB |
-| Ruhe, 10 s | 1 % | 122 MB |
-| fortlaufende Builds, 20 s | 13 % | 279 MB |
+| Start, 12 s, mit Erstprüfung aller laufenden Programme | 62 % | 130 MB |
+| Ruhe, 10 s | 1 % | 126 MB |
+| fortlaufende Builds, 20 s | 13 % | 322 MB |
 
-In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Längere Läufe über Stunden sind nicht geprüft.
+Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Längere Läufe über Stunden sind nicht geprüft.
 
-Verloren ging bei V1 bis V3 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
+Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.

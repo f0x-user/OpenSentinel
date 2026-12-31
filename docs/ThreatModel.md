@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 1. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Stand: Phase 4. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 
@@ -32,3 +32,7 @@ Stand: Phase 1. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T8 | Irreführende Namen oder Pfade, auch mit Steuerzeichen | Hash und Signatur anzeigen, Texte vor der Anzeige bereinigen |
 | T9 | Geheimnisse in Kommandozeilen gelangen in die Datenbank | Schwärzung, kurze Aufbewahrung |
 | T10 | Kompromittierte Abhängigkeit | wenige Pakete, feste Versionen, Schwachstellenprüfung |
+| T11 | Programm fälscht DNS-Ereignisse, um andere zu belasten | nur Ereignisse des Windows-DNS-Dienstes zählen, andere werden als Lücke gemeldet |
+| T12 | Präpariertes Netzwerkpaket greift den Dienst an | Mitschnitt standardmäßig aus, eigener Leser mit festen Grenzen, Fehler je Paket abgefangen. **Restrisiko:** Fehler in Npcap selbst |
+| T13 | Untergeschobene `wpcap.dll` läuft mit den Rechten des Dienstes | Laden nur mit absolutem Pfad aus `System32\Npcap` |
+| T14 | Paketflut verdeckt einzelne Pakete | Flüsse zählen alles, eigene Grenze für Pakete mit DNS- oder TLS-Namen |

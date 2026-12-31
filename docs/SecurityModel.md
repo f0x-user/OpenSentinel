@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 3. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 4. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -15,12 +15,17 @@ Stand: Phase 3. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 |---|---|
 | Konfiguration nur aus dem Programmverzeichnis, nicht aus dem aktuellen Ordner | umgesetzt |
 | Ungültige Konfiguration verhindert den Start | umgesetzt |
-| Eigener Code bindet keine `System.Net`-Bibliotheken ein | umgesetzt, durch Test gesichert |
+| Eigener Code bindet keine `System.Net`-Bibliotheken ein; Ausnahme ist der Datentyp `IPAddress` in ETW und Network | umgesetzt, durch Test gesichert |
+| DNS-Ereignisse nur vom Windows-DNS-Dienst annehmen | umgesetzt |
+| Paketmitschnitt standardmäßig aus, nur lesend, ohne Sendefunktionen | umgesetzt, durch Test gesichert |
+| `wpcap.dll` nur aus dem Npcap-Ordner unter System32 laden | umgesetzt |
+| Mitgeschnittene Kopfdaten höchstens 24 Stunden aufbewahren | umgesetzt |
+| Warnung, wenn Npcap nicht auf Administratoren beschränkt ist | umgesetzt; die Einstellung wird nie geändert |
 | Pakete mit bekannten Schwachstellen brechen den Build ab | umgesetzt |
 | CI mit Leserechten und auf Commits festgelegten Actions | umgesetzt |
 | Datenordner nur für SYSTEM und Administratoren | umgesetzt |
 | Schwärzung bekannter Geheimnisse in Kommandozeilen | umgesetzt |
-| Registry-Wertdaten und Paketinhalte nicht speichern | Registry umgesetzt, Paketinhalte Phase 4 |
+| Registry-Wertdaten und Paketinhalte nicht speichern (aus Paketen nur Kopfdaten, DNS-Namen und TLS-Servernamen) | umgesetzt |
 | Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle | Phase 6 |
 | Protokoll sicherheitsrelevanter Konfigurationsänderungen | Phase 6 |
 | Netzwerkfreiheit zur Laufzeit nachgewiesen | Phase 8 |

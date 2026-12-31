@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 3). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei- und Registry-Überwachung und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 4). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -50,17 +50,16 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 
 ## 3. ETW-Sitzungen
 
-Vier benannte Sitzungen, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
+Fünf dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
 
 | Sitzung | Quelle | Zweck |
 |---|---|---|
 | `OpenSentinel-System` | System Trace Provider (`Process`) als private Systemsitzung | Kommandozeile |
-| `OpenSentinel-Core` | `Microsoft-Windows-Kernel-Process`, `-Kernel-Network`, `-DNS-Client` | Prozesse, Module, Netzwerk, DNS |
+| `OpenSentinel-Core` | `Microsoft-Windows-Kernel-Process` | Prozesse |
+| `OpenSentinel-Network` | `Microsoft-Windows-Kernel-Network`, `-DNS-Client` | Verbindungen, Bytes, DNS |
 | `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Dateien |
 | `OpenSentinel-Registry` | System Trace Provider (`Registry`) als private Systemsitzung | Registry |
 | `OpenSentinel-Inventory` | System Trace Provider, je Start zweimal kurz (rund 0,5 s) | Namen bereits offener Dateien und Schlüssel |
-
-Netzwerk und DNS in `OpenSentinel-Core` folgen in Phase 4.
 
 - Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt dauerhaft zwei, beim Start kurz drei, und meldet verständlich, wenn keine frei ist.
 - Der gemeinsam genutzte `NT Kernel Logger` wird nicht verwendet, weil das andere Werkzeuge stören kann.
@@ -85,6 +84,15 @@ Ablauf:
 - Schreibt Windows im Auftrag eines Programms (PID 4, etwa beim Kopieren), zählt der Prozess, der die Datei geöffnet hat, mit der Qualität `inferred`. Schreibvorgänge des Caches werden nicht doppelt gezählt.
 - Ereignis 30 (`CreateNewFile`) wird nicht ausgewertet: Es wiederholt Ereignis 12, aber ohne eigenes Ergebnis.
 - Löschen beim Schließen (`DELETE_ON_CLOSE`) hat kein eigenes Löschereignis. Gezählt wird es, wenn das letzte Handle schließt (Ereignis 13).
+
+### Netzwerk
+
+- **Verbindungen:** Die Prozess-ID stammt aus den Nutzdaten des Ereignisses, nicht aus dem Kopf. Verkehr wird je Prozess, Protokoll und Endpunktpaar zu einer Verbindung mit Bytezahlen zusammengefasst. Vor dem Dienststart geöffnete Verbindungen erscheinen ohne Startzeit.
+- **DNS:** Ausgewertet werden die Ereignisse 3018 und 3020 des Windows-DNS-Dienstes, die den anfragenden Prozess nennen. Sie gelten nur, wenn der Ereigniskopf die Prozess-ID dieses Dienstes trägt. Andere werden verworfen und als Lücke `UntrustedEvents` gemeldet.
+- **Hostname einer Verbindung:** abgeleitet aus den DNS-Antworten an denselben Prozess.
+- **Paketmitschnitt:** standardmäßig aus. Npcap liest ohne Promiscuous-Modus höchstens 2048 Byte je Paket. Daraus entstehen Kopfdaten, die erste DNS-Frage und die unverschlüsselten Angaben des TLS-ClientHello; die Rohdaten werden danach verworfen.
+- **Flüsse** zählen jedes gelesene Paket je Minute und Endpunktpaar. Einzeln gespeichert werden höchstens 2000 Pakete je Sekunde, dazu mit eigener Grenze gleicher Höhe die Pakete mit DNS- oder TLS-Namen.
+- **Zuordnung:** Pakete tragen keine Prozess-ID. Sie werden beim Lesen über Protokoll, Endpunkte und Zeit mit den Verbindungen verknüpft und sind immer `inferred`.
 
 ## 5. Ereignismodell
 
@@ -116,6 +124,6 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Echtheit:** Die Oberfläche prüft, ob die Pipe dem Dienst gehört, damit kein anderer Prozess sie vortäuscht.
 - **Registry-Inhalte:** Die Quelle liefert keine Wertdaten. Gespeichert werden nur Schlüssel, Wertname und Art des Zugriffs.
 - **Kommandozeilen** können Passwörter oder Tokens enthalten. Bekannte Muster werden vor dem Speichern geschwärzt; das ist keine vollständige Garantie.
-- **Keine Inhalte:** Dateiinhalte und Paket-Nutzdaten werden standardmäßig nicht gespeichert.
+- **Keine Inhalte:** Dateiinhalte und Paket-Nutzdaten werden nicht gespeichert.
 - **Netzwerkfreiheit:** Kein Code baut ausgehende Verbindungen auf. Die Signaturprüfung muss ohne Online-Sperrprüfung laufen, sonst würde Windows Sperrlisten abrufen. Folge: Widerrufene Zertifikate werden nicht sicher erkannt.
 - **Nur beobachten:** keine Prozessbeendigung, keine Datei- oder Firewalländerung.

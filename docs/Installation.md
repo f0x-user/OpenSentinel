@@ -1,11 +1,12 @@
 # Installation
 
-Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht Prozesse, Dateien und Registry (Phase 3).** Netzwerk ist noch nicht überwacht.
+Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen (Phase 4).** Blockierte Verbindungen sind nicht umgesetzt; Details in [Limitations.md](Limitations.md).
 
 ## Voraussetzungen
 
 - Windows 10 oder 11, 64 Bit (entwickelt und getestet unter Windows 11)
 - .NET SDK 10.0.400 oder neuer (10.0.x)
+- Für den optionalen Paketmitschnitt: Npcap, siehe unten
 
 ## Starten
 
@@ -30,4 +31,14 @@ Die Datei `opensentinel.json` liegt neben der Programmdatei; Vorlage ist `config
 | `MaxTotalSizeMB` | 1024 | 100–102400 |
 | `MaxLogFileSizeMB` | 50 | 1–1024, höchstens `MaxTotalSizeMB` |
 
-Die Werte werden geprüft. `RetentionDays` und `MaxTotalSizeMB` wirken bereits; die übrigen Werte noch nicht. Bei ungültigen Werten, falschen Datentypen oder unbekannten Schlüsseln in diesem Abschnitt nennt der Dienst den Fehler und beendet sich mit Exit-Code 1.
+| Schlüssel unter `OpenSentinel:PacketCapture` | Standard | Erlaubt |
+|---|---|---|
+| `Enabled` | false | true/false |
+
+Die Werte werden geprüft. `RetentionDays`, `PacketCaptureRetentionHours` und `MaxTotalSizeMB` wirken bereits; `MaxLogFileSizeMB` noch nicht. Bei ungültigen Werten, falschen Datentypen oder unbekannten Schlüsseln in diesen Abschnitten nennt der Dienst den Fehler und beendet sich mit Exit-Code 1.
+
+## Optionaler Paketmitschnitt
+
+Der Paketmitschnitt ist standardmäßig aus (`Enabled: false`). Er braucht Npcap, das der Benutzer selbst installiert; Npcap ist nicht Open Source und wird nicht mitgeliefert. Fehlt Npcap, warnt der Dienst, und alles andere läuft weiter.
+
+Der Dienst warnt, wenn Npcap nicht auf Administratoren beschränkt ist. Er ändert diese Einstellung nie.
