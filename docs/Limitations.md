@@ -1,0 +1,58 @@
+# Grenzen und Risiken
+
+Stand: 2026-12-31 (Phase 0). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+
+## 1. Was die Quellen leisten
+
+| Funktion | Einstufung | Grenze |
+|---|---|---|
+| Prozessstart und -ende | zuverlässig, solange keine Ereignisse verloren gehen | Vor dem Dienststart beendete Prozesse fehlen |
+| Kommandozeile | eingeschränkt | Kann vom Prozess irreführend gewählt sein; für bereits laufende Prozesse separat zu ermitteln |
+| Datei geöffnet, erstellt, gelöscht, umbenannt | weitgehend | Pfade bereits offener Dateien sind evtl. nicht auflösbar |
+| Datei gelesen | **eingeschränkt** | Zeigt Leseanforderungen, keinen Beweis für die Nutzung des Inhalts. Zugriffe über eingeblendete Dateien (Memory Mapping) erscheinen nicht zuverlässig als Lesevorgang des Prozesses |
+| Datei verschoben | abgeleitet | Auf demselben Laufwerk ein Umbenennen, sonst Kopieren und Löschen |
+| Registry | weitgehend | Pfade teils relativ zu einem früher geöffneten Schlüssel |
+| Geplante Aufgaben, Dienste | abgeleitet | Oft ändert ein Windows-Dienst im Auftrag eines anderen Programms; der Auslöser ist dann nicht direkt sichtbar |
+| TCP- und UDP-Verbindungen | weitgehend | Proxy, VPN und lokale Vermittler verdecken das echte Ziel oder den Auslöser |
+| Datenmengen | eingeschränkt | Nutzdaten der Transportebene, nicht die Bytes auf der Leitung |
+| DNS-Namen | **eingeschränkt** | Programme mit eigenem DNS (z. B. DoH im Browser) umgehen den Windows-Client. Mehrere Domains können dieselbe IP nutzen |
+| Paketmitschnitt | optional | Pakete tragen keine PID; Zuordnung über Adressen, Ports und Zeit |
+| TLS | nur Metadaten | Inhalte sind verschlüsselt und werden nicht entschlüsselt. Der Servername ist nur sichtbar, wenn er unverschlüsselt übertragen wird; bei ECH nicht, bei QUIC nicht vorgesehen |
+
+Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste zeigt, *wer* mit *wem* spricht, die zweite einzelne Pakete.
+
+## 2. Grundsätzliche Grenzen
+
+- ETW erfasst nicht jede Systemoperation und garantiert keine Zustellung. Bei Überlast gehen Ereignisse verloren.
+- ETW liefert in Echtzeit mit Verzögerung, laut TraceEvent-Dokumentation typischerweise rund 3 Sekunden. „Sofortige“ Warnungen kommen entsprechend später.
+- Software mit Admin- oder Kernelrechten kann ETW-Sitzungen beenden, den Dienst stoppen oder Daten fälschen. Ein beendeter Kollektor wird gemeldet, soweit er es noch kann.
+- Aktivitäten vor dem Dienststart, etwa früh im Bootvorgang, fehlen.
+- Innerhalb eines Browsers ist nicht erkennbar, welche Website oder Erweiterung eine Aktivität ausgelöst hat. Das betrifft auch KI-Dienste im Browser.
+- Aktivitäten in WSL 2 oder virtuellen Maschinen sind nur von außen sichtbar.
+
+## 3. Projektrisiken
+
+| Risiko | Folge | Gegenmaßnahme |
+|---|---|---|
+| Zu viele Dateiereignisse | Last, Verluste | eigene Sitzung, Zusammenfassung, Messung in Phase 3 |
+| Unvollständige Prozesszuordnung | falsche Verdächtigung | Zuordnungsqualität speichern, bei `unknown` keine hohe Risikostufe |
+| Fehlalarme (Backup, Virenscanner, Indexdienst) | Warnungen werden ignoriert | nur Ereignisketten bewerten, Ausnahmen, Testdatensatz |
+| Sensible Metadaten in der Datenbank | Datenschutzproblem bei Zugriff durch Dritte | Zugriffsrechte, Schwärzung, kurze Aufbewahrung |
+| Dienst mit hohen Rechten | Angriffsziel | kleine Pipe-Schnittstelle, strikte Prüfung, Sicherheitsprüfung in Phase 8 |
+| Provider ändern sich je Windows-Version | fehlende Felder | Ereignisversion prüfen, Ausweichweg, Test auf Windows 10 und 11 |
+| Npcap für alle Benutzer offen | jedes Programm kann mitschneiden | Hinweis anzeigen, wenn die Beschränkung auf Administratoren aus ist; nie selbst ändern |
+
+## 4. Noch nicht praktisch geprüft
+
+Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevor darauf aufgebaut wird:
+
+| Nr. | Prüfung | Phase |
+|---|---|---|
+| V1 | Private Systemsitzung liefert Kommandozeilen, parallel zu anderen Werkzeugen | 2 |
+| V2 | Startereignis enthält auf den Zielversionen `ProcessSequenceNumber` | 2 |
+| V3 | Verhalten nach Absturz und bei verwaisten Sitzungen | 2 |
+| V4 | Prozess-ID der Dateiereignisse stimmt, auch bei gepufferten und eingeblendeten Dateien. Eine ältere Microsoft-Quelle stuft sie als unzuverlässig ein | 3 |
+| V5 | Bedeutung von `FilePath` beim Umbenennen (alter oder neuer Name) | 3 |
+| V6 | Ereignisrate und Last bei normaler Nutzung | 3 |
+| V7 | Prozess-ID bei UDP, eingehenden Verbindungen und QUIC; Byte-Reihenfolge der Ports | 4 |
+| V8 | DNS-Ereignis 3008 nennt den anfragenden Prozess statt des DNS-Dienstes | 4 |
