@@ -14,6 +14,9 @@ internal static class NetworkRules
     private static readonly TimeSpan ManyAddressesSpan = TimeSpan.FromMinutes(5);
     private static readonly string[] Browsers = ["chrome", "msedge", "msedgewebview2", "brave", "firefox"];
 
+    // Senden bestimmungsgemäß, was ihnen ein anderes Programm übergibt.
+    private static readonly string[] Relays = ["ssh", "scp", "sftp", "ftp", "tftp"];
+
     public static void Apply(RuleContext context)
     {
         var traffic = context.Members
@@ -47,34 +50,23 @@ internal static class NetworkRules
         var firstRead = reads.Min(read => read.Read.FirstUtc);
         var archived = context.Findings.GetValueOrDefault(IndicatorKind.ArchiveAfterRead)?.Bytes ?? 0;
         var compare = archived > 0 ? archived : reads.Sum(read => read.Read.Bytes);
-
-        // Kleine Mengen zählen bei Programmen aus geschützten Ordnern nur, wenn sie selbst etwas davon gelesen haben:
-        // Sonst wird die Telemetrie eines Programms im selben Prozessbaum zum Datenabfluss.
-        static long SmallSent((ProcessBehavior Process, TrafficFact Traffic) t) =>
-            t.Process.Role != ProgramRole.Protected || t.Process.Personal.Count > 0 || t.Process.Credentials.Count > 0
-                || t.Process.ReadArchives.Count > 0
-                ? t.Traffic.Sent
-                : 0;
-        bool EnoughBytes(long sent, long small) =>
-            sent >= UploadBytes || (small >= SmallUploadBytes && compare > 0 && small >= compare / 4.0);
-        bool Enough((ProcessBehavior Process, TrafficFact Traffic)[] sending) =>
-            EnoughBytes(sending.Sum(t => t.Traffic.Sent), sending.Sum(SmallSent));
+        bool Enough(long sent) => sent >= UploadBytes || (sent >= SmallUploadBytes && compare > 0 && sent >= compare / 4.0);
 
         var after = traffic.Where(t => t.Traffic.Sent > 0 && t.Traffic.ToUtc >= firstRead).ToArray();
-        if (!Enough(after))
+        var total = after.Sum(t => t.Traffic.Sent);
+        if (!Enough(total))
         {
             return;
         }
 
         // Unklar ist die Reihenfolge nur, wenn es ohne die überlappenden Zeiträume nicht reicht.
         var certain = after.Where(t => t.Traffic.FromUtc >= firstRead).ToArray();
-        var ambiguous = !Enough(certain);
+        var ambiguous = !Enough(certain.Sum(t => t.Traffic.Sent));
         var used = ambiguous ? after : certain;
         var (target, process, sent) = Strongest(used);
 
         long reached = 0;
-        long reachedSmall = 0;
-        var time = used.First(t => EnoughBytes(reached += t.Traffic.Sent, reachedSmall += SmallSent(t))).Traffic.ToUtc;
+        var time = used.First(t => Enough(reached += t.Traffic.Sent)).Traffic.ToUtc;
         context.Add(new Finding(
             IndicatorKind.UploadAfterRead, process, time, used[^1].Traffic.ToUtc,
             ambiguous
@@ -85,9 +77,15 @@ internal static class NetworkRules
             Target = target,
             Bytes = used.Sum(t => t.Traffic.Sent),
             Ambiguous = ambiguous,
+            WithoutOwnRead = used.Sum(t => t.Traffic.Sent) < UploadBytes && used.All(t => HasNoOwnRead(t.Process)),
             Attribution = used.Min(t => t.Traffic.Attribution),
         });
     }
+
+    /// <summary>Programm aus einem geschützten Ordner, das selbst keine der Daten gelesen hat, etwa bei Telemetrie.</summary>
+    private static bool HasNoOwnRead(ProcessBehavior process) =>
+        process.Role == ProgramRole.Protected && !Relays.Contains(process.Name)
+        && process.Personal.Count == 0 && process.Credentials.Count == 0 && process.ReadArchives.Count == 0;
 
     private static (string Target, ProcessBehavior Process, long Sent) Strongest(
         IEnumerable<(ProcessBehavior Process, TrafficFact Traffic)> traffic) =>

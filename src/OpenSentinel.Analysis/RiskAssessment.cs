@@ -13,12 +13,14 @@ public enum AttackChain
 }
 
 /// <param name="CheckPending">Die Prüfung des beteiligten Programms steht noch aus.</param>
+/// <param name="WithoutOwnRead">Das sendende Programm hat selbst nichts von den Daten gelesen.</param>
 public sealed record IndicatorFact(
     IndicatorKind Indicator,
     DateTime FirstUtc,
     DateTime LastUtc,
     AttributionQuality Attribution = AttributionQuality.Exact,
-    bool CheckPending = false);
+    bool CheckPending = false,
+    bool WithoutOwnRead = false);
 
 /// <param name="HasLossGap">Im Zeitraum fehlen Ereignisse.</param>
 public sealed record OperationTraits(bool OnlyProtected, bool OnlyTrusted, bool HasUnfamiliar, bool HasLossGap);
@@ -107,9 +109,16 @@ public static class RiskAssessment
             Limit(true, RiskLevel.Medium, "Nur signierte oder geschützte Programme sind beteiligt.");
         }
 
+        var plain = !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
+            && !Has(IndicatorKind.HiddenCommand);
+        // Übergaben zwischen Prozessen sind unsichtbar: Die Warnung bleibt bestehen, nur ihre Stufe sinkt.
         Limit(
-            !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
-                && !Has(IndicatorKind.HiddenCommand),
+            plain && !Has(IndicatorKind.AutostartChange) && !Has(IndicatorKind.SecurityChange)
+                && byKind.TryGetValue(IndicatorKind.UploadAfterRead, out var upload) && upload.WithoutOwnRead,
+            RiskLevel.Low,
+            "Wenig gesendet, und nur von einem geschützten Programm, das selbst keine der Dateien gelesen hat.");
+        Limit(
+            plain,
             RiskLevel.Medium,
             "Kein unbekanntes Programm, kein Zugriff auf Zugangsdaten und kein auffälliger Start.");
         Limit(
