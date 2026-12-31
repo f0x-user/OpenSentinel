@@ -30,6 +30,7 @@ public enum GapSource
     Network,
     Packets,
     Modules,
+    Wmi,
 }
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>

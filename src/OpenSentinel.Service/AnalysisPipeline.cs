@@ -159,6 +159,21 @@ internal sealed class AnalysisPipeline
         }
     }
 
+    public void Observe(WmiAccess access, ProcessKey process, AttributionQuality attribution)
+    {
+        if (Analyzer is { } analyzer)
+        {
+            try
+            {
+                analyzer.Observe(access, process, attribution);
+            }
+            catch (Exception exception)
+            {
+                Fail(exception);
+            }
+        }
+    }
+
     public void Observe(MonitoringGap gap)
     {
         if (Analyzer is { } analyzer)

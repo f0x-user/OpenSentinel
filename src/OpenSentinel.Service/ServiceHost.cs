@@ -47,6 +47,7 @@ public static class ServiceHost
         builder.Services.AddHostedService<RegistryMonitor>();
         builder.Services.AddHostedService<NetworkMonitor>();
         builder.Services.AddHostedService<ModuleMonitor>();
+        builder.Services.AddHostedService<WmiMonitor>();
         builder.Services.AddSingleton(new PacketCaptureSources());
         builder.Services.AddHostedService<PacketMonitor>();
         builder.Services.AddHostedService<PipeServer>();

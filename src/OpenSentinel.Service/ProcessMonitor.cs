@@ -254,6 +254,14 @@ internal sealed class ProcessMonitor(
             modules++;
         }
 
+        var queries = 0;
+        while (queries < MaxActivitiesPerRound && activities.Wmi.Reader.TryPeek(out var next) && next.TimeUtc <= until
+            && activities.Wmi.Reader.TryRead(out var query))
+        {
+            recorder.Handle(query);
+            queries++;
+        }
+
         // Pakete werden erst beim Lesen zugeordnet und müssen nicht auf Prozessstarts warten.
         var packets = 0;
         while (packets < MaxActivitiesPerRound && activities.Packets.Reader.TryRead(out var packet))
@@ -271,7 +279,8 @@ internal sealed class ProcessMonitor(
 
         return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound
             || connections == MaxActivitiesPerRound || dns == MaxActivitiesPerRound
-            || packets == MaxActivitiesPerRound || flows == MaxActivitiesPerRound || modules == MaxActivitiesPerRound;
+            || packets == MaxActivitiesPerRound || flows == MaxActivitiesPerRound || modules == MaxActivitiesPerRound
+            || queries == MaxActivitiesPerRound;
     }
 
     private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)

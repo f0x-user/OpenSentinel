@@ -50,7 +50,8 @@ public static class AlertText
         if (step.Files.Count > 0)
         {
             var more = step.FileCount > step.Files.Count ? $" (insgesamt {step.FileCount})" : "";
-            Line(text, $"   Dateien{more}: {string.Join(", ", step.Files.Select(DisplayText.Clean))}");
+            var label = step.Indicator == IndicatorKind.SystemProfiling ? "Fundstellen" : "Dateien";
+            Line(text, $"   {label}{more}: {string.Join(", ", step.Files.Select(DisplayText.Clean))}");
         }
 
         if (step.Target is { } target)

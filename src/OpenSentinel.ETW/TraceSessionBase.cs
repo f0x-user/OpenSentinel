@@ -9,7 +9,8 @@ public sealed record TraceSessionNames(
     string RegistrySession = "OpenSentinel-Registry",
     string InventorySession = "OpenSentinel-Inventory",
     string NetworkSession = "OpenSentinel-Network",
-    string ModuleSession = "OpenSentinel-Modules");
+    string ModuleSession = "OpenSentinel-Modules",
+    string WmiSession = "OpenSentinel-Wmi");
 
 /// <summary>Stände der Zähler seit dem Start der Sitzung.</summary>
 public readonly record struct TraceCounters(long ReadErrors, long Dropped, long EventsLost);

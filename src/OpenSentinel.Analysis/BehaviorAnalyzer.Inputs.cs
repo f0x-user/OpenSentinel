@@ -34,6 +34,13 @@ public sealed partial class BehaviorAnalyzer
             && !ProgramClassifier.IsProtectedLocation(info.ImagePath!, _settings);
         process.Seen(info.EndedUtc ?? info.Key.CreatedUtc);
         _dirty.Add(info.Key);
+        // Die Elternbeziehung oder die Einordnung kann erst jetzt bekannt sein.
+        if (process.NearSystemData || SystemDataRules.Kinds(process).Count > 0
+            || (_children.TryGetValue(info.Key, out var below)
+                && below.Any(child => _processes.TryGetValue(child, out var known) && known.NearSystemData)))
+        {
+            MarkSystemData(process);
+        }
 
         if (process.Role != before)
         {
@@ -85,16 +92,30 @@ public sealed partial class BehaviorAnalyzer
         var archiveRead = read && category == FileCategory.Archive;
         var archive = (written && category == FileCategory.Archive) || (renamed && ObservationRules.IsArchive(newPath));
         var startup = (written && ObservationRules.IsStartupFile(path)) || (renamed && ObservationRules.IsStartupFile(newPath));
-        if (!(personal || credential || archiveRead || archive || startup)
+        var dataPath = renamed && ObservationRules.IsDataFile(newPath) ? newPath
+            : written && ObservationRules.IsDataFile(path) ? path
+            : null;
+        if (!(personal || credential || archiveRead || archive || startup || dataPath is not null)
             || process is not { } key || key.ProcessId == _settings.OwnProcessId)
         {
             return;
         }
 
+        // Ein schon gemerkter Pfad ist geprüft.
+        if (dataPath is not null && !(_processes.TryGetValue(key, out var writer) && writer.DataFiles.ContainsKey(dataPath))
+            && ProgramClassifier.IsProtectedLocation(dataPath, _settings))
+        {
+            dataPath = null;
+            if (!(personal || credential || archiveRead || archive || startup))
+            {
+                return;
+            }
+        }
+
         if (personal && !ObservationRules.IsPersonalPath(path, _settings))
         {
             personal = false;
-            if (!(archive || startup))
+            if (!(archive || startup || dataPath is not null))
             {
                 return;
             }
@@ -102,21 +123,31 @@ public sealed partial class BehaviorAnalyzer
 
         var behavior = GetOrAdd(key);
         behavior.Seen(lastUtc);
-        _dirty.Add(key);
-        var fact = new ReadFact(firstUtc, lastUtc, counters.BytesRead, attribution);
-        if (personal && !ProcessBehavior.AddRead(behavior.Personal, ProcessBehavior.MaxPersonal, path, fact))
+        if (dataPath is not null)
+        {
+            behavior.AddDataFile(dataPath, firstUtc, lastUtc, counters.BytesWritten, attribution);
+        }
+
+        // Geschrieben wird ständig: Allein deshalb wird nur neu bewertet, wenn schon Computerdaten gemerkt sind.
+        if (personal || credential || archiveRead || archive || startup || IsNearSystemData(behavior))
+        {
+            _dirty.Add(key);
+        }
+
+        var fact = personal || credential || archiveRead ? new ReadFact(firstUtc, lastUtc, counters.BytesRead, attribution) : null;
+        if (personal && !ProcessBehavior.AddRead(behavior.Personal, ProcessBehavior.MaxPersonal, path, fact!))
         {
             behavior.PersonalOverflow += counters.Reads;
         }
 
         if (credential)
         {
-            ProcessBehavior.AddRead(behavior.Credentials, ProcessBehavior.MaxCredentials, path, fact);
+            ProcessBehavior.AddRead(behavior.Credentials, ProcessBehavior.MaxCredentials, path, fact!);
         }
 
         if (archiveRead)
         {
-            ProcessBehavior.AddRead(behavior.ReadArchives, ProcessBehavior.MaxArchives, path, fact);
+            ProcessBehavior.AddRead(behavior.ReadArchives, ProcessBehavior.MaxArchives, path, fact!);
             Users(path).Readers.Add(key);
         }
 
@@ -144,6 +175,12 @@ public sealed partial class BehaviorAnalyzer
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(valueName);
+        // Bloßes Öffnen ist kein Lesen.
+        if (counters.ReadValues > 0 && SystemDataClassifier.Registry(path, valueName) is { } kind)
+        {
+            ObserveSystemData(process, timeUtc, kind, path, attribution);
+        }
+
         var security = ObservationRules.IsSecurityChange(path, valueName, category, counters);
         var autostart = !security && ObservationRules.IsAutostartChange(path, valueName, category, counters);
         if (!(security || autostart) || process is not { } key || key.ProcessId == _settings.OwnProcessId)
@@ -156,6 +193,16 @@ public sealed partial class BehaviorAnalyzer
         _dirty.Add(key);
         var target = valueName.Length > 0 ? $@"{path}\{valueName}" : path;
         ProcessBehavior.AddChange(security ? behavior.Security : behavior.Autostart, new ChangeFact(timeUtc, target, attribution));
+    }
+
+    /// <summary>Eine WMI-Abfrage; nur die Klasse ist bekannt.</summary>
+    public void Observe(WmiAccess access, ProcessKey? process, AttributionQuality attribution)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        if (SystemDataClassifier.Class(access.ClassName) is { } kind)
+        {
+            ObserveSystemData(process, access.TimeUtc, kind, $"WMI: {access.ClassName}", attribution);
+        }
     }
 
     /// <summary>Stand einer Verbindung mit absoluten Summen.</summary>
@@ -243,6 +290,61 @@ public sealed partial class BehaviorAnalyzer
             _newGaps.Add(gap);
         }
     }
+
+    private void ObserveSystemData(
+        ProcessKey? process, DateTime timeUtc, SystemDataKind kind, string source, AttributionQuality attribution)
+    {
+        if (process is not { } key || key.ProcessId == _settings.OwnProcessId)
+        {
+            return;
+        }
+
+        var behavior = GetOrAdd(key);
+        behavior.Seen(timeUtc);
+        behavior.AddSystemData(source, new SystemDataFact(kind, timeUtc, timeUtc, attribution));
+        MarkSystemData(behavior);
+        _dirty.Add(key);
+    }
+
+    // Markiert bis zur Wurzel des Vorgangs, damit auch Geschwister als nahe gelten.
+    private void MarkSystemData(ProcessBehavior process)
+    {
+        for (var depth = 0; depth <= OperationBuilder.MaxDepth; depth++)
+        {
+            process.NearSystemData = true;
+            if (Connected(process) is not { } parent)
+            {
+                return;
+            }
+
+            process = parent;
+        }
+    }
+
+    private bool IsNearSystemData(ProcessBehavior process)
+    {
+        for (var depth = 0; depth <= OperationBuilder.MaxDepth; depth++)
+        {
+            if (process.NearSystemData)
+            {
+                return true;
+            }
+
+            if (Connected(process) is not { } parent)
+            {
+                return false;
+            }
+
+            process = parent;
+        }
+
+        return false;
+    }
+
+    private ProcessBehavior? Connected(ProcessBehavior process) =>
+        process.Info?.ParentKey is { } key && _processes.TryGetValue(key, out var parent) && OperationBuilder.Connects(parent)
+            ? parent
+            : null;
 
     private ProcessBehavior GetOrAdd(ProcessKey key)
     {

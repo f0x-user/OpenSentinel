@@ -24,7 +24,7 @@ internal static class SampleData
             sources ??
             [
                 new(GapSource.Process, true), new(GapSource.File, true), new(GapSource.Registry, true),
-                new(GapSource.Network, true), new(GapSource.Modules, true),
+                new(GapSource.Network, true), new(GapSource.Modules, true), new(GapSource.Wmi, true),
             ],
             true, 2, false, 14, 312L * 1024 * 1024, 2048L * 1024 * 1024, 214, 3,
             [

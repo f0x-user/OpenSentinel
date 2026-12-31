@@ -221,6 +221,7 @@ internal static class TimelineQueries
         GapSource.Registry => "Registry",
         GapSource.Network => "Netzwerk",
         GapSource.Packets => "Paketmitschnitt",
+        GapSource.Wmi => "WMI-Abfragen",
         _ => "Bibliotheken",
     };
 

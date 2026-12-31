@@ -20,6 +20,29 @@ internal sealed record TrafficFact(
 /// <summary>Änderung an Autostart oder Sicherheitseinstellungen, geladenes Modul.</summary>
 internal sealed record ChangeFact(DateTime TimeUtc, string Path, AttributionQuality Attribution);
 
+/// <summary>Geschriebene Datendatei. Wird an Ort und Stelle fortgeschrieben, damit Wiederholungen nichts anlegen.</summary>
+internal sealed class DataWrite(DateTime firstUtc, DateTime lastUtc, long bytes, AttributionQuality attribution)
+{
+    public DateTime FirstUtc { get; private set; } = firstUtc;
+
+    public DateTime LastUtc { get; private set; } = lastUtc;
+
+    public long Bytes { get; private set; } = bytes;
+
+    public AttributionQuality Attribution { get; private set; } = attribution;
+
+    public void Add(DateTime firstUtc, DateTime lastUtc, long bytes, AttributionQuality attribution)
+    {
+        FirstUtc = firstUtc < FirstUtc ? firstUtc : FirstUtc;
+        LastUtc = lastUtc > LastUtc ? lastUtc : LastUtc;
+        Bytes += bytes;
+        Attribution = ProcessBehavior.Weakest(Attribution, attribution);
+    }
+}
+
+/// <summary>Gelesene Computerdaten einer Fundstelle.</summary>
+internal sealed record SystemDataFact(SystemDataKind Kind, DateTime FirstUtc, DateTime LastUtc, AttributionQuality Attribution);
+
 /// <summary>Gemerktes Verhalten eines Prozesses. Alle Sammlungen sind begrenzt.</summary>
 internal sealed class ProcessBehavior(ProcessKey key)
 {
@@ -29,6 +52,8 @@ internal sealed class ProcessBehavior(ProcessKey key)
     public const int MaxContacts = 200;
     public const int MaxTraffic = 1000;
     public const int MaxOther = 20;
+    public const int MaxSystemDataPerKind = 20;
+    public const int MaxDataFiles = 50;
 
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
@@ -65,6 +90,15 @@ internal sealed class ProcessBehavior(ProcessKey key)
 
     /// <summary>Module aus Benutzerordnern.</summary>
     public List<ChangeFact> UserModules { get; } = [];
+
+    /// <summary>Gelesene Computerdaten je Fundstelle.</summary>
+    public Dictionary<string, SystemDataFact> SystemData { get; } = new(Paths);
+
+    /// <summary>Geschriebene Datendateien außerhalb geschützter Orte.</summary>
+    public Dictionary<string, DataWrite> DataFiles { get; } = new(Paths);
+
+    /// <summary>Er oder ein Prozess unter ihm hat Computerdaten; dann zählen auch geschriebene Dateien sofort.</summary>
+    public bool NearSystemData { get; set; }
 
     public string Program => Info?.ImagePath ?? $"PID {Key.ProcessId}";
 
@@ -120,6 +154,63 @@ internal sealed class ProcessBehavior(ProcessKey key)
         }
     }
 
+    /// <summary>Je Art begrenzt: Viele Schlüssel einer Art verdrängen so keine andere.</summary>
+    public void AddSystemData(string source, SystemDataFact fact)
+    {
+        if (SystemData.TryGetValue(source, out var known))
+        {
+            SystemData[source] = new SystemDataFact(
+                fact.Kind, Min(known.FirstUtc, fact.FirstUtc), Max(known.LastUtc, fact.LastUtc),
+                Weakest(known.Attribution, fact.Attribution));
+            return;
+        }
+
+        var count = 0;
+        (string Source, DateTime LastUtc) oldest = ("", DateTime.MaxValue);
+        foreach (var (key, value) in SystemData)
+        {
+            if (value.Kind == fact.Kind)
+            {
+                count++;
+                oldest = value.LastUtc < oldest.LastUtc ? (key, value.LastUtc) : oldest;
+            }
+        }
+
+        if (count >= MaxSystemDataPerKind)
+        {
+            if (fact.LastUtc <= oldest.LastUtc)
+            {
+                return;
+            }
+
+            SystemData.Remove(oldest.Source);
+        }
+
+        SystemData.Add(source, fact);
+    }
+
+    public void AddDataFile(string path, DateTime firstUtc, DateTime lastUtc, long bytes, AttributionQuality attribution)
+    {
+        if (DataFiles.TryGetValue(path, out var known))
+        {
+            known.Add(firstUtc, lastUtc, bytes, attribution);
+            return;
+        }
+
+        if (DataFiles.Count >= MaxDataFiles)
+        {
+            var oldest = DataFiles.MinBy(entry => entry.Value.LastUtc);
+            if (lastUtc <= oldest.Value.LastUtc)
+            {
+                return;
+            }
+
+            DataFiles.Remove(oldest.Key);
+        }
+
+        DataFiles.Add(path, new DataWrite(firstUtc, lastUtc, bytes, attribution));
+    }
+
     public void AddContact(Contact contact)
     {
         if (Contacts.TryGetValue(contact.Address, out var known))
@@ -171,6 +262,8 @@ internal sealed class ProcessBehavior(ProcessKey key)
         Remove(ReadArchives, read => read.LastUtc < cutoffUtc);
         Remove(WrittenArchives, archive => archive.LastUtc < cutoffUtc);
         Remove(Contacts, contact => contact.LastUtc < cutoffUtc);
+        Remove(SystemData, fact => fact.LastUtc < cutoffUtc);
+        Remove(DataFiles, write => write.LastUtc < cutoffUtc);
         while (Traffic.TryPeek(out var oldest) && oldest.ToUtc < cutoffUtc)
         {
             Traffic.Dequeue();

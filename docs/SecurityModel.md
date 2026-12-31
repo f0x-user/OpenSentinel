@@ -29,6 +29,7 @@ Stand: Phase 7. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Fehler der Verhaltensanalyse stoppen weder Überwachung noch Speicherung | umgesetzt |
 | Warnungen enthalten nur den Namen eines erkannten Befehlsmusters, nie die Kommandozeile | umgesetzt |
 | Geladene Module werden bewertet, aber nicht gespeichert | umgesetzt |
+| Von WMI-Abfragen nur Klassenname, PID und Zeiten weitergeben; Abfragetext und Benutzername weder speichern noch protokollieren | umgesetzt |
 | Protokoll der Analyse ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt | umgesetzt |
 | Ausnahmen per Prüfsumme nur mit vollständigem SHA-256 | umgesetzt |
 | Warnungsspeicher mit festen Obergrenzen und Aufbewahrung; offene Warnungen ab Hoch weichen zuletzt | umgesetzt |

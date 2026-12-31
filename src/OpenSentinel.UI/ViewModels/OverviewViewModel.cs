@@ -17,7 +17,7 @@ public sealed partial class OverviewViewModel(TimeProvider time) : ObservableObj
     private const int NewestAlerts = 5;
 
     private static readonly GapSource[] AllSources =
-        [GapSource.Process, GapSource.File, GapSource.Registry, GapSource.Network, GapSource.Modules, GapSource.Packets];
+        [GapSource.Process, GapSource.File, GapSource.Registry, GapSource.Network, GapSource.Modules, GapSource.Wmi, GapSource.Packets];
 
     [ObservableProperty]
     public partial bool HasStatus { get; private set; }
@@ -78,6 +78,7 @@ public sealed partial class OverviewViewModel(TimeProvider time) : ObservableObj
         GapSource.Registry => "Registry",
         GapSource.Network => "Netzwerk",
         GapSource.Modules => "Bibliotheken",
+        GapSource.Wmi => "WMI-Abfragen",
         _ => "Paketmitschnitt",
     };
 

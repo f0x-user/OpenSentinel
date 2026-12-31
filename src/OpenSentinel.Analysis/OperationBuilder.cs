@@ -31,7 +31,7 @@ internal sealed class OperationBuilder(
     public const int MaxMembers = 5000;
 
     /// <summary>Ob Kinder dieses Prozesses zu seinem Vorgang gehören.</summary>
-    private static bool Connects(ProcessBehavior parent) => parent.Role is not (ProgramRole.Protected or ProgramRole.Trusted);
+    internal static bool Connects(ProcessBehavior parent) => parent.Role is not (ProgramRole.Protected or ProgramRole.Trusted);
 
     public Operation Build(ProcessBehavior process)
     {

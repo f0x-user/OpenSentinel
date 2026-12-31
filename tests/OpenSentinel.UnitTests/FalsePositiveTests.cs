@@ -117,6 +117,51 @@ public class FalsePositiveTests
     }
 
     [Fact]
+    public void Signiertes_Supportprogramm_sammelt_Systemangaben_in_ein_Protokoll()
+    {
+        const string Program = Scenario.User + @"\AppData\Local\Support\hilfe.exe";
+        var scenario = new Scenario(baseline:
+        [
+            new(BaselineKind.Start, "", "", Scenario.T0.AddDays(-30), Scenario.T0),
+            new(BaselineKind.Program, Program, "H-" + Program, Scenario.T0.AddDays(-30), Scenario.T0),
+        ]);
+        var explorer = scenario.Process(1, Explorer, Sig.Valid);
+        var support = scenario.Process(2, Program, Sig.Valid, explorer, 1);
+        scenario.Process(3, @"C:\Windows\System32\ipconfig.exe", Sig.Valid, support, 2);
+        scenario.Profile(support, 5);
+        scenario.Write(support, 20, Scenario.User + @"\AppData\Local\Support\diagnose.log", FileCategory.Other);
+
+        Quiet(scenario);
+    }
+
+    [Fact]
+    public void Netzwerkfehler_in_der_Eingabeaufforderung_pruefen()
+    {
+        var scenario = Learned();
+        var explorer = scenario.Process(1, Explorer, Sig.Valid);
+        var cmd = scenario.Process(2, @"C:\Windows\System32\cmd.exe", Sig.Valid, explorer, 1);
+        scenario.Process(3, @"C:\Windows\System32\ipconfig.exe", Sig.Valid, cmd, 2);
+        scenario.Process(4, @"C:\Windows\System32\whoami.exe", Sig.Valid, cmd, 30);
+
+        Quiet(scenario);
+    }
+
+    [Fact]
+    public void Systeminfo_in_eine_Datei_umleiten_hoechstens_niedrig()
+    {
+        var scenario = Learned();
+        var explorer = scenario.Process(1, Explorer, Sig.Valid);
+        var cmd = scenario.Process(2, @"C:\Windows\System32\cmd.exe", Sig.Valid, explorer, 1);
+        var info = scenario.Process(3, @"C:\Windows\System32\systeminfo.exe", Sig.Valid, cmd, 2);
+        scenario.Write(info, 8, Scenario.Docs + @"\system.txt", FileCategory.Document);
+
+        scenario.Evaluate(300);
+
+        // cmd ist ein Interpreter und wird nicht wie ein signiertes Programm begrenzt.
+        Assert.All(scenario.Alerts.Values, alert => Assert.InRange(alert.Level, RiskLevel.Information, RiskLevel.Low));
+    }
+
+    [Fact]
     public void Git_Push_mit_vielen_Markdown_Dateien()
     {
         var scenario = Learned();

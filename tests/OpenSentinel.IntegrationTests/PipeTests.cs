@@ -450,7 +450,7 @@ public sealed class PipeTests : IAsyncDisposable
             foreach (var name in new[]
             {
                 names.CoreSession, names.SystemSession, names.FileSession, names.RegistrySession,
-                names.InventorySession, names.NetworkSession, names.ModuleSession,
+                names.InventorySession, names.NetworkSession, names.ModuleSession, names.WmiSession,
             })
             {
                 TestEnvironment.StopSession(name);

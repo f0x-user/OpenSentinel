@@ -10,6 +10,9 @@ internal static class ObservationRules
 
     private static readonly string[] ArchiveExtensions = [".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".cab", ".iso"];
 
+    private static readonly string[] DataExtensions =
+        [".txt", ".json", ".xml", ".csv", ".log", ".dat", ".html", ".htm", ".ini", ".db", ".sqlite", ".bin", ".tmp"];
+
     private static readonly string[] NotPersonal =
         [@"\AppData\", @"\node_modules\", @"\.git\", @"\.nuget\", @"\$Recycle.Bin\", @"\ProgramData\"];
 
@@ -43,6 +46,20 @@ internal static class ObservationRules
         }
 
         return false;
+    }
+
+    /// <summary>Dateien, in denen Angaben zwischengespeichert werden können.</summary>
+    public static bool IsDataFile(string path)
+    {
+        foreach (var extension in DataExtensions)
+        {
+            if (path.EndsWith(extension, Ignore))
+            {
+                return true;
+            }
+        }
+
+        return IsArchive(path);
     }
 
     public static bool IsStartupFile(string path) => path.Contains(StartupFolder, Ignore);

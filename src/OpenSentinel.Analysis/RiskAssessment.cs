@@ -43,6 +43,8 @@ public static class RiskAssessment
         IndicatorKind.CredentialAccess => 30,
         IndicatorKind.ArchiveAfterRead => 15,
         IndicatorKind.ArchiveHandover => 10,
+        IndicatorKind.SystemProfiling => 20,
+        IndicatorKind.SystemDataStored => 15,
         IndicatorKind.UploadAfterRead => 30,
         IndicatorKind.LargeUpload or IndicatorKind.NewDestination or IndicatorKind.NoDomain => 10,
         IndicatorKind.ManyDestinations => 15,

@@ -34,6 +34,8 @@ public enum IndicatorKind
     CredentialAccess = 11,
     ArchiveAfterRead = 12,
     ArchiveHandover = 13,
+    SystemProfiling = 14,
+    SystemDataStored = 15,
     UploadAfterRead = 20,
     LargeUpload = 21,
     NewDestination = 22,

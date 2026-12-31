@@ -36,7 +36,7 @@ public sealed record LevelFilter(RiskLevel? Level, string Name)
 }
 
 public sealed record StepView(
-    string Time, string Kind, string Text, string Program, string Files, string Target, string Bytes);
+    string Time, string Kind, string Text, string Program, string FilesLabel, string Files, string Target, string Bytes);
 
 public sealed record AlertDetail(
     Guid Id,
@@ -75,10 +75,12 @@ public sealed record AlertDetail(
 
     private static StepView Step(AlertStep step, TimeProvider time)
     {
+        // Beim Auslesen von Computerdaten sind es Schlüssel, Abfragen und Programme.
+        var sources = step.Indicator == IndicatorKind.SystemProfiling;
         var files = string.Join('\n', step.Files.Select(Format.Text));
         if (step.FileCount > step.Files.Count && step.Files.Count > 0)
         {
-            files += $"\n(insgesamt {Format.Number(step.FileCount)} Dateien)";
+            files += $"\n(insgesamt {Format.Number(step.FileCount)}{(sources ? "" : " Dateien")})";
         }
 
         return new StepView(
@@ -86,6 +88,7 @@ public sealed record AlertDetail(
             DisplayText.Statement(step.Kind),
             Format.Text(step.Text),
             Format.Text(step.Program) + (step.Process is { } key ? $" (PID {key.ProcessId})" : ""),
+            sources ? "Fundstellen" : "Dateien",
             files,
             Format.Text(step.Target),
             step.Bytes is { } bytes ? $"{DisplayText.Bytes(bytes)} ({Format.Number(bytes)} Bytes)" : "");

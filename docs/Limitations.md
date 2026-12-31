@@ -86,6 +86,10 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Warnungsspeicher:** Viele Warnungen können ältere verdrängen, siehe [Speicherverwaltung](#speicherverwaltung-phase-7).
 - **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
 - **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
+- **Computerdaten über Windows-Funktionen:** Wer direkt Funktionen wie `GlobalMemoryStatusEx`, `GetAdaptersAddresses`, `NetUserEnum`, `GetSystemFirmwareTable` oder die CPU-Anweisung `CPUID` nutzt, ist **nicht** sichtbar. Erkannt werden nur ausgewählte Registry-Werte, WMI-Klassen und Auskunftsprogramme. Schlüssel, die fast jedes Programm liest, fehlen absichtlich.
+- **Computerdaten in Dateien:** Den Inhalt prüft OpenSentinel nicht. „Vermutlich gespeichert“ heißt nur, dass kurz danach eine Datendatei mit bekannter Endung geschrieben wurde. Andere Endungen, Dateien in geschützten Ordnern und das Senden ohne Zwischenspeichern zählen nicht.
+- **Computerdaten, Zuordnung:** WMI-Abfragen ohne passende Startzeit des Prozesses und Abfragen von anderen Rechnern werden verworfen. Abfragen, die ein Dienst für ein Programm stellt, gehören dem Dienst. Auskunftsprogramme zählen nur, wenn ein nicht geschütztes und nicht signiertes Programm oder ein Werkzeug wie `cmd` sie startet; direkt aus dem Explorer oder von einem signierten Programm gestartet zählen sie nicht.
+- **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Signierte bleiben bei Information; `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
 
 ### Oberfläche (Phase 6)
 
@@ -132,6 +136,8 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
 | P1 | Hinweis im Infobereich bei eingeschalteten Windows-Benachrichtigungen | 6 |
 | P2 | Popup bei einer echten Warnung ab Hoch am laufenden Dienst | 6 |
+| W1 | WMI-Sitzung mit Ereignis 11: Ankunft, Layout und Startzeit des Prozesses (Test vorhanden, ohne Adminrechte übersprungen) | 7 |
+| W2 | Registry-Schlüssel der Computerdaten am laufenden Dienst; VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation | 7 |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 

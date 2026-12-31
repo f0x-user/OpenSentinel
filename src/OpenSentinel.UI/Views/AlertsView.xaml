@@ -118,7 +118,7 @@
                           </TextBlock>
                           <TextBlock Style="{StaticResource Body}" Text="{Binding Text}" />
                           <TextBlock Style="{StaticResource Secondary}" Text="{Binding Program}" />
-                          <ContentControl Content="{Binding Files}" Tag="Dateien" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
+                          <ContentControl Content="{Binding Files}" Tag="{Binding FilesLabel}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                           <ContentControl Content="{Binding Target}" Tag="Ziel" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                           <ContentControl Content="{Binding Bytes}" Tag="Datenmenge" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                         </StackPanel>

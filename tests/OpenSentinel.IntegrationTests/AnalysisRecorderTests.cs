@@ -299,6 +299,36 @@ public sealed class AnalysisRecorderTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(5, false)]
+    public async Task Wmi_queries_need_the_matching_start_time(int offsetSeconds, bool attributed)
+    {
+        Directory.CreateDirectory(_environment.DataDirectory);
+        using var store = _environment.OpenStore();
+        var analysis = Pipeline(baseline: store.ReadBaseline);
+        await using var inspector = new FileInspector(imageMatches: (_, _) => true);
+        var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, _log, analysis);
+        var now = _clock.UtcNow.AddSeconds(1);
+        recorder.Handle(new ProcessStarted(now, 10, null, now, 1, null, 1, false, UnsignedProgram, false), now);
+        var watch = Stopwatch.StartNew();
+        while (inspector.Results.Count < 1)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "Die Programmprüfung dauert zu lange.");
+            await Task.Delay(20, Token);
+        }
+
+        foreach (var name in new[] { "Win32_Processor", "Win32_Tpm", "Win32_UserAccount", "Win32_NetworkAdapter" })
+        {
+            recorder.Handle(new WmiAccess(10, now.AddSeconds(offsetSeconds), now.AddSeconds(2), name));
+        }
+
+        recorder.Complete(now.AddSeconds(10));
+
+        Assert.Equal(attributed, store.ReadAlerts().Any(alert =>
+            alert.Steps.Any(step => step.Indicator == IndicatorKind.SystemProfiling)));
+    }
+
     [Fact]
     public async Task Alerts_command_reports_a_damaged_database()
     {

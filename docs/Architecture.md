@@ -50,7 +50,7 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 
 ## 3. ETW-Sitzungen
 
-Sechs dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
+Sieben dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
 
 | Sitzung | Quelle | Zweck |
 |---|---|---|
@@ -60,6 +60,7 @@ Sechs dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereigni
 | `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Dateien |
 | `OpenSentinel-Registry` | System Trace Provider (`Registry`) als private Systemsitzung | Registry |
 | `OpenSentinel-Modules` | `Microsoft-Windows-Kernel-Process`, Ereignis 5, Schlüsselwort 0x40 | geladene Bibliotheken, nur bei eingeschalteter Analyse |
+| `OpenSentinel-Wmi` | `Microsoft-Windows-WMI-Activity`, Ereignis 11 | lokale WMI-Abfragen nach Computerdaten, nur bei eingeschalteter Analyse; weitergegeben werden nur Klassenname, PID, Startzeit und Zeit |
 | `OpenSentinel-Inventory` | System Trace Provider, je Start zweimal kurz (rund 0,5 s) | Namen bereits offener Dateien und Schlüssel |
 
 - Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt dauerhaft zwei, beim Start kurz drei, und meldet verständlich, wenn keine frei ist.
@@ -145,6 +146,8 @@ Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusa
 
 **Vorgang:** ein Prozessbaum, verbunden mit anderen Bäumen, wenn ein Prozess ein Archiv schreibt und ein anderer es innerhalb von 10 Minuten liest. Kinder von geschützten oder vertrauten Prozessen gehören nicht zum Baum.
 
+**Computerdaten:** Erkannt werden das Lesen gezielter Registry-Werte, WMI-Abfragen bestimmter Klassen und vom Vorgang gestartete Auskunftsprogramme (`systeminfo`, `ipconfig`, `whoami`, `net user` und andere), eingeteilt in Prozessor, Arbeitsspeicher, Firmware und Hardware, TPM, Benutzerkonten, Standort, Netzwerk, Sicherheitsstatus, virtuelle Maschine und Betriebssystem (`SystemDataClassifier`). Lesezugriffe geschützter Programme zählen nur als gestartete Auskunftsprogramme. Geschriebene Datendateien außerhalb geschützter Orte werden je Prozess begrenzt gemerkt.
+
 **Bewertung:** Merkmale zählen in einem Fenster von 10 Minuten; Fakten bleiben 15 Minuten gemerkt. Die Punkte je Merkmal sind unten aufgeführt.
 
 | Stufe | Bedingung |
@@ -176,6 +179,8 @@ Begrenzungen senken die Stufe:
 | Zugriff auf Zugangsdaten | 30 | Browser-Profile oder Windows-Tresor, von einem Programm, dem sie nicht gehören |
 | Archiv nach dem Lesen | 15 | Archiv nach 5 gelesenen Dateien |
 | Archiv an anderen Prozess übergeben | 10 | anderer Prozess liest das Archiv innerhalb von 10 Minuten |
+| Computerdaten ausgelesen | 20 | mindestens 4 verschiedene Arten innerhalb von 2 Minuten im Vorgang |
+| Computerdaten vermutlich in Datei gespeichert | 15 | danach, höchstens 5 Minuten später, schreibt ein Prozess des Vorgangs eine Datendatei oder ein Archiv |
 | Senden nach dem Lesen | 30 | mindestens 1 MiB, oder 2 KiB und ein Viertel der gelesenen Bytes, an Internetadresse |
 | Große Datenmenge gesendet | 10 | mindestens 10 MiB gesendet, mehr als doppelt so viel wie empfangen |
 | Neues Ziel | 10 | Programm spricht Ziel erstmals an (nach Lernzeit) |

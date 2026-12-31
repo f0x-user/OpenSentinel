@@ -56,6 +56,7 @@ internal static class IndicatorRules
         // Die Reihenfolge zählt: Zugangsdaten hängen von den Ausführungsmerkmalen ab, Netzmerkmale von den Daten.
         ExecutionRules.Apply(context);
         DataRules.Apply(context);
+        SystemDataRules.Apply(context);
         NetworkRules.Apply(context);
         ExecutionRules.ApplyChanges(context);
         ExecutionRules.DropUnsupported(context);
@@ -66,7 +67,8 @@ internal static class IndicatorRules
     /// <summary>Beginn des Fensters vor der jüngsten verhaltensbezogenen Beobachtung.</summary>
     private static DateTime WindowStart(Operation operation)
     {
-        var latest = DateTime.MinValue;
+        // Von den geschriebenen Dateien zählt keine: Geschrieben wird ständig.
+        var latest = SystemDataRules.Accesses(operation).Select(access => access.LastUtc).DefaultIfEmpty(DateTime.MinValue).Max();
         foreach (var member in operation.Members)
         {
             var times = member.Personal.Values.Concat(member.Credentials.Values).Concat(member.ReadArchives.Values)

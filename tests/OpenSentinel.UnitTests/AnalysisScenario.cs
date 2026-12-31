@@ -117,6 +117,29 @@ internal sealed class Scenario
     public void Module(ProcessInfo process, double at, string path) =>
         Analyzer.Observe(new ModuleLoad(process.Key.ProcessId, At(at), path), process.Key, AttributionQuality.Exact);
 
+    public const string CpuKey = @"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+    public const string TpmKey = @"HKLM\SYSTEM\ControlSet001\Services\TPM\WMI";
+    public const string UsersKey = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\S-1-5-21-1-2-3-1001";
+    public const string NetworkKey = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{a}";
+
+    public void RegistryRead(ProcessInfo process, double at, string path, string valueName = "x") =>
+        Analyzer.ObserveRegistry(
+            process.Key, At(at), path, valueName, RegistryCategory.Other, new RegistryCounters { ReadValues = 1 },
+            AttributionQuality.Exact);
+
+    /// <summary>Vier Arten von Computerdaten, je eine Sekunde nacheinander.</summary>
+    public void Profile(ProcessInfo process, double at)
+    {
+        RegistryRead(process, at, CpuKey);
+        RegistryRead(process, at + 1, TpmKey);
+        RegistryRead(process, at + 2, UsersKey);
+        RegistryRead(process, at + 3, NetworkKey);
+    }
+
+    public void Wmi(ProcessInfo process, double at, string className) =>
+        Analyzer.Observe(
+            new WmiAccess(process.Key.ProcessId, process.Key.CreatedUtc, At(at), className), process.Key, AttributionQuality.Exact);
+
     public IReadOnlyList<Alert> Evaluate(double at)
     {
         var alerts = Analyzer.Evaluate(At(at));

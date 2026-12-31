@@ -35,7 +35,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Contains("ab Hoch: 2", _main.ToolTip, StringComparison.Ordinal);
         Assert.Equal(MainViewModel.PollInterval, _main.NextDelay);
         var overview = _main.Overview;
-        Assert.Equal(["läuft", "läuft", "läuft", "läuft", "läuft", "aus"], overview.Sources.Select(source => source.State));
+        Assert.Equal(["läuft", "läuft", "läuft", "läuft", "läuft", "läuft", "aus"], overview.Sources.Select(source => source.State));
         Assert.Equal((RiskLevel.Critical, 1), (overview.Levels[0].Level, overview.Levels[0].Open));
         Assert.Equal("312 MB von 2 GB", overview.Storage);
         Assert.Equal("1 T. 2 Std.", overview.Uptime);

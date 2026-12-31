@@ -146,6 +146,15 @@ public sealed partial class BehaviorAnalyzer
         foreach (var process in _processes.Values)
         {
             process.Prune(cutoffUtc);
+            process.NearSystemData = false;
+        }
+
+        foreach (var process in _processes.Values)
+        {
+            if (process.SystemData.Count > 0 || SystemDataRules.Kinds(process).Count > 0)
+            {
+                MarkSystemData(process);
+            }
         }
 
         for (var pass = 0; pass <= OperationBuilder.MaxDepth; pass++)

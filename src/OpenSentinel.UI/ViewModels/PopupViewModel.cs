@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
@@ -178,7 +179,9 @@ public sealed partial class PopupViewModel(ISentinelClient client, TimeProvider 
                 var response = await client.SendAsync<AlertDetailsResponse>(new AlertDetailsRequest(item.Alert.Summary.Id));
                 var steps = response.Alert.Steps;
                 var target = steps.LastOrDefault(step => step.Target is not null)?.Target
-                    ?? steps.SelectMany(step => step.Files).FirstOrDefault();
+                    // Fundstellen von Computerdaten sind kein Ziel.
+                    ?? steps.Where(step => step.Indicator != IndicatorKind.SystemProfiling)
+                        .SelectMany(step => step.Files).FirstOrDefault();
                 item.Target = target is null ? PopupItem.UnknownTarget : DisplayText.Clean(target);
             }
             catch (Exception exception) when (ErrorText.IsExpected(exception))

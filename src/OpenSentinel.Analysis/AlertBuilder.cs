@@ -112,6 +112,11 @@ internal static class AlertBuilder
             weaknesses.Add("Der Inhalt der Übertragung ist nicht bekannt.");
         }
 
+        if (context.Findings.ContainsKey(IndicatorKind.SystemDataStored))
+        {
+            weaknesses.Add("Der Inhalt der geschriebenen Dateien ist nicht bekannt.");
+        }
+
         if (context.Findings.ContainsKey(IndicatorKind.SecurityChange))
         {
             weaknesses.Add("Der gesetzte Wert ist nicht bekannt.");
@@ -212,6 +217,8 @@ internal static class AlertBuilder
         IndicatorKind.CredentialAccess => "Zugriff auf Zugangsdaten",
         IndicatorKind.ArchiveAfterRead => "Archiv nach dem Lesen erstellt",
         IndicatorKind.ArchiveHandover => "Archiv an anderen Prozess übergeben",
+        IndicatorKind.SystemProfiling => "Computerdaten ausgelesen",
+        IndicatorKind.SystemDataStored => "Computerdaten vermutlich in Datei gespeichert",
         IndicatorKind.UploadAfterRead => "Senden nach dem Lesen",
         IndicatorKind.LargeUpload => "Große Datenmenge gesendet",
         IndicatorKind.NewDestination => "Neues Ziel",

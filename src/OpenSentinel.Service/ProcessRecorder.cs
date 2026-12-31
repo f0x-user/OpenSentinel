@@ -103,6 +103,19 @@ internal sealed class ProcessRecorder(
         analysis?.Observe(module, key, quality);
     }
 
+    /// <summary>
+    /// WMI-Abfragen werden nicht gespeichert, nur bewertet. WMI nennt PID und Startzeit; passt die Startzeit zu
+    /// keinem bekannten Prozess, bleibt die Abfrage ohne Zuordnung, statt einen anderen mit derselben PID zu treffen.
+    /// </summary>
+    public void Handle(WmiAccess access)
+    {
+        var (key, quality) = _tracker.FindByProcessId(access.ProcessId, access.TimeUtc);
+        if (key is { } process && (process.CreatedUtc - access.ProcessCreatedUtc).Duration() <= ProcessTracker.CommandLineTolerance)
+        {
+            analysis?.Observe(access, process, quality);
+        }
+    }
+
     public void Handle(NetworkConnection connection)
     {
         // Immer nach der ersten Zeit: So treffen auch spätere Zwischenstände denselben Prozess.

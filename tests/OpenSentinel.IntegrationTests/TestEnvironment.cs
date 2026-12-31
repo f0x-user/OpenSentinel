@@ -23,7 +23,8 @@ internal sealed class TestEnvironment : IDisposable
             $"OpenSentinel-Test-Registry-{id}",
             $"OpenSentinel-Test-Inventory-{id}",
             $"OpenSentinel-Test-Network-{id}",
-            $"OpenSentinel-Test-Modules-{id}");
+            $"OpenSentinel-Test-Modules-{id}",
+            $"OpenSentinel-Test-Wmi-{id}");
     }
 
     /// <summary>
@@ -70,7 +71,7 @@ internal sealed class TestEnvironment : IDisposable
             {
                 SessionNames.CoreSession, SessionNames.SystemSession, SessionNames.FileSession,
                 SessionNames.RegistrySession, SessionNames.InventorySession, SessionNames.NetworkSession,
-                SessionNames.ModuleSession,
+                SessionNames.ModuleSession, SessionNames.WmiSession,
             })
             {
                 StopSession(name);

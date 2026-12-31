@@ -12,7 +12,7 @@ namespace OpenSentinel.Service;
 /// <summary>Eine vom Benutzer bestätigte Warnung; <see cref="Result"/> ist wahr, sobald sie gespeichert ist.</summary>
 internal sealed record Acknowledgement(Guid Id, RiskLevel Seen, TaskCompletionSource<bool> Result);
 
-/// <summary>Übergabe von der Datei-, Registry-, Netzwerk- und Modulüberwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
+/// <summary>Übergabe von der Datei-, Registry-, Netzwerk-, Modul- und WMI-Überwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
 internal sealed class ActivityBuffer
 {
     // Muss die Wartezeit von 3 s auch unter Last überbrücken.
@@ -31,6 +31,8 @@ internal sealed class ActivityBuffer
     public Channel<PacketFlow> PacketFlows { get; } = Channel.CreateBounded<PacketFlow>(Capacity);
 
     public Channel<ModuleLoad> Modules { get; } = Channel.CreateBounded<ModuleLoad>(Capacity);
+
+    public Channel<WmiAccess> Wmi { get; } = Channel.CreateBounded<WmiAccess>(Capacity);
 
     public Channel<MonitoringGap> Gaps { get; } = Channel.CreateUnbounded<MonitoringGap>();
 
