@@ -326,7 +326,7 @@ public sealed class AnalysisRecorderTests : IDisposable
     private static async Task<(int Code, string Output, string Error)> AlertsAsync(string directory, params string[] arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(
-            Path.Combine(AppContext.BaseDirectory, "OpenSentinel.Service.exe"),
+            TestEnvironment.ServiceProgram,
             ["alerts", $"--OpenSentinel:Storage:DataDirectory={directory}", .. arguments])
         {
             RedirectStandardOutput = true,
@@ -422,41 +422,6 @@ public sealed class AnalysisRecorderTests : IDisposable
         {
             UtcNow += by;
             _ticks += by.Ticks;
-        }
-    }
-
-    private sealed class CapturedLog : ILogger, ILoggerProvider
-    {
-        private readonly List<(LogLevel Level, string Message)> _entries = [];
-
-        public IReadOnlyList<(LogLevel Level, string Message)> Entries
-        {
-            get
-            {
-                lock (_entries)
-                {
-                    return [.. _entries];
-                }
-            }
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            lock (_entries)
-            {
-                _entries.Add((logLevel, formatter(state, exception)));
-            }
-        }
-
-        public void Dispose()
-        {
         }
     }
 }

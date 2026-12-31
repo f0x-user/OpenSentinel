@@ -59,7 +59,7 @@ public sealed class ServiceHostTests : IDisposable
     [InlineData("--OpenSentinel:Storage:RetentionDay=30", "RetentionDay")]
     public async Task Process_exits_with_code_1_and_names_the_invalid_setting(string argument, string expected)
     {
-        using var process = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "OpenSentinel.Service.exe"), [argument])
+        using var process = Process.Start(new ProcessStartInfo(TestEnvironment.ServiceProgram, [argument])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

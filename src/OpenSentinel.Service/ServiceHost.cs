@@ -30,6 +30,12 @@ public static class ServiceHost
         builder.Services.AddOptions<AnalysisOptions>()
             .Bind(builder.Configuration.GetSection(AnalysisOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
+        builder.Services.AddSingleton<IValidateOptions<InterfaceOptions>, InterfaceOptionsValidator>();
+        builder.Services.AddOptions<InterfaceOptions>()
+            .Bind(builder.Configuration.GetSection(InterfaceOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
+        builder.Services.AddSingleton(new PipeEndpoint());
+        builder.Services.AddSingleton<RequestHandler>();
         builder.Services.AddSingleton(new AnalysisSources());
         builder.Services.AddHostedService<SentinelWorker>();
         builder.Services.AddSingleton(new TraceSessionNames());
@@ -43,6 +49,7 @@ public static class ServiceHost
         builder.Services.AddHostedService<ModuleMonitor>();
         builder.Services.AddSingleton(new PacketCaptureSources());
         builder.Services.AddHostedService<PacketMonitor>();
+        builder.Services.AddHostedService<PipeServer>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();

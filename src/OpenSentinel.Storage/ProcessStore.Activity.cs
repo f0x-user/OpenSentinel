@@ -24,11 +24,13 @@ public sealed partial class ProcessStore
     private SqliteCommand? _fileUpsert;
     private SqliteCommand? _registryUpsert;
 
-    public IReadOnlyList<FileActivity> ReadFileActivity() => ReadFileActivity("");
+    public IReadOnlyList<FileActivity> ReadFileActivity() => ReadFileActivity(_connection, "");
 
-    public IReadOnlyList<RegistryActivity> ReadRegistryActivity() => ReadRegistryActivity("");
+    public IReadOnlyList<RegistryActivity> ReadRegistryActivity() => ReadRegistryActivity(_connection, "");
 
-    private List<FileActivity> ReadFileActivity(string filter, params (string Name, object? Value)[] parameters) => Read(
+    internal static List<FileActivity> ReadFileActivity(
+        SqliteConnection connection, string filter, params (string Name, object? Value)[] parameters) => Read(
+        connection,
         "file_activity",
         filter,
         parameters,
@@ -50,7 +52,9 @@ public sealed partial class ProcessStore
             NotFound = counter(12),
         }));
 
-    private List<RegistryActivity> ReadRegistryActivity(string filter, params (string Name, object? Value)[] parameters) => Read(
+    internal static List<RegistryActivity> ReadRegistryActivity(
+        SqliteConnection connection, string filter, params (string Name, object? Value)[] parameters) => Read(
+        connection,
         "registry_activity",
         filter,
         parameters,
@@ -168,7 +172,8 @@ public sealed partial class ProcessStore
         return command;
     }
 
-    private List<T> Read<T>(
+    private static List<T> Read<T>(
+        SqliteConnection connection,
         string table,
         string filter,
         (string Name, object? Value)[] parameters,
@@ -176,7 +181,10 @@ public sealed partial class ProcessStore
         Func<ActivityKey, int, Func<int, long>, T> create)
     {
         using var command = Command(
-            $"SELECT {KeyColumns}, category, {string.Join(", ", counters)} FROM {table} {filter} ORDER BY minute, id", null, parameters);
+            connection,
+            $"SELECT {KeyColumns}, category, {string.Join(", ", counters)} FROM {table} {Ordered(filter, "minute")}",
+            null,
+            parameters);
         using var reader = command.ExecuteReader();
         var result = new List<T>();
         while (reader.Read())
@@ -196,6 +204,10 @@ public sealed partial class ProcessStore
 
         return result;
     }
+
+    // Ohne eigene Sortierung im Filter die älteste Zeile zuerst.
+    private static string Ordered(string filter, string time) =>
+        filter.Contains("ORDER BY", StringComparison.Ordinal) ? filter : $"{filter} ORDER BY {time}, id";
 
     // Aus der Tabelle mit dem ältesten Eintrag; leere Tabellen stehen am Ende.
     private int DeleteOldestActivities()

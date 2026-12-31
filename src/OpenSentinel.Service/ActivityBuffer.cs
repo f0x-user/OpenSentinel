@@ -1,11 +1,16 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.FileSystem;
 using OpenSentinel.Network;
 using OpenSentinel.RegistryMonitoring;
 
 namespace OpenSentinel.Service;
+
+/// <summary>Eine vom Benutzer bestätigte Warnung; <see cref="Result"/> ist wahr, sobald sie gespeichert ist.</summary>
+internal sealed record Acknowledgement(Guid Id, RiskLevel Seen, TaskCompletionSource<bool> Result);
 
 /// <summary>Übergabe von der Datei-, Registry-, Netzwerk- und Modulüberwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
 internal sealed class ActivityBuffer
@@ -28,6 +33,12 @@ internal sealed class ActivityBuffer
     public Channel<ModuleLoad> Modules { get; } = Channel.CreateBounded<ModuleLoad>(Capacity);
 
     public Channel<MonitoringGap> Gaps { get; } = Channel.CreateUnbounded<MonitoringGap>();
+
+    /// <summary>Bestätigungen der Oberfläche; geschrieben wird nur in der Verarbeitungsschleife.</summary>
+    public Channel<Acknowledgement> Acknowledgements { get; } = Channel.CreateBounded<Acknowledgement>(100);
+
+    /// <summary>Ob die Sitzung einer eingeschalteten Überwachung gerade läuft. Ausgeschaltete fehlen.</summary>
+    public ConcurrentDictionary<GapSource, bool> Running { get; } = [];
 
     /// <summary>Wahr, sobald gespeichert werden kann; falsch, wenn nicht überwacht wird.</summary>
     public TaskCompletionSource<bool> Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

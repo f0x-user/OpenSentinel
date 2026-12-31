@@ -26,6 +26,21 @@ internal sealed class TestEnvironment : IDisposable
             $"OpenSentinel-Test-Modules-{id}");
     }
 
+    /// <summary>
+    /// Die EXE aus dem Ordner des Dienstes. Im Testordner fehlt ihr eine Bibliothek, die dort das WPF-Framework
+    /// der Oberfläche mitbringt.
+    /// </summary>
+    public static string ServiceProgram
+    {
+        get
+        {
+            var output = new DirectoryInfo(AppContext.BaseDirectory);
+            var tests = output.Parent!.Parent!.Parent!.Parent!;
+            return Path.Combine(
+                tests.Parent!.FullName, "src", "OpenSentinel.Service", "bin", output.Parent.Name, output.Name, "OpenSentinel.Service.exe");
+        }
+    }
+
     public TraceSessionNames SessionNames { get; }
 
     public string DataDirectory => Path.Combine(_root, "daten");

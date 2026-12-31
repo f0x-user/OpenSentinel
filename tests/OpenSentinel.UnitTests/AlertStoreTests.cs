@@ -87,7 +87,7 @@ public sealed class AlertStoreTests : IDisposable
         {
         }
 
-        Execute("DROP TABLE alerts; DROP TABLE baseline; PRAGMA user_version = 3;");
+        Execute("DROP TABLE alerts; DROP TABLE baseline; DROP TABLE settings; DROP TABLE configuration_changes; PRAGMA user_version = 3;");
 
         Assert.Empty(AlertReader.Read(_temp.Path));
         Assert.Equal(3L, Execute("PRAGMA user_version"));
@@ -111,7 +111,7 @@ public sealed class AlertStoreTests : IDisposable
             current.Save([new ProcessInfo { Key = new ProcessKey(7, Now) }], []);
         }
 
-        Execute("DROP TABLE alerts; DROP TABLE baseline; PRAGMA user_version = 3;");
+        Execute("DROP TABLE alerts; DROP TABLE baseline; DROP TABLE settings; DROP TABLE configuration_changes; PRAGMA user_version = 3;");
 
         using var store = Open();
 
@@ -119,7 +119,7 @@ public sealed class AlertStoreTests : IDisposable
         store.Save([], [], alerts: [Alert(RiskLevel.High)], baseline: [Entry("a", Now)]);
         Assert.Single(store.ReadAlerts());
         Assert.Single(store.ReadBaseline());
-        Assert.Equal(4L, Execute("PRAGMA user_version"));
+        Assert.Equal(5L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

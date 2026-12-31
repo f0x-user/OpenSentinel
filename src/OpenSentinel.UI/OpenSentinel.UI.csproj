@@ -4,6 +4,10 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenSentinel.IntegrationTests" />
+    <InternalsVisibleTo Include="OpenSentinel.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />
     <ProjectReference Include="..\OpenSentinel.Notifications\OpenSentinel.Notifications.csproj" />
   </ItemGroup>

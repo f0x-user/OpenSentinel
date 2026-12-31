@@ -60,6 +60,27 @@ internal static partial class ServiceLog
     [LoggerMessage(EventId = 1603, Level = LogLevel.Warning, Message = "Verhaltensanalyse: {Count} Programme sind per Prüfsumme als vertraut eingetragen.")]
     public static partial void AllowedPrograms(ILogger logger, int count);
 
+    [LoggerMessage(EventId = 1604, Level = LogLevel.Information, Message = "Warnung über die Oberfläche als gesehen bestätigt. Kennung {Id}.")]
+    public static partial void AlertAcknowledged(ILogger logger, Guid id);
+
+    [LoggerMessage(EventId = 1700, Level = LogLevel.Information, Message = "Zugang für die Oberfläche geöffnet.")]
+    public static partial void InterfaceStarted(ILogger logger);
+
+    [LoggerMessage(EventId = 1701, Level = LogLevel.Warning, Message = "Kein Zugang für die Oberfläche: „OpenSentinel:Interface:AllowedUserSid“ ist leer.")]
+    public static partial void InterfaceDisabled(ILogger logger);
+
+    [LoggerMessage(EventId = 1702, Level = LogLevel.Error, Message = "Zugang für die Oberfläche kann nicht geöffnet werden ({Reason}). Neuer Versuch in {Seconds} s.")]
+    public static partial void InterfaceFailed(ILogger logger, string reason, double seconds);
+
+    [LoggerMessage(EventId = 1703, Level = LogLevel.Warning, Message = "Oberfläche: {Count} Verbindungen abgewiesen, zuletzt: {Reason}")]
+    public static partial void InterfaceRejected(ILogger logger, int count, string reason);
+
+    [LoggerMessage(EventId = 1704, Level = LogLevel.Error, Message = "Oberfläche: Eine Anfrage konnte nicht beantwortet werden ({Reason}).")]
+    public static partial void InterfaceError(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1800, Level = LogLevel.Warning, Message = "Einstellung seit dem letzten Start geändert: {Name}.")]
+    public static partial void ConfigurationChanged(ILogger logger, string name);
+
     [LoggerMessage(EventId = 1400, Level = LogLevel.Information, Message = "Überwachung gestartet: {Source}.")]
     public static partial void ActivityMonitoringStarted(ILogger logger, GapSource source);
 

@@ -144,7 +144,7 @@ public sealed class NetworkStoreTests : IDisposable
 
             Execute(
                 "DROP TABLE connections; DROP TABLE dns_queries; DROP TABLE packets; DROP TABLE packet_flows; "
-                + "DROP TABLE alerts; DROP TABLE baseline; PRAGMA user_version = 2;");
+                + "DROP TABLE alerts; DROP TABLE baseline; DROP TABLE settings; DROP TABLE configuration_changes; PRAGMA user_version = 2;");
         }
 
         using var store = new ProcessStore(_temp.Path, 100 * 1024 * 1024, 100_000, TimeProvider.System);
@@ -158,7 +158,7 @@ public sealed class NetworkStoreTests : IDisposable
         Assert.Empty(store.ReadPacketFlows());
         Assert.Empty(store.ReadAlerts());
         Assert.Empty(store.ReadBaseline());
-        Assert.Equal(4L, Execute("PRAGMA user_version"));
+        Assert.Equal(5L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

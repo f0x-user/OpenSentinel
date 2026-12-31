@@ -17,6 +17,7 @@ internal sealed partial class AlertJson : JsonSerializerContext;
 // Warnungen und Lernstand ab Schema 4. Die Größengrenze löscht sie nicht, stattdessen gelten eigene Obergrenzen.
 public sealed partial class ProcessStore
 {
+    internal const int AlertSchemaVersion = 4;
     public const int HighAlertRetentionDays = 365;
     internal const int MaxLowAlerts = 2000;
     internal const int MaxHighAlerts = 5000;
@@ -81,10 +82,11 @@ public sealed partial class ProcessStore
         return result;
     }
 
-    internal static List<Alert> ReadAlerts(SqliteConnection connection)
+    internal static List<Alert> ReadAlerts(
+        SqliteConnection connection, string filter = "", params (string Name, object? Value)[] parameters)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {AlertColumns} FROM alerts ORDER BY created, first, id";
+        using var command = Command(
+            connection, $"SELECT {AlertColumns} FROM alerts {filter} ORDER BY created, first, id", null, parameters);
         using var reader = command.ExecuteReader();
         var result = new List<Alert>();
         while (reader.Read())
@@ -111,6 +113,17 @@ public sealed partial class ProcessStore
         return result;
     }
 
+    /// <summary>
+    /// Merkt eine Warnung als gesehen vor. Falsch, wenn es sie nicht gibt oder ihre Stufe inzwischen höher ist als
+    /// <paramref name="seen"/>. Steigt die Stufe später, gilt sie wieder als offen.
+    /// </summary>
+    public bool Acknowledge(Guid id, RiskLevel seen, DateTime nowUtc) =>
+        Execute(
+            "UPDATE alerts SET acknowledged = IFNULL(acknowledged, $now) WHERE id = $id AND level <= $level",
+            ("$now", nowUtc.ToFileTimeUtc()),
+            ("$id", id.ToString()),
+            ("$level", (int)seen)) > 0;
+
     private void SaveAlerts(
         IReadOnlyCollection<Alert> alerts, IReadOnlyCollection<BaselineEntry> baseline, SqliteTransaction transaction)
     {
@@ -124,7 +137,8 @@ public sealed partial class ProcessStore
                     created = excluded.created, first = excluded.first, last = excluded.last, level = excluded.level,
                     confidence = excluded.confidence, score = excluded.score, title = excluded.title, pid = excluded.pid,
                     process_created = excluded.process_created, program = excluded.program, reason = excluded.reason,
-                    occurrences = excluded.occurrences, details = excluded.details
+                    occurrences = excluded.occurrences, details = excluded.details,
+                    acknowledged = CASE WHEN excluded.level > level THEN NULL ELSE acknowledged END
                 """,
                 transaction,
                 ("$id", alert.Id.ToString()),

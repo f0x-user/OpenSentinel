@@ -58,6 +58,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
             // TraceEvent meldet Startfehler mit unterschiedlichen Ausnahmetypen; jeder führt zu einem neuen Versuch.
             catch (Exception exception)
             {
+                buffer.Running[source] = false;
                 ServiceLog.ActivitySessionStartFailed(logger, source, exception.Message, delay.TotalSeconds);
                 if (gapStart is null)
                 {
@@ -76,6 +77,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
                 gapStart = null;
             }
 
+            buffer.Running[source] = true;
             ServiceLog.ActivityMonitoringStarted(logger, source);
             LoadInventory(pipeline, requested);
 
@@ -92,6 +94,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
                 }
             }
 
+            buffer.Running[source] = false;
             reported = Report(pipeline, reported);
             session.Stop();
             pipeline.Flush();

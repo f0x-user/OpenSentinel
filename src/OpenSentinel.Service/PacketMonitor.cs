@@ -61,6 +61,7 @@ internal sealed class PacketMonitor(
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            buffer.Running[GapSource.Packets] = false;
             using var capture = new PacketCapture(Forward, sources.Adapters, sources.NpcapDirectory);
             var requested = Now;
             string? problem = null;
@@ -105,6 +106,7 @@ internal sealed class PacketMonitor(
                 gapStart = null;
             }
 
+            buffer.Running[GapSource.Packets] = true;
             PacketLog.Started(logger, capture.AdapterCount);
             if (!accessChecked)
             {
@@ -113,6 +115,7 @@ internal sealed class PacketMonitor(
             }
 
             var failure = await RunAsync(capture, stoppingToken).ConfigureAwait(false);
+            buffer.Running[GapSource.Packets] = false;
             PacketLog.Stopped(logger, failure ?? "Der Dienst wird beendet.");
 
             if (failure is not null && !stoppingToken.IsCancellationRequested)

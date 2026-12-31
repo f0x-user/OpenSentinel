@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
@@ -16,6 +17,8 @@ internal sealed class ProcessMonitor(
     TraceSessionNames sessionNames,
     ActivityBuffer activities,
     IOptions<AnalysisOptions> analysisOptions,
+    IOptions<PacketCaptureOptions> captureOptions,
+    IOptions<InterfaceOptions> interfaceOptions,
     AnalysisSources analysisSources,
     ILogger<ProcessMonitor> logger,
     ISignatureVerifier? verifier = null) : BackgroundService
@@ -56,8 +59,9 @@ internal sealed class ProcessMonitor(
         {
             var directory = DataDirectory.Prepare(options.Value.DataDirectory);
             store = new ProcessStore(directory, options.Value, TimeProvider.System);
+            RecordConfiguration(store);
         }
-        catch (Exception exception) when (exception is StorageException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is StorageException or DbException or IOException or UnauthorizedAccessException)
         {
             ServiceLog.StorageUnavailable(logger, exception.Message);
             return;
@@ -82,6 +86,16 @@ internal sealed class ProcessMonitor(
         }
     }
 
+    /// <summary>Hält fest, was sich an den Einstellungen seit dem letzten Start geändert hat.</summary>
+    private void RecordConfiguration(ProcessStore store)
+    {
+        var settings = ConfigurationSnapshot.Create(options.Value, captureOptions.Value, analysisOptions.Value, interfaceOptions.Value);
+        foreach (var name in store.RecordConfiguration(settings, Now))
+        {
+            ServiceLog.ConfigurationChanged(logger, name);
+        }
+    }
+
     private async Task MonitorAsync(ProcessRecorder recorder, CancellationToken stoppingToken)
     {
         var delay = TimeSpan.FromSeconds(1);
@@ -90,6 +104,7 @@ internal sealed class ProcessMonitor(
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            activities.Running[GapSource.Process] = false;
             using var session = new ProcessTraceSession(sessionNames);
             var requested = Now;
             try
@@ -124,8 +139,11 @@ internal sealed class ProcessMonitor(
                 recorder.AddGap(new MonitoringGap(requested, GapKind.CommandLinesUnavailable, 1, error));
             }
 
+            activities.Running[GapSource.Process] = true;
             recorder.BeginRundown(requested);
             var previous = await PumpAsync(session, recorder, stoppingToken).ConfigureAwait(false);
+
+            activities.Running[GapSource.Process] = false;
 
             // Beim Anhalten werden gepufferte Ereignisse noch zugestellt und anschließend verarbeitet.
             previous = ReportCounters(session, recorder, previous);
@@ -184,6 +202,11 @@ internal sealed class ProcessMonitor(
     /// <summary>Verarbeitet Zugriffe bis <paramref name="until"/>. Wahr, wenn noch weitere anstehen können.</summary>
     private bool PumpActivities(ProcessRecorder recorder, DateTime until)
     {
+        while (activities.Acknowledgements.Reader.TryRead(out var acknowledgement))
+        {
+            recorder.Acknowledge(acknowledgement, Now);
+        }
+
         while (activities.Gaps.Reader.TryRead(out var gap))
         {
             recorder.AddGap(gap);

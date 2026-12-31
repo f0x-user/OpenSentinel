@@ -19,9 +19,9 @@ public sealed partial class ProcessStore
     private SqliteCommand? _connectionUpsert;
     private SqliteCommand? _dnsUpsert;
 
-    public IReadOnlyList<NetworkConnection> ReadConnections() => ReadConnections("");
+    public IReadOnlyList<NetworkConnection> ReadConnections() => ReadConnections(_connection, "");
 
-    public IReadOnlyList<DnsQuery> ReadDnsQueries() => ReadDnsQueries("");
+    public IReadOnlyList<DnsQuery> ReadDnsQueries() => ReadDnsQueries(_connection, "");
 
     /// <summary>
     /// Dateien, Registry, Verbindungen und DNS genau dieses Prozesses im Zeitraum. Verbindungen zählen, wenn
@@ -40,10 +40,10 @@ public sealed partial class ProcessStore
         const string Process = "WHERE pid = $pid AND created = $created AND ";
         const string Minutes = Process + "minute >= $minute AND minute <= $to";
         return new ProcessActivity(
-            ReadFileActivity(Minutes, parameters),
-            ReadRegistryActivity(Minutes, parameters),
-            ReadConnections(Process + "last >= $from AND first <= $to", parameters),
-            ReadDnsQueries(Minutes, parameters));
+            ReadFileActivity(_connection, Minutes, parameters),
+            ReadRegistryActivity(_connection, Minutes, parameters),
+            ReadConnections(_connection, Process + "last >= $from AND first <= $to", parameters),
+            ReadDnsQueries(_connection, Minutes, parameters));
     }
 
     private static string NetworkTable(string table, string columns, string key, string time) =>
@@ -131,9 +131,11 @@ public sealed partial class ProcessStore
         }
     }
 
-    private List<NetworkConnection> ReadConnections(string filter, params (string Name, object? Value)[] parameters)
+    internal static List<NetworkConnection> ReadConnections(
+        SqliteConnection connection, string filter, params (string Name, object? Value)[] parameters)
     {
-        using var command = Command($"SELECT {ConnectionColumns} FROM connections {filter} ORDER BY first, id", null, parameters);
+        using var command = Command(
+            connection, $"SELECT {ConnectionColumns} FROM connections {Ordered(filter, "first")}", null, parameters);
         using var reader = command.ExecuteReader();
         var result = new List<NetworkConnection>();
         while (reader.Read())
@@ -163,9 +165,11 @@ public sealed partial class ProcessStore
         return result;
     }
 
-    private List<DnsQuery> ReadDnsQueries(string filter, params (string Name, object? Value)[] parameters)
+    internal static List<DnsQuery> ReadDnsQueries(
+        SqliteConnection connection, string filter, params (string Name, object? Value)[] parameters)
     {
-        using var command = Command($"SELECT {DnsColumns} FROM dns_queries {filter} ORDER BY minute, id", null, parameters);
+        using var command = Command(
+            connection, $"SELECT {DnsColumns} FROM dns_queries {Ordered(filter, "minute")}", null, parameters);
         using var reader = command.ExecuteReader();
         var result = new List<DnsQuery>();
         while (reader.Read())

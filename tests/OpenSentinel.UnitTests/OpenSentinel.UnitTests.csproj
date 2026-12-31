@@ -16,5 +16,6 @@
     <ProjectReference Include="..\..\src\OpenSentinel.Network\OpenSentinel.Network.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Process\OpenSentinel.Process.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Storage\OpenSentinel.Storage.csproj" />
+    <ProjectReference Include="..\..\src\OpenSentinel.UI\OpenSentinel.UI.csproj" />
   </ItemGroup>
 </Project>

@@ -141,6 +141,23 @@ internal sealed class ProcessRecorder(
         }
     }
 
+    /// <summary>Speichert eine Bestätigung. Vorher alles Ausstehende, damit sie nicht einem höheren Stand gilt.</summary>
+    public void Acknowledge(Acknowledgement acknowledgement, DateTime nowUtc)
+    {
+        var saved = false;
+        if (Flush())
+        {
+            Guard(() => saved = store.Acknowledge(acknowledgement.Id, acknowledgement.Seen, nowUtc));
+        }
+
+        if (saved)
+        {
+            ServiceLog.AlertAcknowledged(logger, acknowledgement.Id);
+        }
+
+        acknowledgement.Result.TrySetResult(saved);
+    }
+
     /// <summary>Beim Beenden: eine letzte Auswertung ohne Wartezeit und alles speichern.</summary>
     public void Complete(DateTime nowUtc)
     {

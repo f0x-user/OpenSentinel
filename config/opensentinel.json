@@ -23,6 +23,9 @@
     "PacketCapture": {
       "Enabled": false
     },
+    "Interface": {
+      "AllowedUserSid": ""
+    },
     "Analysis": {
       "Enabled": true,
       "AllowedSha256": []

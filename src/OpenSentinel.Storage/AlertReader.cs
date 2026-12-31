@@ -26,7 +26,7 @@ public static class AlertReader
                     $"Datenbank „{path}“ stammt von einer neueren Version (Schema {version}, unterstützt wird {ProcessStore.SchemaVersion}).");
             }
 
-            return version < ProcessStore.SchemaVersion ? [] : ProcessStore.ReadAlerts(connection);
+            return version < ProcessStore.AlertSchemaVersion ? [] : ProcessStore.ReadAlerts(connection);
         }
         catch (Exception exception) when (exception is SqliteException or JsonException or FormatException)
         {

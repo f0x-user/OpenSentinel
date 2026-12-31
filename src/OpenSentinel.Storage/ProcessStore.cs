@@ -10,7 +10,7 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    internal const int SchemaVersion = 4;
+    internal const int SchemaVersion = 5;
     private const int DeleteBatch = 100;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
 
@@ -163,16 +163,23 @@ public sealed partial class ProcessStore : IDisposable
         Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
         DeleteExpiredPackets(nowUtc);
         ApplyAlertRetention(nowUtc);
+        ApplyConfigurationRetention(nowUtc);
         _nextRetention = nowUtc + RetentionInterval;
     }
 
     public IReadOnlyList<ProcessInfo> ReadProcesses()
     {
-        using var command = Command("""
+        return ReadProcesses(_connection, "ORDER BY created, pid");
+    }
+
+    internal static List<ProcessInfo> ReadProcesses(
+        SqliteConnection connection, string filter, params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(connection, $"""
             SELECT pid, created, sequence, parent_pid, parent_created, parent_key_pid, attribution, session_id, is_elevated,
                    image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note, image_confirmed
-            FROM processes ORDER BY created, pid
-            """);
+            FROM processes {filter}
+            """, null, parameters);
         using var reader = command.ExecuteReader();
         var result = new List<ProcessInfo>();
         while (reader.Read())
@@ -274,7 +281,12 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema3(transaction);
         }
 
-        MigrateToSchema4(transaction);
+        if (version < 4)
+        {
+            MigrateToSchema4(transaction);
+        }
+
+        MigrateToSchema5(transaction);
         transaction.Commit();
     }
 
@@ -437,9 +449,13 @@ public sealed partial class ProcessStore : IDisposable
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private SqliteCommand Command(string sql, SqliteTransaction? transaction = null, params (string Name, object? Value)[] parameters)
+    private SqliteCommand Command(string sql, SqliteTransaction? transaction = null, params (string Name, object? Value)[] parameters) =>
+        Command(_connection, sql, transaction, parameters);
+
+    internal static SqliteCommand Command(
+        SqliteConnection connection, string sql, SqliteTransaction? transaction, params (string Name, object? Value)[] parameters)
     {
-        var command = _connection.CreateCommand();
+        var command = connection.CreateCommand();
         command.CommandText = sql;
         command.Transaction = transaction;
         foreach (var (name, value) in parameters)
@@ -450,5 +466,5 @@ public sealed partial class ProcessStore : IDisposable
         return command;
     }
 
-    private static string? Text(SqliteDataReader reader, int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
+    internal static string? Text(SqliteDataReader reader, int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
 }
