@@ -109,6 +109,8 @@ public class CommandLineRedactorTests
     [InlineData("""app.exe "--password" geheim --host x""")]
     [InlineData("""app.exe '--api-key' 'geheim' --host x""")]
     [InlineData("""app.exe "/password" "ge heim" --host x""")]
+    [InlineData("""cmd /c "b \"--password\" \"GEheim\"" --host x""")]
+    [InlineData("""app.exe "{\"password\":\"geheim\"}" --host x""")]
     public void Separately_quoted_switch_is_redacted(string commandLine)
     {
         var result = CommandLineRedactor.Redact(commandLine);

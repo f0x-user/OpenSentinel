@@ -1,11 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.Processes;
 
 namespace OpenSentinel.UnitTests;
 
-public sealed class FileInspectorTests : IDisposable
+public sealed partial class FileInspectorTests : IDisposable
 {
     private const string AbcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private readonly TempDirectory _temp = new();
@@ -180,6 +181,7 @@ public sealed class FileInspectorTests : IDisposable
 
         Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
         Assert.Contains("zu lange", result.Note, StringComparison.Ordinal);
+        Assert.Equal(AbcHash, result.Sha256);
     }
 
     [Fact]
@@ -192,6 +194,50 @@ public sealed class FileInspectorTests : IDisposable
 
         Assert.Equal(AbcHash, inspector.Inspect(path).Sha256);
         Assert.IsType<IOException>(failure);
+    }
+
+    [Fact]
+    public async Task Drive_root_opened_by_others_does_not_prevent_the_check()
+    {
+        // Schreibend geöffnet (FILE_ADD_SUBDIRECTORY darf jeder Benutzer): Das darf keine Prüfung verhindern.
+        using var root = CreateFile(Path.GetPathRoot(_temp.File("a"))!, 0x4, 7, 0, 3, 0x02000000, 0);
+        Assert.False(root.IsInvalid);
+        await using var inspector = new FileInspector(_verifier);
+
+        Assert.Equal(AbcHash, inspector.Inspect(Write("a.exe", "abc")).Sha256);
+    }
+
+    [Fact]
+    public async Task Held_oplock_does_not_block_the_check()
+    {
+        var path = Write("a.exe", "abc");
+        const uint Overlapped = 0x40000000;
+        using var holder = CreateFile(path, 0x80000000, 7, 0, 3, Overlapped, 0);
+        Assert.False(holder.IsInvalid);
+        var overlapped = Marshal.AllocHGlobal(64);
+        try
+        {
+            Marshal.Copy(new byte[64], 0, overlapped, 64);
+            // FSCTL_REQUEST_BATCH_OPLOCK; ERROR_IO_PENDING bedeutet: gewährt.
+            Assert.False(DeviceIoControl(holder, 0x00090008, 0, 0, 0, 0, 0, overlapped));
+            Assert.Equal(997, Marshal.GetLastPInvokeError());
+            await using var inspector = new FileInspector(_verifier);
+            var watch = Stopwatch.StartNew();
+
+            var result = await Task.Run(() => inspector.Inspect(path), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+            Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
+            Assert.Contains("zurückgehalten", result.Note, StringComparison.Ordinal);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            holder.Dispose();
+            // Das Schließen beendet die Anfrage; danach schreibt Windows nicht mehr in den Puffer.
+            await Task.Delay(100, CancellationToken.None);
+            Marshal.FreeHGlobal(overlapped);
+        }
     }
 
     [Fact]
@@ -229,6 +275,13 @@ public sealed class FileInspectorTests : IDisposable
         File.WriteAllText(_temp.File(name), content);
         return _temp.File(name);
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial SafeFileHandle CreateFile(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeviceIoControl(SafeFileHandle file, uint code, nint input, uint inputSize, nint output, uint outputSize, nint returned, nint overlapped);
 
     private sealed class Verifier : ISignatureVerifier
     {

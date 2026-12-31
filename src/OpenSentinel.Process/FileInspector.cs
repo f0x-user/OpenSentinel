@@ -20,6 +20,8 @@ public sealed class FileInspector : IAsyncDisposable
     private const long LargeFileSize = 64L * 1024 * 1024;
     private const long MaxFileSize = 4L * 1024 * 1024 * 1024;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(30);
+    // Zuschlag für große Dateien, sonst ließe sich die Prüfung durch Aufblähen der Datei umgehen.
+    private const long MinBytesPerSecond = 50L * 1024 * 1024;
 
     // Inhalt würde erst beim Zugriff aus einem Cloudspeicher geladen (RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS).
     // „Offline“ zählt bewusst nicht: Das kann jeder Benutzer setzen und so die Prüfung umgehen.
@@ -64,6 +66,7 @@ public sealed class FileInspector : IAsyncDisposable
     private FileInspection? Inspect(string path, long deferAbove)
     {
         ArgumentNullException.ThrowIfNull(path);
+        string? hash = null;
         try
         {
             // Nur „X:\…“: Gerätepfade (auch \Device\Mup) und UNC-Pfade bleiben ungeöffnet.
@@ -95,9 +98,9 @@ public sealed class FileInspector : IAsyncDisposable
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-            limit.CancelAfter(_maxDuration);
+            limit.CancelAfter(_maxDuration + TimeSpan.FromSeconds(length / MinBytesPerSecond));
             // Immer neu berechnen: Größe und Zeiten kann der Besitzer der Datei fälschen.
-            var hash = Hash(handle, limit.Token);
+            hash = Hash(handle, limit.Token);
             var key = new CacheKey(path.ToUpperInvariant(), hash);
             if (FromCache(key) is { } cached)
             {
@@ -118,7 +121,8 @@ public sealed class FileInspector : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
         {
-            return Error("Prüfung dauerte zu lange und wurde abgebrochen.");
+            // Ein schon berechneter Hash bleibt erhalten, nur die Signatur gilt als ungeprüft.
+            return Error("Prüfung dauerte zu lange und wurde abgebrochen.") with { Sha256 = hash };
         }
         catch (ReparsePointException exception)
         {

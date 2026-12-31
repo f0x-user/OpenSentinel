@@ -13,18 +13,22 @@ public sealed class ReparsePointException(string message) : IOException(message)
 /// </summary>
 internal static unsafe partial class LocalFile
 {
+    private const uint TraverseAccess = 0x20 | 0x00100000; // FILE_TRAVERSE | SYNCHRONIZE
     private const uint ReadAccess = 0x80000000 | 0x00100000; // GENERIC_READ | SYNCHRONIZE
     // Kein Schreiben während der Prüfung: Hash und Signatur gehören so zum selben Inhalt.
     // Ein laufendes Programm lässt sich ohnehin nicht überschreiben, Umbenennen und Löschen bleiben möglich.
     private const uint ShareReadDelete = 5;
+    private const uint ShareAll = 7;
     private const uint OpenExisting = 1;
     private const uint DirectoryOnly = 0x1;
     private const uint Synchronous = 0x20;
     private const uint NoDirectory = 0x40;
+    private const uint CompleteIfOplocked = 0x100;
     private const uint NoRecall = 0x00400000;
     private const uint CaseInsensitive = 0x40;
     private const uint DontReparse = 0x1000;
 
+    private const uint OplockBreakInProgress = 0x00000108;
     private const uint ReparsePointEncountered = 0xC000050B;
     private const uint NameNotFound = 0xC0000034;
     private const uint PathNotFound = 0xC000003A;
@@ -33,11 +37,25 @@ internal static unsafe partial class LocalFile
     public static SafeFileHandle Open(string path)
     {
         // Der Laufwerksbuchstabe ist selbst ein Verweis; das Verbot gilt deshalb erst unterhalb der Wurzel.
-        using var root = Create(@"\??\" + path[..3], 0, DirectoryOnly | Synchronous, CaseInsensitive);
-        return Create(path[3..], root.DangerousGetHandle(), NoDirectory | Synchronous | NoRecall, CaseInsensitive | DontReparse);
+        using var root = Create(@"\??\" + path[..3], 0, TraverseAccess, ShareAll, DirectoryOnly | Synchronous, CaseInsensitive);
+        // Ein anderes Programm kann das Öffnen über einen Oplock beliebig lange aufhalten. Statt zu warten,
+        // wird kurz erneut versucht und dann ein Fehler gemeldet.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return Create(
+                    path[3..], root.DangerousGetHandle(), ReadAccess, ShareReadDelete,
+                    NoDirectory | Synchronous | NoRecall | CompleteIfOplocked, CaseInsensitive | DontReparse);
+            }
+            catch (OplockException) when (attempt < 5)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
-    private static SafeFileHandle Create(string name, nint root, uint options, uint attributes)
+    private static SafeFileHandle Create(string name, nint root, uint access, uint share, uint options, uint attributes)
     {
         if (name.Length > 32_000)
         {
@@ -50,7 +68,14 @@ internal static unsafe partial class LocalFile
             var text = new UnicodeString { Length = length, MaximumLength = length, Buffer = pointer };
             var target = new ObjectAttributes { Length = (uint)sizeof(ObjectAttributes), Root = root, Name = &text, Attributes = attributes };
             IoStatusBlock io;
-            var status = NtCreateFile(out var handle, ReadAccess, &target, &io, 0, 0, ShareReadDelete, OpenExisting, options, 0, 0);
+            var status = NtCreateFile(out var handle, access, &target, &io, 0, 0, share, OpenExisting, options, 0, 0);
+            if (status == OplockBreakInProgress)
+            {
+                // Geöffnet, aber Lesen würde bis zur Freigabe durch das andere Programm warten.
+                new SafeFileHandle(handle, ownsHandle: true).Dispose();
+                throw new OplockException();
+            }
+
             return status switch
             {
                 0 => new SafeFileHandle(handle, ownsHandle: true),
@@ -60,6 +85,8 @@ internal static unsafe partial class LocalFile
             };
         }
     }
+
+    private sealed class OplockException() : IOException("Datei wird von einem anderen Programm zurückgehalten.");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct UnicodeString

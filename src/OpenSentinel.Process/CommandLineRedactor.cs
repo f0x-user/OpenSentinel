@@ -30,9 +30,9 @@ public static class CommandLineRedactor
         // Verbindungszeichenfolgen: …;Password=a b;…
         Create($"""(?<=;\s*){Name}\s*=\s*(?<value>[^;"']+)"""),
         // Schalter: --x=y, --x y, /x:y, -x y, auch einzeln angeführt: "--x" "y"
-        Create($"""(?<=^|[\s"'])(?:--?|/)[\w.-]*{Name}["']?(?:[=:]\s*|\s+(?!-))(?<value>{Quoted}|[^\s"']+)"""),
+        Create($"""(?<=^|[\s"'])(?:--?|/)[\w.-]*{Name}(?:\\?["'])?(?:[=:]\s*|\s+(?!-))(?<value>{Quoted}|[^\s"']+)"""),
         // Zuweisung ohne Schalter: x=y, x: y, "x":"y"
-        Create($"""{Name}["']?\s*[=:]\s*(?<value>{Quoted}|[^\s"';&]+)"""),
+        Create($"""{Name}(?:\\?["'])?\s*[=:]\s*(?<value>{Quoted}|[^\s"';&]+)"""),
     ];
 
     public static string Redact(string commandLine)
