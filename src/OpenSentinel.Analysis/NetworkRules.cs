@@ -14,8 +14,9 @@ internal static class NetworkRules
     private static readonly TimeSpan ManyAddressesSpan = TimeSpan.FromMinutes(5);
     private static readonly string[] Browsers = ["chrome", "msedge", "msedgewebview2", "brave", "firefox"];
 
-    // Senden bestimmungsgemäß, was ihnen ein anderes Programm übergibt.
-    private static readonly string[] Relays = ["ssh", "scp", "sftp", "ftp", "tftp"];
+    // Senden bekanntermaßen nach jedem Aufruf kleine Mengen Telemetrie. Bewusst kurz: Jedes weitere Programm hier
+    // wäre ein Weg, übergebene Daten unauffälliger zu versenden.
+    private static readonly string[] TelemetrySenders = ["dotnet"];
 
     public static void Apply(RuleContext context)
     {
@@ -77,14 +78,14 @@ internal static class NetworkRules
             Target = target,
             Bytes = used.Sum(t => t.Traffic.Sent),
             Ambiguous = ambiguous,
-            WithoutOwnRead = used.Sum(t => t.Traffic.Sent) < UploadBytes && used.All(t => HasNoOwnRead(t.Process)),
+            LikelyTelemetry = used.Sum(t => t.Traffic.Sent) < UploadBytes && used.All(t => IsTelemetrySender(t.Process)),
             Attribution = used.Min(t => t.Traffic.Attribution),
         });
     }
 
-    /// <summary>Programm aus einem geschützten Ordner, das selbst keine der Daten gelesen hat, etwa bei Telemetrie.</summary>
-    private static bool HasNoOwnRead(ProcessBehavior process) =>
-        process.Role == ProgramRole.Protected && !Relays.Contains(process.Name)
+    /// <summary>Bekanntes Programm aus einem geschützten Ordner, das selbst keine der Daten gelesen hat.</summary>
+    private static bool IsTelemetrySender(ProcessBehavior process) =>
+        process.Role == ProgramRole.Protected && TelemetrySenders.Contains(process.Name)
         && process.Personal.Count == 0 && process.Credentials.Count == 0 && process.ReadArchives.Count == 0;
 
     private static (string Target, ProcessBehavior Process, long Sent) Strongest(

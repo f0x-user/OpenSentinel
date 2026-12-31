@@ -13,14 +13,14 @@ public enum AttackChain
 }
 
 /// <param name="CheckPending">Die Prüfung des beteiligten Programms steht noch aus.</param>
-/// <param name="WithoutOwnRead">Das sendende Programm hat selbst nichts von den Daten gelesen.</param>
+/// <param name="LikelyTelemetry">Wenig gesendet, von einem Programm mit bekannter Telemetrie, das nichts von den Daten gelesen hat.</param>
 public sealed record IndicatorFact(
     IndicatorKind Indicator,
     DateTime FirstUtc,
     DateTime LastUtc,
     AttributionQuality Attribution = AttributionQuality.Exact,
     bool CheckPending = false,
-    bool WithoutOwnRead = false);
+    bool LikelyTelemetry = false);
 
 /// <param name="HasLossGap">Im Zeitraum fehlen Ereignisse.</param>
 public sealed record OperationTraits(bool OnlyProtected, bool OnlyTrusted, bool HasUnfamiliar, bool HasLossGap);
@@ -109,16 +109,19 @@ public static class RiskAssessment
             Limit(true, RiskLevel.Medium, "Nur signierte oder geschützte Programme sind beteiligt.");
         }
 
-        var plain = !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
-            && !Has(IndicatorKind.HiddenCommand);
-        // Übergaben zwischen Prozessen sind unsichtbar: Die Warnung bleibt bestehen, nur ihre Stufe sinkt.
+        // Übergaben zwischen Prozessen sind unsichtbar: Die Warnung bleibt bestehen, nur ihre Stufe sinkt. Dass das
+        // Programm nichts gelesen hat, zählt nur bei lückenloser Überwachung.
         Limit(
-            plain && !Has(IndicatorKind.AutostartChange) && !Has(IndicatorKind.SecurityChange)
-                && byKind.TryGetValue(IndicatorKind.UploadAfterRead, out var upload) && upload.WithoutOwnRead,
+            !traits.HasUnfamiliar && !traits.HasLossGap
+                && byKind.TryGetValue(IndicatorKind.UploadAfterRead, out var upload)
+                && upload is { LikelyTelemetry: true, Attribution: AttributionQuality.Exact }
+                && facts.All(fact => fact.Indicator is IndicatorKind.ManyPersonalFiles or IndicatorKind.ArchiveAfterRead
+                    or IndicatorKind.UploadAfterRead or IndicatorKind.NewDestination),
             RiskLevel.Low,
-            "Wenig gesendet, und nur von einem geschützten Programm, das selbst keine der Dateien gelesen hat.");
+            "Wenig gesendet, von einem Programm mit bekannter Telemetrie, das selbst keine der Dateien gelesen hat.");
         Limit(
-            plain,
+            !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
+                && !Has(IndicatorKind.HiddenCommand),
             RiskLevel.Medium,
             "Kein unbekanntes Programm, kein Zugriff auf Zugangsdaten und kein auffälliger Start.");
         Limit(

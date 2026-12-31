@@ -30,7 +30,7 @@ internal static class AlertBuilder
 
         var facts = findings.Select(finding => new IndicatorFact(
             finding.Indicator, finding.TimeUtc, finding.LastUtc, finding.Attribution, finding.Process.IsCheckPending,
-            finding.WithoutOwnRead)).ToArray();
+            finding.LikelyTelemetry)).ToArray();
         var traits = new OperationTraits(
             context.OnlyProtected, context.OnlyTrusted, context.Members.Any(member => member.Role == ProgramRole.Unfamiliar), gap);
         var assessment = RiskAssessment.Assess(facts, traits);

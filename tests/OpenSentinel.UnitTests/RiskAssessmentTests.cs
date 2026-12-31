@@ -7,6 +7,31 @@ namespace OpenSentinel.UnitTests;
 
 public class RiskAssessmentTests
 {
+    // Die Ausnahme für Telemetrie gilt nur, wenn sonst nichts auffällt und die Überwachung vollständig war.
+    [Theory]
+    [InlineData(null, false, AttributionQuality.Exact, RiskLevel.Low)]
+    [InlineData(K.NewDestination, false, AttributionQuality.Exact, RiskLevel.Low)]
+    [InlineData(K.UnusualModule, false, AttributionQuality.Exact, RiskLevel.Medium)]
+    [InlineData(K.SystemNameElsewhere, false, AttributionQuality.Exact, RiskLevel.Medium)]
+    [InlineData(null, true, AttributionQuality.Exact, RiskLevel.Medium)]
+    [InlineData(null, false, AttributionQuality.Inferred, RiskLevel.Medium)]
+    public void Likely_telemetry_is_lowered_only_without_other_signs(K? other, bool gap, AttributionQuality attribution, RiskLevel expected)
+    {
+        var time = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        List<IndicatorFact> facts =
+        [
+            new(K.ManyPersonalFiles, time, time),
+            new(K.ArchiveAfterRead, time, time),
+            new(K.UploadAfterRead, time, time, attribution, LikelyTelemetry: true),
+        ];
+        if (other is { } indicator)
+        {
+            facts.Add(new IndicatorFact(indicator, time, time));
+        }
+
+        Assert.Equal(expected, RiskAssessment.Assess(facts, new OperationTraits(false, false, false, gap)).Level);
+    }
+
     private static readonly OperationTraits Plain = new(false, false, true, false);
     private static readonly K[] Exfiltration =
         [K.UnfamiliarProgram, K.ManyPersonalFiles, K.ArchiveAfterRead, K.ArchiveHandover, K.UploadAfterRead, K.NoDomain];

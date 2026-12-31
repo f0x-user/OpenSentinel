@@ -123,6 +123,7 @@ public class FalsePositiveTests
     [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 11_000, true, false, RiskLevel.Medium)]
     [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 2_000_000, false, false, RiskLevel.Medium)]
     [InlineData(@"C:\Windows\System32\OpenSSH\ssh.exe", 11_000, false, false, RiskLevel.Medium)]
+    [InlineData(@"C:\Program Files\Anbieter\sender.exe", 11_000, false, false, RiskLevel.Medium)]
     [InlineData(@"C:\Program Files\dotnet\dotnet.exe", 11_000, false, true, RiskLevel.High)]
     public void Kleine_Sendung_nach_dem_Packen(string sender, long sent, bool readsArchive, bool unfamiliar, RiskLevel expected)
     {
