@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 4). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 5). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -50,7 +50,7 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 
 ## 3. ETW-Sitzungen
 
-Fünf dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
+Sechs dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
 
 | Sitzung | Quelle | Zweck |
 |---|---|---|
@@ -59,6 +59,7 @@ Fünf dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereigni
 | `OpenSentinel-Network` | `Microsoft-Windows-Kernel-Network`, `-DNS-Client` | Verbindungen, Bytes, DNS |
 | `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Dateien |
 | `OpenSentinel-Registry` | System Trace Provider (`Registry`) als private Systemsitzung | Registry |
+| `OpenSentinel-Modules` | `Microsoft-Windows-Kernel-Process`, Ereignis 5, Schlüsselwort 0x40 | geladene Bibliotheken, nur bei eingeschalteter Analyse |
 | `OpenSentinel-Inventory` | System Trace Provider, je Start zweimal kurz (rund 0,5 s) | Namen bereits offener Dateien und Schlüssel |
 
 - Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt dauerhaft zwei, beim Start kurz drei, und meldet verständlich, wenn keine frei ist.
@@ -114,7 +115,7 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 
 - `%ProgramData%\OpenSentinel\`, Zugriff nur für SYSTEM und Administratoren.
 - SQLite im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
-- Warnungen und ihre Belege liegen getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht.
+- Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 9).
 - Bereinigung läuft über denselben Schreiber und kollidiert dadurch nicht mit offenen Transaktionen.
 
 ## 8. Sicherheit und Datenschutz
@@ -127,3 +128,58 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Keine Inhalte:** Dateiinhalte und Paket-Nutzdaten werden nicht gespeichert.
 - **Netzwerkfreiheit:** Kein Code baut ausgehende Verbindungen auf. Die Signaturprüfung muss ohne Online-Sperrprüfung laufen, sonst würde Windows Sperrlisten abrufen. Folge: Widerrufene Zertifikate werden nicht sicher erkannt.
 - **Nur beobachten:** keine Prozessbeendigung, keine Datei- oder Firewalländerung.
+
+## 9. Verhaltensanalyse
+
+Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusammen und bewertet sie. Sie läuft im Dienst hinter einer eigenen Fehlergrenze (`AnalysisPipeline`): Ein Fehler erzeugt eine Lücke, der Analysezustand wird höchstens einmal je Minute neu aufgebaut.
+
+**Vorgang:** ein Prozessbaum, verbunden mit anderen Bäumen, wenn ein Prozess ein Archiv schreibt und ein anderer es innerhalb von 10 Minuten liest. Kinder von geschützten oder vertrauten Prozessen gehören nicht zum Baum.
+
+**Bewertung:** Merkmale zählen in einem Fenster von 10 Minuten; Fakten bleiben 15 Minuten gemerkt. Die Punkte je Merkmal sind unten aufgeführt.
+
+| Stufe | Bedingung |
+|---|---|
+| Niedrig | ab 30 Punkte und mindestens ein Verhaltensmerkmal |
+| Mittel | ab 45 Punkte, mindestens zwei Merkmale und ein Verhaltensmerkmal |
+| Hoch | ab 70 Punkte, eine Kette und mindestens zwei Verhaltensmerkmale |
+| Kritisch | ab 95 Punkte, eine Kette und mindestens vier Verhaltensmerkmale |
+
+Ohne mindestens ein Verhaltensmerkmal bleibt die Stufe Information. Verhaltensmerkmale sind alle außer den Programmmerkmalen „Unbekanntes Programm“, „Neues Programm“ und „Geänderte Programmdatei“.
+
+Begrenzungen senken die Stufe:
+- Nur geschützte Programme: Information.
+- Nur geschützte oder signierte Programme: höchstens Mittel. Ohne Zugangsdaten, Start aus einer Dokumentanwendung, Windows-Name am falschen Ort oder neues oder geändertes Programm: Information.
+- Ohne unbekanntes Programm, Zugriff auf Zugangsdaten, Start aus einer Dokumentanwendung und versteckten Befehl: höchstens Mittel.
+- Ein wesentlicher Schritt ohne sichere Zuordnung zu einem Prozess oder mit ausstehender Programmprüfung: höchstens Mittel.
+- Ein wesentlicher Schritt ohne exakte Zuordnung oder eine Lücke im Zeitraum: höchstens Hoch.
+
+**Ketten:** Datenabfluss (Senden nach dem Lesen), Festsetzung (Start aus Dokument, unbekanntem Programm oder versteckter Befehl, Windows-Name am falschen Ort oder ungewöhnliche Bibliothek, dann Autostart oder Sicherheitseinstellung), Schutz abgeschaltet (Sicherheitseinstellung, dann Senden oder Autostart), Dokument führt Programm aus (Start aus Dokumentanwendung, dann Internetverbindung).
+
+**Herabstufung:** Eine Warnung sinkt nur, wenn alle Programme, auf denen sie beruht, als vertraut gelten und ihre Belege noch im Fenster liegen. Ein später hinzukommendes Merkmal, das nicht im selben Fenster liegt, wird ohne Punkte ergänzt, damit nichts verloren geht.
+
+| Merkmal | Punkte | Auslöser (vereinfacht) |
+|---|---|---|
+| Unbekanntes Programm | 15 | unsigniert, ungültig signiert oder nicht prüfbar |
+| Neues Programm | 10 | Pfad und Hash erstmals innerhalb von 24 Stunden gesehen, nach Ablauf der Lernzeit |
+| Geänderte Programmdatei | 10 | bekannter Pfad, neuer Hash innerhalb von 24 Stunden, nach Ablauf der Lernzeit |
+| Viele persönliche Dateien gelesen | 20 | 20 verschiedene Dateien in 2 Minuten |
+| Zugriff auf Zugangsdaten | 30 | Browser-Profile oder Windows-Tresor, von einem Programm, dem sie nicht gehören |
+| Archiv nach dem Lesen | 15 | Archiv nach 5 gelesenen Dateien |
+| Archiv an anderen Prozess übergeben | 10 | anderer Prozess liest das Archiv innerhalb von 10 Minuten |
+| Senden nach dem Lesen | 30 | mindestens 1 MiB, oder 2 KiB und ein Viertel der gelesenen Bytes, an Internetadresse |
+| Große Datenmenge gesendet | 10 | mindestens 10 MiB gesendet, mehr als doppelt so viel wie empfangen |
+| Neues Ziel | 10 | Programm spricht Ziel erstmals an (nach Lernzeit) |
+| Verbindung ohne Domain | 10 | Verbindung direkt zu einer Adresse, ohne Hostname |
+| Viele Adressen ohne Domain | 15 | 20 Adressen ohne Domain in 5 Minuten |
+| Internetverbindung nach Start aus Dokument | 25 | Verbindung ins Internet aus einem Start aus einer Dokumentanwendung |
+| Start aus Dokumentanwendung | 35 | Office-, PDF- oder Mailprogramm startet Werkzeug oder unbekanntes Programm |
+| Interpreter von unbekanntem Programm | 10 | Werkzeug von unbekanntem Programm gestartet |
+| Versteckter oder kodierter Befehl | 10 | `certutil -urlcache`, PowerShell mit kodiertem Befehl oder verstecktem Fenster und Download |
+| Name einer Windows-Komponente am falschen Ort | 30 | etwa `svchost` außerhalb des Windows-Ordners |
+| Ungewöhnlich geladene Bibliothek | 15 | Bibliothek mit Systemnamen außerhalb der geschützten Ordner; bei `rundll32` und `regsvr32` auch eine aus einem Benutzerordner |
+| Autostart geändert | 20 | Autostart-Eintrag, Dienst oder geplante Aufgabe mit Wert angelegt oder geändert |
+| Sicherheitseinstellung geändert | 35 | Defender-, Firewall- oder Anmeldeeinstellung geändert |
+
+**Ausgabe:** Warnungen stehen in `alerts` mit Zeitleiste, Einschränkungen und Kennung. Im Ereignisprotokoll erscheinen neue Warnungen ab Mittel und Anstiege; die Protokolltexte enthalten keine Pfade. Eine Warnung wird vorübergehend zurückgehalten, bis die Frist abgelaufen ist, und dann mit ihrem Stand gemeldet.
+
+**Speicher:** Warnungen bleiben für Stufe Hoch und Kritisch 365 Tage, sonst `RetentionDays`. Es gibt höchstens 2000 Warnungen unter Hoch und 5000 ab Hoch sowie einen Anteil der Größengrenze (1/20 bzw. 1/5, mindestens 5 MiB). Eine Zeitleiste ist auf etwa 64 KiB begrenzt. Wird eine Obergrenze überschritten, werden die ältesten Warnungen gelöscht und ein Lückeneintrag vermerkt.

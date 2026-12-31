@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 4. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 5. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -26,6 +26,13 @@ Stand: Phase 4. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Datenordner nur für SYSTEM und Administratoren | umgesetzt |
 | Schwärzung bekannter Geheimnisse in Kommandozeilen | umgesetzt |
 | Registry-Wertdaten und Paketinhalte nicht speichern (aus Paketen nur Kopfdaten, DNS-Namen und TLS-Servernamen) | umgesetzt |
+| Fehler der Verhaltensanalyse stoppen weder Überwachung noch Speicherung | umgesetzt |
+| Warnungen enthalten nur den Namen eines erkannten Befehlsmusters, nie die Kommandozeile | umgesetzt |
+| Geladene Module werden bewertet, aber nicht gespeichert | umgesetzt |
+| Protokoll der Analyse ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt | umgesetzt |
+| Ausnahmen per Prüfsumme nur mit vollständigem SHA-256 | umgesetzt |
+| Warnungsspeicher mit festen Obergrenzen und Aufbewahrung | umgesetzt |
+| Lesen über `alerts` ändert keine Daten | umgesetzt |
 | Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle | Phase 6 |
 | Protokoll sicherheitsrelevanter Konfigurationsänderungen | Phase 6 |
 | Netzwerkfreiheit zur Laufzeit nachgewiesen | Phase 8 |

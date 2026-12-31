@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 4. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Stand: Phase 5. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 
@@ -36,3 +36,10 @@ Stand: Phase 4. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T12 | Präpariertes Netzwerkpaket greift den Dienst an | Mitschnitt standardmäßig aus, eigener Leser mit festen Grenzen, Fehler je Paket abgefangen. **Restrisiko:** Fehler in Npcap selbst |
 | T13 | Untergeschobene `wpcap.dll` läuft mit den Rechten des Dienstes | Laden nur mit absolutem Pfad aus `System32\Npcap` |
 | T14 | Paketflut verdeckt einzelne Pakete | Flüsse zählen alles, eigene Grenze für Pakete mit DNS- oder TLS-Namen |
+| T15 | Ein Ablauf wird auf mehrere Programme verteilt oder über lange Zeit gestreckt, damit keine Kette entsteht | Vorgänge über Eltern-Kind-Beziehung und Archivübergabe; umbenannte Werkzeuge über die Versionsressource erkannt. **Restrisiko:** Archivübergaben über mehr als 10 Minuten |
+| T16 | Viele Warnungen verdrängen ältere oder überfluten das Protokoll | Obergrenzen je Stufe, Lückeneintrag bei Löschung, Meldungen je Warnung gedrosselt. **Restrisiko:** Ältere Warnungen können verschwinden |
+| T17 | Ein vertrauenswürdiges Programm wird mitgestartet oder abgewartet, um eine Warnung zu senken | Herabstufung nur, wenn alle beteiligten Programme vertraut sind und die Belege noch vorliegen |
+| T18 | Eine Prüfsummen-Ausnahme erweitert die Bewertung unbemerkt | Nur vollständige SHA-256-Werte; Ausnahmen werden beim Start im Protokoll gezählt. **Restrisiko:** Nutzer trägt den Wert eines fremden Programms ein |
+| T19 | Namen oder Pfade täuschen oder gelangen ins Protokoll | Protokoll ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt |
+| T20 | Eine präparierte Kommandozeile lässt die Musterprüfung zu lange laufen | Zeitlimit je Auswertung; Analyse startet bei einem Ausfall neu und vermerkt eine Lücke |
+| T21 | Sehr große Prozessbäume verlangsamen die Überwachung | Obergrenzen von 5000 Prozessen je Vorgang und 20.000 je Analyse; Bewertung pausiert das Zehnfache ihrer Dauer |

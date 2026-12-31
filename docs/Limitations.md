@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 4). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 5). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -70,6 +70,24 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Neue Adapter** werden bis zu 30 s später erfasst.
 - **Npcap** verarbeitet fremde Daten in einem Treiber eines Drittanbieters. Fehler darin kann OpenSentinel nicht abfangen.
 
+### Verhaltensanalyse (Phase 5)
+
+- **Flüchtiger Zustand:** Prozesse, Fakten und offene Vorgänge gehen bei einem Neustart verloren. Der Lernstand (24 Stunden) bleibt erhalten.
+- **Zeitfenster:** Eine Archivübergabe verbindet Prozesse nur innerhalb von 10 Minuten. Ein Ablauf über mehr Zeit bildet keinen Vorgang. Bewertet werden 10 Minuten, Fakten bleiben 15 Minuten gemerkt.
+- **Lernzeit:** In den ersten 24 Stunden fehlen die Merkmale „neues Programm“, „geändertes Programm“ und „neues Ziel“.
+- **Netzziele:** Nur Adressen im Internet werden bewertet, nicht im lokalen Netz.
+- **Bibliotheken:** Vor dem Start geladene Module fehlen. Ob ein Modul ausgewertet wird, entscheidet der Ort, nicht die Dateiendung.
+- **Signierte und untergeschobene Programme:** Signierte schädliche Programme und untergeschobene Bibliotheken werden nur teilweise erkannt.
+- **Nicht prüfbare Programme:** Unter Windows ordnet die Analyse ein Programm ohne Prüfergebnis nach seinem Ort ein. Außerhalb davon gilt es als nicht vertraut.
+- **Skriptprogramme:** Node, Python, dotnet und ähnliche können Mittel auslösen, etwa wenn sie nach dem Packen Daten senden.
+- **Befehlsmuster:** Erkannt werden nur `certutil` mit `-urlcache`, PowerShell mit kodiertem Befehl und PowerShell mit verstecktem Fenster und Download. Andere Befehle bleiben unbewertet.
+- **Defender:** Änderungen an Windows Defender über WMI erscheinen als Änderung durch `MsMpEng`.
+- **Größe:** Ein Vorgang umfasst höchstens 5000 Prozesse; darüber hinausgehende fehlen in der Bewertung.
+- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen. Das wird mit einem Lückeneintrag festgehalten.
+- **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
+- **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
+- **Ausgabe:** Keine Oberfläche. Warnungen erscheinen nur im Ereignisprotokoll und über `alerts`.
+
 ## 3. Projektrisiken
 
 | Risiko | Folge | Gegenmaßnahme |
@@ -118,3 +136,14 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Längere Läufe über Stunden sind nicht geprüft.
 
 Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
+
+**Verhaltensanalyse (Phase 5)**, mit Adminrechten auf Windows 11:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Testkette: 25 Dateien lesen, archivieren, Kindprozess, Übertragung über Loopback, echte ETW-Sitzungen | als mindestens Hoch erkannt |
+| Dieselbe Kette mit 3 Dateien | keine Warnung ab Mittel |
+| Bewertung eines Prozessbaums mit 5000 Prozessen | rund 0,2 s je Auswertung |
+| Dienst unter normaler Nutzung (Builds, Git, Archiv packen, Webabruf, PowerShell, Python), zwei Läufe, beim zweiten die Lernzeit künstlich beendet | kein Hoch, kein Kritisch, keine Lücken, keine eigenen Netzendpunkte. Zwei Warnungen Mittel (45 und 55 Punkte) nach dem Packen von Dokumenten, danach sendete `dotnet` rund 11 KB |
+
+Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s, Ruhe 1,4 %, Nutzung 8,6 bis 10,6 %; Arbeitsspeicher 145 bis 240 MB. Der Probelauf lief mit dem Stand `bb77739`, vor drei kleinen Korrekturen in `52336a3`.
