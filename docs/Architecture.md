@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 5). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 6). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, eine einfache Ablage und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -115,12 +115,12 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 
 - `%ProgramData%\OpenSentinel\`, Zugriff nur für SYSTEM und Administratoren.
 - SQLite im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
-- Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 9).
+- Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
 - Bereinigung läuft über denselben Schreiber und kollidiert dadurch nicht mit offenen Transaktionen.
 
 ## 8. Sicherheit und Datenschutz
 
-- **Pipe:** nur lokal, Netzwerkanmeldungen abgewiesen, Größenlimit je Nachricht, strikt validierte Befehle. Kein TCP-Port.
+- **Pipe:** nur lokal, Größenlimit je Nachricht, fester Satz geprüfter Anfragen, kein TCP-Port. Konzept und Restrisiken in [SecurityModel.md](SecurityModel.md#pipe-zwischen-dienst-und-oberfläche).
 - **Berechtigung über die Benutzer-SID,** nicht über die Administratorengruppe: In einer nicht erhöhten Oberfläche ist diese Gruppe nur zum Ablehnen aktiv (auf dem Entwicklungssystem bestätigt). Der berechtigte Benutzer wird bei der Installation festgelegt.
 - **Echtheit:** Die Oberfläche prüft, ob die Pipe dem Dienst gehört, damit kein anderer Prozess sie vortäuscht.
 - **Registry-Inhalte:** Die Quelle liefert keine Wertdaten. Gespeichert werden nur Schlüssel, Wertname und Art des Zugriffs.
@@ -129,7 +129,14 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Netzwerkfreiheit:** Kein Code baut ausgehende Verbindungen auf. Die Signaturprüfung muss ohne Online-Sperrprüfung laufen, sonst würde Windows Sperrlisten abrufen. Folge: Widerrufene Zertifikate werden nicht sicher erkannt.
 - **Nur beobachten:** keine Prozessbeendigung, keine Datei- oder Firewalländerung.
 
-## 9. Verhaltensanalyse
+## 9. Dienst und Oberfläche
+
+- Die Oberfläche fragt, der Dienst antwortet; er sendet nie von sich aus. Alle 3 s fragt sie den Status ab. Darin steht eine Kennung des Warnungsstands, Warnungen lädt sie nur bei einer Änderung.
+- `RequestHandler` liest über eine eigene, nur lesende Datenbankverbindung (`HistoryReader`) mit 5 s Zeitgrenze. Bestätigungen gehen an die Verarbeitungsschleife, damit es bei einem Schreiber bleibt.
+- Die Zeitleiste enthält Prozesse, Dateien, Registry, Verbindungen, DNS, Warnungen, Lücken und geänderte Einstellungen, höchstens 1000 Einträge je Abfrage. Sammelzeilen stehen nur beim Prozess.
+- Warnungen erreichen die Oberfläche erst aus der Datenbank. Eine Benachrichtigung ohne gespeicherte Warnung gibt es daher nicht.
+
+## 10. Verhaltensanalyse
 
 Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusammen und bewertet sie. Sie läuft im Dienst hinter einer eigenen Fehlergrenze (`AnalysisPipeline`): Ein Fehler erzeugt eine Lücke, der Analysezustand wird höchstens einmal je Minute neu aufgebaut.
 

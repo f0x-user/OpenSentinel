@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 5. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Stand: Phase 6. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 
@@ -23,9 +23,9 @@ Stand: Phase 5. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | Nr. | Bedrohung | Geplante Maßnahme |
 |---|---|---|
 | T1 | Benutzerprogramm liest die Datenbank | Zugriffsrechte auf dem Datenordner |
-| T2 | Benutzerprogramm fragt Daten über die Pipe ab | Beschränkung auf den berechtigten Benutzer. **Restrisiko:** Programme unter demselben Konto lassen sich so nicht zuverlässig ausschließen |
-| T3 | Fremder Prozess gibt sich als Dienst aus | Oberfläche prüft den Pipe-Besitzer |
-| T4 | Präparierte Pipe-Nachricht greift den Dienst an | feste Nachrichtentypen, Größenlimit, strikte Prüfung |
+| T2 | Benutzerprogramm fragt Daten über die Pipe ab | Zugriffsliste und Vergleich der Benutzer-SID, keine entfernten Clients. **Restrisiko:** Programme unter demselben Konto lassen sich so nicht zuverlässig ausschließen |
+| T3 | Fremder Prozess gibt sich als Dienst aus | Name unter einem Präfix, das nur Administratoren belegen können; Oberfläche prüft den Pipe-Besitzer |
+| T4 | Präparierte Pipe-Nachricht greift den Dienst an | feste Nachrichtentypen, Größenlimit vor dem Reservieren, strikte Prüfung, Suchtext nur als Parameter |
 | T5 | Austausch von Programm- oder Konfigurationsdateien | geschützter Installationsordner |
 | T6 | Vorab angelegter Datenordner oder Verknüpfung lenkt Schreibzugriffe um | Besitzer und Rechte beim Start prüfen, Verknüpfungen ablehnen |
 | T7 | Ereignisflut verdeckt eine Aktivität | getrennte Sitzungen, Verlustzähler, Meldung „Überwachungslücke“ |
@@ -43,3 +43,6 @@ Stand: Phase 5. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T19 | Namen oder Pfade täuschen oder gelangen ins Protokoll | Protokoll ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt |
 | T20 | Eine präparierte Kommandozeile lässt die Musterprüfung zu lange laufen | Zeitlimit je Auswertung; Analyse startet bei einem Ausfall neu und vermerkt eine Lücke |
 | T21 | Sehr große Prozessbäume verlangsamen die Überwachung | Obergrenzen von 5000 Prozessen je Vorgang und 20.000 je Analyse; Bewertung pausiert das Zehnfache ihrer Dauer |
+| T22 | Programm belegt alle Verbindungen, sendet teure Abfragen oder trennt sofort wieder, um die Oberfläche auszusperren | Zeitgrenzen, höchstens 4 Verbindungen, Abbruch langer Abfragen, Ersatz einzelner Instanzen; die Überwachung läuft unabhängig davon. **Restrisiko:** Programme unter dem Benutzerkonto können die Oberfläche behindern |
+| T23 | Programm bestätigt Warnungen, damit sie nicht auffallen | Bestätigen löscht nichts, gilt nur bis zur gesehenen Stufe und steht im Ereignisprotokoll (1604). **Restrisiko:** Die Warnung gilt als gesehen, obwohl der Benutzer sie nicht kennt |
+| T24 | Flut von Bestätigungen oder falschen Nachrichten füllt das Protokoll oder hält die Überwachung auf | höchstens 5 Bestätigungen je Durchlauf, jede nur einmal protokolliert, Abweisungen höchstens einmal je Minute |

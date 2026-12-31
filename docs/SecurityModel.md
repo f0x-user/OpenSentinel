@@ -1,13 +1,13 @@
 # Sicherheitsmodell
 
-Stand: Phase 5. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 6. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
 | Teil | Konto | Aufgabe |
 |---|---|---|
 | Dienst | LocalSystem | Ereignisse sammeln, auswerten, speichern |
-| Oberfläche | angemeldeter Benutzer, nicht erhöht | anzeigen, Warnungen bestätigen, Einstellungen anfragen |
+| Oberfläche | angemeldeter Benutzer, nicht erhöht | anzeigen, Warnungen bestätigen |
 
 ## Maßnahmen
 
@@ -33,8 +33,10 @@ Stand: Phase 5. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Ausnahmen per Prüfsumme nur mit vollständigem SHA-256 | umgesetzt |
 | Warnungsspeicher mit festen Obergrenzen und Aufbewahrung | umgesetzt |
 | Lesen über `alerts` ändert keine Daten | umgesetzt |
-| Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle | Phase 6 |
-| Protokoll sicherheitsrelevanter Konfigurationsänderungen | Phase 6 |
+| Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle auf beiden Seiten | umgesetzt, durch Tests gesichert |
+| Ohne eingetragenen Benutzer keine Pipe | umgesetzt |
+| Oberfläche liest nur und bestätigt Warnungen, kann nichts abschalten oder löschen | umgesetzt |
+| Protokoll geänderter Einstellungen: Vergleich beim Start, Name im Ereignisprotokoll (1800), alter und neuer Wert in der Datenbank | umgesetzt |
 | Netzwerkfreiheit zur Laufzeit nachgewiesen | Phase 8 |
 | Installation in einen vor Benutzern geschützten Ordner | Phase 9 |
 
