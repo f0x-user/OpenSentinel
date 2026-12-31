@@ -70,14 +70,19 @@ internal sealed partial record PipeEndpoint(string Name = PipeProtocol.PipeName,
     public static bool IsUser(NamedPipeServerStream pipe, SecurityIdentifier user)
     {
         ArgumentNullException.ThrowIfNull(pipe);
-        var matches = false;
+        WindowsIdentity? client = null;
+        void Capture() => client = WindowsIdentity.GetCurrent(ifImpersonating: true);
         try
         {
-            pipe.RunAsClient(() =>
+            // Unter der Identität des Clients darf der Dienst nichts öffnen, also auch keine Bibliothek nachladen.
+            // Der Aufruf vorab lädt alles Nötige, und ausgewertet wird erst danach wieder als Dienst.
+            using (WindowsIdentity.GetCurrent())
             {
-                using var identity = WindowsIdentity.GetCurrent(ifImpersonating: true);
-                matches = identity?.User == user && identity.Groups?.Contains(Network) == false;
-            });
+                Capture();
+            }
+
+            pipe.RunAsClient(Capture);
+            return client?.User == user && client.Groups?.Contains(Network) == false;
         }
         // Etwa wenn sich der Client anonym verbindet oder schon getrennt ist.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException
@@ -85,8 +90,10 @@ internal sealed partial record PipeEndpoint(string Name = PipeProtocol.PipeName,
         {
             return false;
         }
-
-        return matches;
+        finally
+        {
+            client?.Dispose();
+        }
     }
 
     internal PipeSecurity CreateSecurity(SecurityIdentifier user)

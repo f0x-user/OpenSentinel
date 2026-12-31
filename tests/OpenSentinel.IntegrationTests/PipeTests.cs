@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -10,6 +11,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.ETW;
 using OpenSentinel.Processes;
 using OpenSentinel.Service;
 using OpenSentinel.Storage;
@@ -397,6 +399,62 @@ public sealed class PipeTests : IAsyncDisposable
         finally
         {
             await host.StopAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Der Dienst als eigenes Programm. Im Testprozess sind alle Bibliotheken schon geladen; nur so fällt auf, wenn
+    /// der Dienst unter der Identität des Clients eine nachladen müsste.
+    /// </summary>
+    [Fact]
+    public async Task Service_program_accepts_the_registered_user()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Benötigt Administratorrechte.");
+        var running = Process.GetProcessesByName("OpenSentinel.Service");
+        Array.ForEach(running, process => process.Dispose());
+        Assert.SkipUnless(running.Length == 0, "Der Dienst läuft bereits, seine Sitzungen bleiben unberührt.");
+
+        using var service = Process.Start(new ProcessStartInfo(
+            TestEnvironment.ServiceProgram,
+            [$"--OpenSentinel:Storage:DataDirectory={_environment.DataDirectory}", $"--OpenSentinel:Interface:AllowedUserSid={Me}"])
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        })!;
+        try
+        {
+            using var client = new SentinelClient();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            StatusResponse? status = null;
+            while (status is null)
+            {
+                await Task.Delay(500, timeout.Token);
+                try
+                {
+                    status = await client.SendAsync<StatusResponse>(new StatusRequest(), timeout.Token);
+                }
+                catch (ConnectionException exception) when (exception.Failure == ConnectionFailure.NotRunning)
+                {
+                    Assert.False(service.HasExited);
+                }
+            }
+
+            Assert.Equal(PipeProtocol.Version, status.ProtocolVersion);
+        }
+        finally
+        {
+            service.Kill();
+            await service.WaitForExitAsync(CancellationToken.None);
+            var names = new TraceSessionNames();
+            foreach (var name in new[]
+            {
+                names.CoreSession, names.SystemSession, names.FileSession, names.RegistrySession,
+                names.InventorySession, names.NetworkSession, names.ModuleSession,
+            })
+            {
+                TestEnvironment.StopSession(name);
+            }
         }
     }
 
