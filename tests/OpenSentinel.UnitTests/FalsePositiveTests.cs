@@ -116,6 +116,34 @@ public class FalsePositiveTests
         Assert.All(scenario.Alerts.Values, alert => Assert.InRange(alert.Level, RiskLevel.Information, RiskLevel.Medium));
     }
 
+    // Wie im Probelauf von Phase 5: Dokumente packen, danach sendet dotnet im selben Prozessbaum Telemetrie.
+    [Theory]
+    [InlineData(11_000, false, false)]
+    [InlineData(11_000, true, true)]
+    [InlineData(2_000_000, false, true)]
+    public void Kleine_Telemetrie_nach_dem_Packen(long sent, bool readsArchive, bool counts)
+    {
+        var scenario = Learned();
+        var shell = scenario.Process(1, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", Sig.Valid);
+        scenario.ReadDocuments(shell, 5, 25);
+        scenario.Write(shell, 8);
+        var dotnet = scenario.Process(2, @"C:\Program Files\dotnet\dotnet.exe", Sig.Valid, shell, 20);
+        if (readsArchive)
+        {
+            scenario.Read(dotnet, 21, Scenario.Zip, FileCategory.Archive);
+        }
+
+        scenario.Send(dotnet, 30, sent, host: "telemetry.example");
+
+        scenario.Evaluate(300);
+
+        Assert.Equal(counts, scenario.Alerts.Values.SelectMany(Scenario.Indicators).Contains(IndicatorKind.UploadAfterRead));
+        if (!counts)
+        {
+            Assert.All(scenario.Alerts.Values, alert => Assert.InRange(alert.Level, RiskLevel.Information, RiskLevel.Low));
+        }
+    }
+
     [Fact]
     public void Git_Push_mit_vielen_Markdown_Dateien()
     {

@@ -47,23 +47,34 @@ internal static class NetworkRules
         var firstRead = reads.Min(read => read.Read.FirstUtc);
         var archived = context.Findings.GetValueOrDefault(IndicatorKind.ArchiveAfterRead)?.Bytes ?? 0;
         var compare = archived > 0 ? archived : reads.Sum(read => read.Read.Bytes);
-        bool Enough(long sent) => sent >= UploadBytes || (sent >= SmallUploadBytes && compare > 0 && sent >= compare / 4.0);
+
+        // Kleine Mengen zählen bei Programmen aus geschützten Ordnern nur, wenn sie selbst etwas davon gelesen haben:
+        // Sonst wird die Telemetrie eines Programms im selben Prozessbaum zum Datenabfluss.
+        static long SmallSent((ProcessBehavior Process, TrafficFact Traffic) t) =>
+            t.Process.Role != ProgramRole.Protected || t.Process.Personal.Count > 0 || t.Process.Credentials.Count > 0
+                || t.Process.ReadArchives.Count > 0
+                ? t.Traffic.Sent
+                : 0;
+        bool EnoughBytes(long sent, long small) =>
+            sent >= UploadBytes || (small >= SmallUploadBytes && compare > 0 && small >= compare / 4.0);
+        bool Enough((ProcessBehavior Process, TrafficFact Traffic)[] sending) =>
+            EnoughBytes(sending.Sum(t => t.Traffic.Sent), sending.Sum(SmallSent));
 
         var after = traffic.Where(t => t.Traffic.Sent > 0 && t.Traffic.ToUtc >= firstRead).ToArray();
-        var total = after.Sum(t => t.Traffic.Sent);
-        if (!Enough(total))
+        if (!Enough(after))
         {
             return;
         }
 
         // Unklar ist die Reihenfolge nur, wenn es ohne die überlappenden Zeiträume nicht reicht.
         var certain = after.Where(t => t.Traffic.FromUtc >= firstRead).ToArray();
-        var ambiguous = !Enough(certain.Sum(t => t.Traffic.Sent));
+        var ambiguous = !Enough(certain);
         var used = ambiguous ? after : certain;
         var (target, process, sent) = Strongest(used);
 
         long reached = 0;
-        var time = used.First(t => Enough(reached += t.Traffic.Sent)).Traffic.ToUtc;
+        long reachedSmall = 0;
+        var time = used.First(t => EnoughBytes(reached += t.Traffic.Sent, reachedSmall += SmallSent(t))).Traffic.ToUtc;
         context.Add(new Finding(
             IndicatorKind.UploadAfterRead, process, time, used[^1].Traffic.ToUtc,
             ambiguous
