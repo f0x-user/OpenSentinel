@@ -66,7 +66,7 @@ public sealed class HistoryReader : IDisposable
 
         return new StorageSummary(
             (int)Scalar("SELECT COUNT(*) FROM processes WHERE ended IS NULL"),
-            (int)Scalar("SELECT COUNT(*) FROM monitoring_gaps WHERE time >= $from", ("$from", nowUtc.AddDays(-1).ToFileTimeUtc())),
+            (int)Scalar("SELECT COUNT(*) FROM monitoring_gaps WHERE COALESCE(end_time, time) >= $from", ("$from", nowUtc.AddDays(-1).ToFileTimeUtc())),
             counts,
             Revision(),
             StorageFiles.Size(_directory));

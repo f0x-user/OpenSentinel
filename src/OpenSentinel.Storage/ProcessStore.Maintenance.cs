@@ -40,7 +40,8 @@ public sealed partial class ProcessStore
         new("processes", "ended", GapSource.Process, Batch: 100),
     ];
 
-    private static readonly Aged Gaps = new("monitoring_gaps", "time", GapSource.Process);
+    // Nach dem Ende: Ein Vermerk kann einen langen Zeitraum umfassen und gilt, solange dieser in die Aufbewahrung reicht.
+    private static readonly Aged Gaps = new("monitoring_gaps", "COALESCE(end_time, time)", GapSource.Process);
 
     private static readonly HashSet<string> TimeColumns = ["created", "parent_created", "minute", "first", "last", "started", "ended"];
 
@@ -68,13 +69,15 @@ public sealed partial class ProcessStore
         // Getrennt: Scheitert die Aufbewahrung, gilt die Größengrenze trotzdem.
         var retention = Attempt(() =>
         {
+            // Pakete zuerst: Ihre kurze Frist soll nicht auf einen Rückstand der übrigen Daten warten.
+            if (now >= _nextPacketRetention)
+            {
+                DeleteExpiredPackets(now, NormalBudget);
+            }
+
             if (now >= _nextRetention)
             {
                 RetentionStep(now, NormalBudget);
-            }
-            else if (now >= _nextPacketRetention)
-            {
-                DeleteExpiredPackets(now, NormalBudget);
             }
         });
         MaintenanceError = Attempt(EnforceSizeLimit) ?? retention;
@@ -113,8 +116,8 @@ public sealed partial class ProcessStore
 
         ApplyAlertRetention(nowUtc);
         ApplyConfigurationRetention(nowUtc);
-        _archive.DeleteBefore(cutoff);
         _nextRetention = nowUtc + RetentionInterval;
+        _archive.DeleteBefore(cutoff);
         return true;
     }
 
@@ -147,6 +150,7 @@ public sealed partial class ProcessStore
         var budget = urgent ? UrgentBudget : NormalBudget;
         var watch = Stopwatch.StartNew();
 
+        LimitArchives();
         var onlyProtectedLeft = false;
         do
         {
@@ -237,7 +241,8 @@ public sealed partial class ProcessStore
         return command.ExecuteScalar() as long?;
     }
 
-    // Erst ins Archiv, dann löschen: Nach einem Absturz dazwischen steht etwas doppelt da, aber nichts fehlt.
+    // Endgültig gelöscht wird erst, wenn das Archiv auf dem Datenträger steht: Nach einem Absturz dazwischen steht etwas
+    // doppelt da, aber nichts fehlt. Lässt sich nicht löschen, wird auch nichts archiviert.
     private void Evict(Aged table, long first, bool archive)
     {
         var day = DateTime.FromFileTimeUtc(first).Date;
@@ -245,12 +250,17 @@ public sealed partial class ProcessStore
         (string, object?)[] parameters =
             [("$first", first), ("$end", day.AddDays(1).ToFileTimeUtc()), ("$limit", table.Batch)];
 
+        using var transaction = _connection.BeginTransaction();
+        var lines = archive ? ReadLines(table, $"SELECT * {rows}", parameters, transaction) : default;
+        using var delete = Command($"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid {rows})", transaction, parameters);
+        var count = delete.ExecuteNonQuery();
+
         var text = DeletedText;
         if (archive)
         {
             try
             {
-                Archive(table, $"SELECT * {rows}", parameters, DateOnly.FromDateTime(day));
+                _archive.Append(DateOnly.FromDateTime(day), lines.Span);
                 text = ArchivedText;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -260,24 +270,18 @@ public sealed partial class ProcessStore
             }
         }
 
-        using var transaction = _connection.BeginTransaction();
-        using (var delete = Command($"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid {rows})", transaction, parameters))
-        {
-            var count = delete.ExecuteNonQuery();
-            NoteLoss(
-                text == ArchivedText ? GapKind.DataArchived : GapKind.DataDeleted, table.Source, text, count,
-                DateTime.FromFileTimeUtc(first), Oldest(table, transaction) is { } next ? DateTime.FromFileTimeUtc(next) : null, transaction);
-        }
-
+        NoteLoss(
+            text == ArchivedText ? GapKind.DataArchived : GapKind.DataDeleted, table.Source, text, count,
+            DateTime.FromFileTimeUtc(first), Oldest(table, transaction) is { } next ? DateTime.FromFileTimeUtc(next) : null, transaction);
         transaction.Commit();
     }
 
     // Eine Zeile je Datensatz mit den Spaltennamen der Tabelle. Es sind genau die gespeicherten, bereits geschwärzten Werte.
-    private void Archive(Aged table, string sql, (string, object?)[] parameters, DateOnly day)
+    private static ReadOnlyMemory<byte> ReadLines(Aged table, string sql, (string, object?)[] parameters, SqliteTransaction transaction)
     {
-        using var lines = new MemoryStream();
+        var lines = new MemoryStream();
         using (var json = new Utf8JsonWriter(lines, ArchiveJson))
-        using (var command = Command(sql, null, parameters))
+        using (var command = Command(transaction.Connection!, sql, transaction, parameters))
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -312,7 +316,7 @@ public sealed partial class ProcessStore
             }
         }
 
-        _archive.Append(day, lines.GetBuffer().AsSpan(0, (int)lines.Length));
+        return lines.GetBuffer().AsMemory(0, (int)lines.Length);
     }
 
     private bool DeleteOldestArchive()
@@ -347,7 +351,7 @@ public sealed partial class ProcessStore
         if (_notes.TryGetValue((kind, source, text), out var note) && now < note.Until)
         {
             using var update = Command(
-                "UPDATE monitoring_gaps SET count = count + $count, time = MIN(time, $time), end_time = MAX(end_time, $end) WHERE id = $id AND kind = $kind",
+                "UPDATE monitoring_gaps SET count = count + $count, time = MIN(time, $time), end_time = MAX(end_time, $end) WHERE id = $id AND kind = $kind AND source = $source AND text = $text",
                 transaction, [.. parameters, ("$id", note.Id)]);
             if (update.ExecuteNonQuery() > 0)
             {

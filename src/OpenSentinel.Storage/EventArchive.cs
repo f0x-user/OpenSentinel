@@ -46,14 +46,21 @@ internal sealed class EventArchive(string directory, long maxFileBytes)
 
         // Erst nach dem Schreiben wieder eintragen: Nach einem Fehler beginnt eine neue Datei.
         _current.Remove(day);
-        using (var stream = new FileStream(PathOf(day, number), FileMode.Append, FileAccess.Write, FileShare.Read, 0))
+        var path = PathOf(day, number);
+        var before = StorageFiles.Length(path);
+        try
         {
+            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, 0);
             buffer.WriteTo(stream);
             stream.Flush(flushToDisk: true);
         }
+        finally
+        {
+            // Auch ein halb geschriebener Block belegt Platz.
+            Bytes += StorageFiles.Length(path) - before;
+        }
 
         _current[day] = number;
-        Bytes += buffer.Length;
     }
 
     /// <summary>Löscht die älteste Datei, die sich löschen lässt. Eine gesperrte darf die Größengrenze nicht aufheben.</summary>

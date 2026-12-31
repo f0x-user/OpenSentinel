@@ -85,6 +85,22 @@ public sealed class ProcessStoreTests : IDisposable
     }
 
     [Fact]
+    public void Gap_is_kept_as_long_as_its_period_reaches_into_the_retention()
+    {
+        using var store = Open();
+        store.Save(
+            [],
+            [
+                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, "reicht hinein", Now.AddDays(-1)),
+                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, "vorbei", Now.AddDays(-8)),
+            ]);
+
+        store.ApplyRetention(Now);
+
+        Assert.Equal("reicht hinein", Assert.Single(store.ReadGaps()).Text);
+    }
+
+    [Fact]
     public void Open_records_not_confirmed_are_closed()
     {
         using (var first = Open())

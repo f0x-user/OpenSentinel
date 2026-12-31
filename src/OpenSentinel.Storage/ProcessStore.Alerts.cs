@@ -240,7 +240,7 @@ public sealed partial class ProcessStore
             SELECT id, acknowledged, ROW_NUMBER() OVER ({order}) AS number,
                 SUM(octet_length(details)) OVER ({order} ROWS UNBOUNDED PRECEDING) AS bytes
             FROM (SELECT id, last, acknowledged, details,
-                ROW_NUMBER() OVER (PARTITION BY acknowledged IS NULL, program ORDER BY last DESC, id) AS place
+                ROW_NUMBER() OVER (PARTITION BY acknowledged IS NULL, program COLLATE NOCASE ORDER BY last DESC, id) AS place
                 FROM alerts WHERE {condition})
             """;
 
