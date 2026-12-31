@@ -2,4 +2,4 @@
 
 SQLite, JSONL und Aufbewahrung.
 
-**Stand:** noch nicht implementiert, leeres Projekt. Geplant für Phase 2 (einfache Ablage) und Phase 7 (Ausbau).
+**Stand:** Phase 2 implementiert: SQLite-Datei `opensentinel.db` (`ProcessStore`) im Datenordner (`DataDirectory`, Standard `%ProgramData%\OpenSentinel`), Größen- und Zeitgrenze wirksam. JSONL und Ausbau folgen in Phase 7.

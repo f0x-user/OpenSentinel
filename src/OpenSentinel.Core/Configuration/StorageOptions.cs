@@ -1,9 +1,12 @@
 namespace OpenSentinel.Core.Configuration;
 
-/// <summary>Grenzwerte für die lokale Speicherung. Werden ab Phase 2 angewendet.</summary>
+/// <summary>Grenzwerte für die lokale Speicherung. Werden seit Phase 2 auf die Prozessdaten angewendet.</summary>
 public sealed class StorageOptions
 {
     public const string SectionName = "OpenSentinel:Storage";
+
+    /// <summary>Datenordner; leer bedeutet %ProgramData%\OpenSentinel, sonst ein absoluter lokaler Pfad.</summary>
+    public string DataDirectory { get; set; } = "";
 
     /// <summary>Aufbewahrung normaler Ereignisse in Tagen.</summary>
     public int RetentionDays { get; set; } = 7;

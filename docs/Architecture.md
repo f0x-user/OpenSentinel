@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 1). Beschreibt das geplante System. Umgesetzt sind bisher Projektstruktur, Konfiguration und Dienst-Host; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 2). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozessüberwachung und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -65,14 +65,15 @@ Drei benannte Sitzungen, damit ein Ereignissturm bei Dateien keine Prozess- oder
 
 ## 4. Prozessidentität
 
-Eine PID allein ist nicht eindeutig. Interner Schlüssel: **Boot-Kennung + PID + Erstellungszeit**.
+Eine PID allein ist nicht eindeutig: Im Versuch wurden PIDs nach nur 0,2 s neu vergeben. Interner Schlüssel: **PID + Erstellungszeit** (Auflösung 100 ns). Eine Boot-Kennung ist nicht nötig, weil die Zeit absolut ist.
 `ProcessSequenceNumber` und `ParentProcessSequenceNumber` aus dem Startereignis (ab Version 3) werden zusätzlich gespeichert und für die Elternzuordnung bevorzugt.
 
 Ablauf:
-1. Sitzungen starten, danach die laufenden Prozesse als Bestand einlesen und anhand des Schlüssels zusammenführen. Diese Reihenfolge vermeidet eine Lücke.
-2. Startereignis legt den Prozess an; die Kommandozeile kommt aus der Systemsitzung und wird über PID und Zeit zugeordnet.
-3. SHA-256 und Signatur werden asynchron ermittelt und je Datei (Pfad, Größe, Änderungszeit) zwischengespeichert.
-4. Beendete Prozesse bleiben eine Zeit lang im Speicher, damit verspätete Ereignisse zugeordnet werden können.
+1. Sitzungen starten, danach über `CaptureState` den Bestand laufender Prozesse anfordern (Ereignis 15) und anhand des Schlüssels zusammenführen. Diese Reihenfolge vermeidet eine Lücke.
+2. Startereignis legt den Prozess an; die Kommandozeile kommt aus der Systemsitzung und wird über PID und Zeit zugeordnet (Toleranz 50 ms, gemessener Abstand höchstens 0,053 ms).
+3. Das Startereignis wird mit einem eigenen Leser ausgewertet, weil TraceEvent 4.0.2 alle Felder hinter `MandatoryLabel` auslässt, auch den Pfad.
+4. SHA-256 und Signatur werden asynchron ermittelt und je Datei (Pfad, Größe, Änderungszeit) zwischengespeichert.
+5. Beendete Prozesse bleiben 5 Minuten im Speicher, damit verspätete Ereignisse zugeordnet werden können.
 
 ## 5. Ereignismodell
 

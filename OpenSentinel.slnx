@@ -15,6 +15,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/OpenSentinel.IntegrationTests/OpenSentinel.IntegrationTests.csproj" />
     <Project Path="tests/OpenSentinel.SecurityTests/OpenSentinel.SecurityTests.csproj" />
+    <Project Path="tests/OpenSentinel.TestProgram/OpenSentinel.TestProgram.csproj" />
     <Project Path="tests/OpenSentinel.UnitTests/OpenSentinel.UnitTests.csproj" />
   </Folder>
 </Solution>

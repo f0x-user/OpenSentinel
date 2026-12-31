@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSentinel.Service\OpenSentinel.Service.csproj" />
+    <ProjectReference Include="..\OpenSentinel.TestProgram\OpenSentinel.TestProgram.csproj" />
   </ItemGroup>
 </Project>

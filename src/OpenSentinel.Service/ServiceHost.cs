@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
+using OpenSentinel.Core.Processes;
+using OpenSentinel.ETW;
+using OpenSentinel.Processes;
 
 namespace OpenSentinel.Service;
 
@@ -9,7 +12,8 @@ public static class ServiceHost
     public const string ServiceName = "OpenSentinel";
     public const string ConfigurationFileName = "opensentinel.json";
 
-    public static IHost Build(string[] args)
+    /// <param name="configure">Ersetzt einzelne Dienste, etwa die Sitzungsnamen in Tests.</param>
+    public static IHost Build(string[] args, Action<IServiceCollection>? configure = null)
     {
         // Das Programmverzeichnis ist fest vorgegeben: Sonst würde beim Konsolenstart
         // eine Konfiguration aus dem gerade aktuellen Ordner geladen.
@@ -28,6 +32,10 @@ public static class ServiceHost
             .Bind(builder.Configuration.GetSection(StorageOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
         builder.Services.AddHostedService<SentinelWorker>();
+        builder.Services.AddSingleton(new TraceSessionNames());
+        builder.Services.AddSingleton<ISignatureVerifier, WinTrustSignatureVerifier>();
+        builder.Services.AddHostedService<ProcessMonitor>();
+        configure?.Invoke(builder.Services);
 
         return builder.Build();
     }

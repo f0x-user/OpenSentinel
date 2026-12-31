@@ -2,7 +2,7 @@
 
 Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es soll zeigen, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und verdächtige Ereignisketten verständlich melden.
 
-> **Status: frühe Entwicklung (Phase 1).** Diese Version enthält nur das Grundgerüst und **überwacht noch nichts**.
+> **Status: frühe Entwicklung (Phase 2).** Die Prozessüberwachung ist implementiert, aber noch nicht abgeschlossen: Die automatischen Tests mit echten ETW-Sitzungen (benötigen Administratorrechte) stehen noch aus. Dateien, Registry und Netzwerk werden **noch nicht überwacht**. Die Oberfläche zeigt die Daten noch nicht an.
 
 ## Grundsätze
 

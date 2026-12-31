@@ -43,6 +43,26 @@ public class StorageOptionsValidatorTests
         Assert.Contains(expectedName, failure, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(@"C:\Daten\OpenSentinel")]
+    public void Empty_or_local_data_directory_is_accepted(string directory) =>
+        Assert.True(_validator.Validate(null, new StorageOptions { DataDirectory = directory }).Succeeded);
+
+    [Theory]
+    [InlineData("relativ")]
+    [InlineData("C:ohne-Trennzeichen")]
+    [InlineData(@"\ohne\Laufwerk")]
+    [InlineData(@"\\server\freigabe")]
+    [InlineData("//server/freigabe")]
+    [InlineData(@"\\?\C:\Daten")]
+    public void Relative_or_network_data_directory_is_rejected(string directory)
+    {
+        var result = _validator.Validate(null, new StorageOptions { DataDirectory = directory });
+
+        Assert.Contains(nameof(StorageOptions.DataDirectory), Assert.Single(result.Failures!), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void All_errors_are_reported_together() =>
         Assert.Equal(4, _validator.Validate(null, Create(0, 0, 0, 0)).Failures!.Count());

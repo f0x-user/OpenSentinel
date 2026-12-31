@@ -2,6 +2,8 @@
   <PropertyGroup>
     <!-- Abweichend vom Projektnamen, sonst verdeckt der Namensraum die gleichnamige .NET-Klasse. -->
     <RootNamespace>OpenSentinel.Processes</RootNamespace>
+    <!-- Von LibraryImport für den erzeugten Aufrufcode verlangt. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />

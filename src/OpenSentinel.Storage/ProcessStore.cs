@@ -1,0 +1,368 @@
+using Microsoft.Data.Sqlite;
+using OpenSentinel.Core.Configuration;
+using OpenSentinel.Core.Processes;
+
+namespace OpenSentinel.Storage;
+
+/// <summary>SQLite-Ablage der Prozesse und Überwachungslücken. Genau ein Schreiber, nicht threadsicher.</summary>
+public sealed class ProcessStore : IDisposable
+{
+    public const string FileName = "opensentinel.db";
+    private const int SchemaVersion = 1;
+    private const int DeleteBatch = 100;
+    private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
+
+    private readonly SqliteConnection _connection;
+    private readonly string _path;
+    private readonly long _maxBytes;
+    private readonly TimeSpan _retention;
+    private readonly TimeProvider _time;
+    private DateTime _nextRetention;
+
+    public ProcessStore(string directory, StorageOptions options, TimeProvider time)
+        : this(directory, options.MaxTotalSizeMB * 1024L * 1024L, options.RetentionDays, time)
+    {
+    }
+
+    internal ProcessStore(string directory, long maxBytes, int retentionDays, TimeProvider time)
+    {
+        _path = Path.Combine(directory, FileName);
+        _maxBytes = maxBytes;
+        _retention = TimeSpan.FromDays(retentionDays);
+        _time = time;
+        // Ohne Verbindungspool wird die Datei beim Freigeben wirklich geschlossen.
+        _connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString());
+        try
+        {
+            _connection.Open();
+            Initialize();
+            ApplyRetention(_time.GetUtcNow().UtcDateTime);
+            EnforceSizeLimit();
+        }
+        catch (SqliteException exception)
+        {
+            _connection.Dispose();
+            throw new StorageException(
+                $"Datenbank „{_path}“ kann nicht verwendet werden (möglicherweise beschädigt), sie wird nicht verändert oder gelöscht: {exception.Message}",
+                exception);
+        }
+        catch
+        {
+            _connection.Dispose();
+            throw;
+        }
+    }
+
+    public void Save(IReadOnlyCollection<ProcessInfo> processes, IReadOnlyCollection<MonitoringGap> gaps)
+    {
+        ArgumentNullException.ThrowIfNull(processes);
+        ArgumentNullException.ThrowIfNull(gaps);
+
+        using (var transaction = _connection.BeginTransaction())
+        {
+            SaveProcesses(processes, transaction);
+            foreach (var gap in gaps)
+            {
+                using var command = Command(
+                    "INSERT INTO monitoring_gaps (time, kind, count, text, end_time) VALUES ($time, $kind, $count, $text, $end)",
+                    transaction,
+                    ("$time", gap.TimeUtc.ToFileTimeUtc()),
+                    ("$kind", (int)gap.Kind),
+                    ("$count", gap.Count),
+                    ("$text", gap.Text),
+                    ("$end", gap.EndUtc?.ToFileTimeUtc()));
+                command.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        if (now >= _nextRetention)
+        {
+            ApplyRetention(now);
+        }
+
+        EnforceSizeLimit();
+    }
+
+    /// <summary>Schließt Datensätze ohne Ende, deren Prozess nicht mehr läuft. Der Exitcode bleibt unbekannt.</summary>
+    public int CloseOpenExcept(IEnumerable<ProcessKey> running, DateTime endedUtc)
+    {
+        var keep = running.Select(key => (key.ProcessId, key.CreatedUtc.ToFileTimeUtc())).ToHashSet();
+        var close = new List<(int ProcessId, long Created)>();
+        using (var select = Command("SELECT pid, created FROM processes WHERE ended IS NULL"))
+        using (var reader = select.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var key = (reader.GetInt32(0), reader.GetInt64(1));
+                if (!keep.Contains(key))
+                {
+                    close.Add(key);
+                }
+            }
+        }
+
+        using var transaction = _connection.BeginTransaction();
+        foreach (var (processId, created) in close)
+        {
+            using var update = Command(
+                "UPDATE processes SET ended = $ended WHERE pid = $pid AND created = $created",
+                transaction,
+                ("$ended", endedUtc.ToFileTimeUtc()),
+                ("$pid", processId),
+                ("$created", created));
+            update.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return close.Count;
+    }
+
+    /// <summary>Löscht beendete Prozesse und Lücken jenseits der Aufbewahrungszeit.</summary>
+    public void ApplyRetention(DateTime nowUtc)
+    {
+        var cutoff = (nowUtc - _retention).ToFileTimeUtc();
+        Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
+        Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
+        _nextRetention = nowUtc + RetentionInterval;
+    }
+
+    public IReadOnlyList<ProcessInfo> ReadProcesses()
+    {
+        using var command = Command("""
+            SELECT pid, created, sequence, parent_pid, parent_created, parent_key_pid, attribution, session_id, is_elevated,
+                   image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note
+            FROM processes ORDER BY created, pid
+            """);
+        using var reader = command.ExecuteReader();
+        var result = new List<ProcessInfo>();
+        while (reader.Read())
+        {
+            result.Add(new ProcessInfo
+            {
+                Key = new ProcessKey(reader.GetInt32(0), DateTime.FromFileTimeUtc(reader.GetInt64(1))),
+                SequenceNumber = reader.IsDBNull(2) ? null : unchecked((ulong)reader.GetInt64(2)),
+                ParentProcessId = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                ParentKey = reader.IsDBNull(4) ? null : new ProcessKey(reader.GetInt32(5), DateTime.FromFileTimeUtc(reader.GetInt64(4))),
+                ParentAttribution = (AttributionQuality)reader.GetInt32(6),
+                SessionId = reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                IsElevated = reader.IsDBNull(8) ? null : reader.GetBoolean(8),
+                ImagePath = Text(reader, 9),
+                CommandLine = Text(reader, 10),
+                EndedUtc = reader.IsDBNull(11) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(11)),
+                ExitCode = reader.IsDBNull(12) ? null : reader.GetInt32(12),
+                Inspection = reader.IsDBNull(14)
+                    ? null
+                    : new FileInspection(Text(reader, 13), (SignatureStatus)reader.GetInt32(14), Text(reader, 15), Text(reader, 16)),
+            });
+        }
+
+        return result;
+    }
+
+    public IReadOnlyList<MonitoringGap> ReadGaps()
+    {
+        using var command = Command("SELECT time, kind, count, text, end_time FROM monitoring_gaps ORDER BY time, id");
+        using var reader = command.ExecuteReader();
+        var result = new List<MonitoringGap>();
+        while (reader.Read())
+        {
+            result.Add(new MonitoringGap(
+                DateTime.FromFileTimeUtc(reader.GetInt64(0)),
+                (GapKind)reader.GetInt32(1),
+                reader.GetInt64(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(4))));
+        }
+
+        return result;
+    }
+
+    public void Dispose() => _connection.Dispose();
+
+    private void Initialize()
+    {
+        // Zuerst nur lesen: Eine Datei mit neuerem Schema darf nicht verändert werden.
+        var version = Scalar("PRAGMA user_version");
+        if (version > SchemaVersion)
+        {
+            throw new StorageException(
+                $"Datenbank „{_path}“ stammt von einer neueren Version (Schema {version}, unterstützt wird {SchemaVersion}). Sie wird nicht verändert.");
+        }
+
+        // auto_vacuum wirkt nur, solange noch keine Tabelle existiert.
+        if (version == 0)
+        {
+            Execute("PRAGMA auto_vacuum = INCREMENTAL");
+        }
+
+        Execute("PRAGMA journal_mode = WAL");
+        Execute("PRAGMA synchronous = NORMAL");
+        if (version != 0)
+        {
+            return;
+        }
+
+        using var transaction = _connection.BeginTransaction();
+        using var command = Command(
+            $"""
+            CREATE TABLE processes (
+                pid INTEGER NOT NULL,
+                created INTEGER NOT NULL,
+                sequence INTEGER,
+                parent_pid INTEGER,
+                parent_created INTEGER,
+                parent_key_pid INTEGER,
+                attribution INTEGER NOT NULL,
+                session_id INTEGER,
+                is_elevated INTEGER,
+                image_path TEXT,
+                command_line TEXT,
+                ended INTEGER,
+                exit_code INTEGER,
+                sha256 TEXT,
+                signature_status INTEGER,
+                signer TEXT,
+                inspection_note TEXT,
+                PRIMARY KEY (pid, created)
+            );
+            CREATE INDEX processes_ended ON processes (ended);
+            CREATE TABLE monitoring_gaps (
+                id INTEGER PRIMARY KEY,
+                time INTEGER NOT NULL,
+                kind INTEGER NOT NULL,
+                count INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                end_time INTEGER
+            );
+            PRAGMA user_version = {SchemaVersion};
+            """,
+            transaction);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    // Bekannte Angaben werden nicht durch fehlende überschrieben. Ende und Exitcode folgen immer dem neuen Stand.
+    private void SaveProcesses(IReadOnlyCollection<ProcessInfo> processes, SqliteTransaction transaction)
+    {
+        foreach (var process in processes)
+        {
+            using var command = Command(
+                """
+                INSERT INTO processes (pid, created, sequence, parent_pid, parent_created, parent_key_pid, attribution, session_id,
+                    is_elevated, image_path, command_line, ended, exit_code, sha256, signature_status, signer, inspection_note)
+                VALUES ($pid, $created, $sequence, $parentPid, $parentCreated, $parentKeyPid, $attribution, $session,
+                    $elevated, $image, $commandLine, $ended, $exitCode, $sha256, $status, $signer, $note)
+                ON CONFLICT (pid, created) DO UPDATE SET
+                    sequence = COALESCE(excluded.sequence, sequence),
+                    parent_pid = COALESCE(excluded.parent_pid, parent_pid),
+                    parent_created = COALESCE(excluded.parent_created, parent_created),
+                    parent_key_pid = COALESCE(excluded.parent_key_pid, parent_key_pid),
+                    attribution = CASE WHEN excluded.parent_created IS NULL THEN attribution ELSE excluded.attribution END,
+                    session_id = COALESCE(excluded.session_id, session_id),
+                    is_elevated = COALESCE(excluded.is_elevated, is_elevated),
+                    image_path = COALESCE(excluded.image_path, image_path),
+                    command_line = COALESCE(excluded.command_line, command_line),
+                    ended = excluded.ended,
+                    exit_code = excluded.exit_code,
+                    sha256 = CASE WHEN excluded.signature_status IS NULL THEN sha256 ELSE excluded.sha256 END,
+                    signer = CASE WHEN excluded.signature_status IS NULL THEN signer ELSE excluded.signer END,
+                    inspection_note = CASE WHEN excluded.signature_status IS NULL THEN inspection_note ELSE excluded.inspection_note END,
+                    signature_status = COALESCE(excluded.signature_status, signature_status)
+                """,
+                transaction,
+                ("$pid", process.Key.ProcessId),
+                ("$created", process.Key.CreatedUtc.ToFileTimeUtc()),
+                ("$sequence", process.SequenceNumber is { } sequence ? unchecked((long)sequence) : null),
+                ("$parentPid", process.ParentProcessId),
+                ("$parentCreated", process.ParentKey?.CreatedUtc.ToFileTimeUtc()),
+                ("$parentKeyPid", process.ParentKey?.ProcessId),
+                ("$attribution", (int)process.ParentAttribution),
+                ("$session", process.SessionId),
+                ("$elevated", process.IsElevated),
+                ("$image", process.ImagePath),
+                ("$commandLine", process.CommandLine),
+                ("$ended", process.EndedUtc?.ToFileTimeUtc()),
+                ("$exitCode", process.ExitCode),
+                ("$sha256", process.Inspection?.Sha256),
+                ("$status", (int?)process.Inspection?.SignatureStatus),
+                ("$signer", process.Inspection?.Signer),
+                ("$note", process.Inspection?.Note));
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void EnforceSizeLimit()
+    {
+        if (FileSize() <= _maxBytes)
+        {
+            return;
+        }
+
+        Execute("PRAGMA wal_checkpoint(TRUNCATE)");
+        if (FileSize() <= _maxBytes)
+        {
+            return;
+        }
+
+        var target = _maxBytes / 10 * 9;
+        while ((Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size") > target)
+        {
+            // Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein beendeter Prozess mehr übrig ist.
+            var deleted = Execute(
+                "DELETE FROM processes WHERE rowid IN (SELECT rowid FROM processes WHERE ended IS NOT NULL ORDER BY ended LIMIT $limit)",
+                ("$limit", DeleteBatch));
+            if (deleted == 0
+                && Execute("DELETE FROM monitoring_gaps WHERE id IN (SELECT id FROM monitoring_gaps ORDER BY time LIMIT $limit)", ("$limit", DeleteBatch)) == 0)
+            {
+                break;
+            }
+        }
+
+        Execute("PRAGMA incremental_vacuum");
+        Execute("PRAGMA wal_checkpoint(TRUNCATE)");
+    }
+
+    private long FileSize()
+    {
+        var database = new FileInfo(_path);
+        var log = new FileInfo(_path + "-wal");
+        return (database.Exists ? database.Length : 0) + (log.Exists ? log.Length : 0);
+    }
+
+    // Alle Zeilen lesen: incremental_vacuum gibt sonst nur eine Seite frei.
+    private int Execute(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(sql, null, parameters);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+        }
+
+        reader.Close();
+        return reader.RecordsAffected;
+    }
+
+    private long Scalar(string sql)
+    {
+        using var command = Command(sql);
+        return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private SqliteCommand Command(string sql, SqliteTransaction? transaction = null, params (string Name, object? Value)[] parameters)
+    {
+        var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = transaction;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+
+    private static string? Text(SqliteDataReader reader, int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
+}

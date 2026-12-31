@@ -1,0 +1,106 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace OpenSentinel.Storage;
+
+/// <summary>Legt den Datenordner an, auf den nur SYSTEM und Administratoren zugreifen dürfen.</summary>
+public static class DataDirectory
+{
+    private static SecurityIdentifier System => new(WellKnownSidType.LocalSystemSid, null);
+
+    private static SecurityIdentifier Administrators => new(WellKnownSidType.BuiltinAdministratorsSid, null);
+
+    /// <summary>
+    /// Leerer Pfad bedeutet %ProgramData%\OpenSentinel. Ein ausdrücklich genannter Ordner wird in einem nicht
+    /// erhöhten Prozess ohne besondere Rechte angelegt (Entwicklung und Tests).
+    /// </summary>
+    public static string Prepare(string? path)
+    {
+        var isDefault = string.IsNullOrWhiteSpace(path);
+        var full = isDefault
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenSentinel")
+            : Path.GetFullPath(path!);
+        try
+        {
+            if (isDefault || Environment.IsPrivilegedProcess)
+            {
+                PrepareSecured(full);
+            }
+            else
+            {
+                Directory.CreateDirectory(full);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            throw new StorageException($"Datenordner „{full}“ kann nicht vorbereitet werden: {exception.Message}", exception);
+        }
+
+        return full;
+    }
+
+    private static void PrepareSecured(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            if (Path.GetDirectoryName(path) is { } parent)
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            var security = CreateAccessRules();
+            security.SetOwner(Administrators);
+            security.CreateDirectory(path);
+        }
+
+        // Auch nach dem Anlegen prüfen: Jemand anderes kann den Ordner gerade erst erstellt haben.
+        EnsureTrustedOwner(path);
+        var directory = new DirectoryInfo(path);
+        directory.SetAccessControl(CreateAccessRules());
+
+        var rules = directory.GetAccessControl(AccessControlSections.Access)
+            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier));
+        foreach (FileSystemAccessRule rule in rules)
+        {
+            if (!IsTrusted((SecurityIdentifier)rule.IdentityReference))
+            {
+                throw new StorageException($"Datenordner „{path}“ erlaubt weiteren Konten den Zugriff und wird nicht verwendet.");
+            }
+        }
+    }
+
+    /// <summary>In ProgramData kann jeder Benutzer vorab Ordner anlegen; solche werden nicht verwendet.</summary>
+    internal static void EnsureTrustedOwner(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new StorageException($"Datenordner „{path}“ ist eine Verknüpfung und wird nicht verwendet.");
+        }
+
+        var owner = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+        if (owner is not SecurityIdentifier sid || !IsTrusted(sid))
+        {
+            throw new StorageException(
+                $"Datenordner „{path}“ gehört weder SYSTEM noch den Administratoren und wird nicht verwendet. Bitte prüfen und löschen.");
+        }
+    }
+
+    private static bool IsTrusted(SecurityIdentifier sid) => sid == System || sid == Administrators;
+
+    private static DirectorySecurity CreateAccessRules()
+    {
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (var sid in new[] { System, Administrators })
+        {
+            security.AddAccessRule(new FileSystemAccessRule(
+                sid,
+                FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Allow));
+        }
+
+        return security;
+    }
+}

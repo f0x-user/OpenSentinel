@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 0). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 2). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -30,6 +30,16 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - Innerhalb eines Browsers ist nicht erkennbar, welche Website oder Erweiterung eine Aktivität ausgelöst hat. Das betrifft auch KI-Dienste im Browser.
 - Aktivitäten in WSL 2 oder virtuellen Maschinen sind nur von außen sichtbar.
 
+### Prozessüberwachung (Phase 2)
+
+- **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`).
+- **Hash und Signatur** beschreiben die Datei zum Prüfzeitpunkt kurz nach dem Start. Wird sie dazwischen ausgetauscht, passt das Ergebnis nicht zum laufenden Programm.
+- **Zwischenspeicher:** Ergebnisse gelten je Pfad, Größe und Änderungszeit. Wer eine Datei bei gleicher Größe ersetzt und die Zeit zurücksetzt, erhält das alte Ergebnis. Vor Phase 5 zu verbessern, bevor Bewertungen darauf aufbauen.
+- **Signatur:** Prüfung nur offline, widerrufene Zertifikate werden nicht erkannt. „Gültig“ heißt vertrauenswürdige Kette, nicht harmlos. Eine veränderte Windows-Datei ohne eigene Signatur erscheint als „nicht signiert“, nicht als „verändert“.
+- **Nicht geprüfte Dateien:** Netzwerkpfade, Cloud-Platzhalter und Pfade mit Verknüpfungen werden nie geöffnet, weil das eine Netzwerkverbindung auslösen könnte.
+- **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.
+- **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads.
+
 ## 3. Projektrisiken
 
 | Risiko | Folge | Gegenmaßnahme |
@@ -48,11 +58,21 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 
 | Nr. | Prüfung | Phase |
 |---|---|---|
-| V1 | Private Systemsitzung liefert Kommandozeilen, parallel zu anderen Werkzeugen | 2 |
-| V2 | Startereignis enthält auf den Zielversionen `ProcessSequenceNumber` | 2 |
-| V3 | Verhalten nach Absturz und bei verwaisten Sitzungen | 2 |
+| V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
 | V4 | Prozess-ID der Dateiereignisse stimmt, auch bei gepufferten und eingeblendeten Dateien. Eine ältere Microsoft-Quelle stuft sie als unzuverlässig ein | 3 |
 | V5 | Bedeutung von `FilePath` beim Umbenennen (alter oder neuer Name) | 3 |
 | V6 | Ereignisrate und Last bei normaler Nutzung | 3 |
 | V7 | Prozess-ID bei UDP, eingehenden Verbindungen und QUIC; Byte-Reihenfolge der Ports | 4 |
 | V8 | DNS-Ereignis 3008 nennt den anfragenden Prozess statt des DNS-Dienstes | 4 |
+
+## 5. Praktisch geprüft
+
+Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build 26200:
+
+| Nr. | Ergebnis |
+|---|---|
+| V1 | 400 von 400 kurzlebigen Prozessen mit richtiger Kommandozeile. Mit einer zweiten privaten Systemsitzung parallel: 200 von 200 in beiden. Der `NT Kernel Logger` war nicht Teil des Versuchs |
+| V2 | Startereignis Version 4 mit Sequenznummern; 400 von 400 Prozessen mit richtigem Start, Ende, Exitcode, Pfad und Elternprozess. Bestand: 262 von 263 laufenden Prozessen |
+| V3 | Nach hartem Abbruch laufen Sitzungen weiter und lassen sich unter gleichem Namen übernehmen. Eine von außen beendete Sitzung wird nach 36 ms bemerkt |
+
+Verloren ging kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.

@@ -1,28 +1,45 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
-using OpenSentinel.Service;
 
 namespace OpenSentinel.IntegrationTests;
 
-public class ServiceHostTests
+[Collection("ETW")]
+public sealed class ServiceHostTests : IDisposable
 {
+    private readonly TestEnvironment _environment = new();
+
+    public void Dispose() => _environment.Dispose();
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task Host_starts_and_stops_with_shipped_configuration()
     {
-        using var host = ServiceHost.Build([]);
+        using var host = _environment.BuildHost();
 
         await host.StartAsync(Token);
         await host.StopAsync(Token);
     }
 
     [Fact]
+    public async Task Without_elevation_no_data_is_created()
+    {
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "Gilt nur ohne Administratorrechte.");
+        using var host = _environment.BuildHost();
+
+        await host.StartAsync(Token);
+        await host.StopAsync(Token);
+
+        Assert.False(Directory.Exists(_environment.DataDirectory));
+    }
+
+    [Fact]
     public void Configuration_values_reach_the_options()
     {
-        using var host = ServiceHost.Build(["--OpenSentinel:Storage:RetentionDays=30"]);
+        using var host = _environment.BuildHost("--OpenSentinel:Storage:RetentionDays=30");
 
         Assert.Equal(30, host.Services.GetRequiredService<IOptions<StorageOptions>>().Value.RetentionDays);
     }
@@ -30,7 +47,7 @@ public class ServiceHostTests
     [Fact]
     public async Task Misspelled_key_prevents_start()
     {
-        using var host = ServiceHost.Build(["--OpenSentinel:Storage:RetentionDay=30"]);
+        using var host = _environment.BuildHost("--OpenSentinel:Storage:RetentionDay=30");
 
         var exception = await Assert.ThrowsAnyAsync<Exception>(() => host.StartAsync(Token));
         Assert.Contains("RetentionDay", exception.ToString(), StringComparison.Ordinal);

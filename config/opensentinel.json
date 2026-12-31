@@ -14,6 +14,7 @@
   },
   "OpenSentinel": {
     "Storage": {
+      "DataDirectory": "",
       "RetentionDays": 7,
       "PacketCaptureRetentionHours": 24,
       "MaxTotalSizeMB": 1024,

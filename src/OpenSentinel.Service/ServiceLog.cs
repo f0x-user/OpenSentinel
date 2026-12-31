@@ -1,3 +1,5 @@
+using OpenSentinel.Core.Processes;
+
 namespace OpenSentinel.Service;
 
 /// <summary>Protokollmeldungen des Dienstes mit festen Ereignisnummern.</summary>
@@ -9,12 +11,36 @@ internal static partial class ServiceLog
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "OpenSentinel beendet.")]
     public static partial void Stopped(ILogger logger);
 
-    [LoggerMessage(EventId = 1002, Level = LogLevel.Warning, Message = "Diese Version enthält noch keine Überwachungsfunktionen.")]
-    public static partial void NoMonitoring(ILogger logger);
-
     [LoggerMessage(EventId = 1100, Level = LogLevel.Warning, Message = "Keine Administratorrechte: Die systemweite Überwachung ist so nicht möglich. Bitte als Dienst oder als Administrator starten.")]
     public static partial void NotElevated(ILogger logger);
 
     [LoggerMessage(EventId = 1200, Level = LogLevel.Critical, Message = "Ungültige Konfiguration, OpenSentinel startet nicht:\n{Errors}")]
     public static partial void InvalidConfiguration(ILogger logger, string errors);
+
+    [LoggerMessage(EventId = 1300, Level = LogLevel.Information, Message = "Prozessüberwachung gestartet, {Count} laufende Prozesse erfasst.")]
+    public static partial void MonitoringStarted(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 1301, Level = LogLevel.Warning, Message = "Überwachungslücke ({Kind}, Anzahl {Count}): {Text}")]
+    public static partial void MonitoringGap(ILogger logger, GapKind kind, long count, string text);
+
+    [LoggerMessage(EventId = 1302, Level = LogLevel.Error, Message = "ETW-Sitzung unerwartet beendet ({Reason}). Neustart in {Seconds} s.")]
+    public static partial void SessionEnded(ILogger logger, string reason, double seconds);
+
+    [LoggerMessage(EventId = 1303, Level = LogLevel.Information, Message = "ETW-Sitzungen neu gestartet.")]
+    public static partial void SessionRestarted(ILogger logger);
+
+    [LoggerMessage(EventId = 1304, Level = LogLevel.Error, Message = "ETW-Sitzung kann nicht gestartet werden ({Reason}). Neuer Versuch in {Seconds} s.")]
+    public static partial void SessionStartFailed(ILogger logger, string reason, double seconds);
+
+    [LoggerMessage(EventId = 1305, Level = LogLevel.Warning, Message = "Kommandozeilen sind nicht verfügbar, die übrige Überwachung läuft weiter: {Reason}")]
+    public static partial void CommandLinesUnavailable(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1306, Level = LogLevel.Error, Message = "Speicherfehler, die Daten werden vorerst zurückgehalten: {Reason}")]
+    public static partial void StorageError(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1307, Level = LogLevel.Critical, Message = "Speicher nicht verfügbar, es findet keine Überwachung statt: {Reason}")]
+    public static partial void StorageUnavailable(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1308, Level = LogLevel.Error, Message = "{Count} nicht speicherbare Datensätze wurden verworfen.")]
+    public static partial void DataDiscarded(ILogger logger, int count);
 }
