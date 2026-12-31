@@ -36,7 +36,7 @@ public sealed class FileClassifier(int maxVaults = 1000)
     public FileCategory Classify(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        path = WithoutStream(path);
+        path = WithoutStreams(path);
         if (path.Length == 0)
         {
             return FileCategory.Other;
@@ -95,12 +95,23 @@ public sealed class FileClassifier(int maxVaults = 1000)
         return path.Length > 2 && path.AsSpan(2).StartsWith(@"\Users\", Ignore) ? FileCategory.UserDirectory : FileCategory.Other;
     }
 
-    // „SAM::$DATA“ und „SAM.“ öffnen dieselbe Datei wie „SAM“.
-    private static string WithoutStream(string path)
+    // „SAM::$DATA“, „SAM.“ und „config::$INDEX_ALLOCATION\SAM“ öffnen dieselbe Datei wie ohne die Zusätze.
+    private static string WithoutStreams(string path)
     {
-        var stream = path.IndexOf(':', path.LastIndexOf('\\') + 1);
-        // Ein Doppelpunkt an zweiter Stelle gehört zum Laufwerk.
-        return (stream > 1 ? path[..stream] : path).TrimEnd('.', ' ');
+        var parts = path.Split('\\');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var stream = parts[i].IndexOf(':');
+            // Der Doppelpunkt des Laufwerks bleibt.
+            if (stream >= 0 && !(i == 0 && stream == 1))
+            {
+                parts[i] = parts[i][..stream];
+            }
+
+            parts[i] = parts[i].TrimEnd('.', ' ');
+        }
+
+        return string.Join('\\', parts);
     }
 
     private static bool Is(string[] values, string value) => values.Contains(value, StringComparer.OrdinalIgnoreCase);

@@ -16,6 +16,8 @@ public class FileClassifierTests
     [InlineData(@"C:\Windows\System32\config\SAM", FileCategory.Credential)]
     [InlineData(@"C:\Windows\System32\config\SAM::$DATA", FileCategory.Credential)]
     [InlineData(@"C:\Windows\System32\config\SAM. ", FileCategory.Credential)]
+    [InlineData(@"C:\Windows\System32\config::$INDEX_ALLOCATION\SAM", FileCategory.Credential)]
+    [InlineData(@"C:\Users\a\.aws:$I30:$INDEX_ALLOCATION\credentials", FileCategory.Credential)]
     [InlineData(@"C:\Users\a\Login Data::$DATA", FileCategory.Credential)]
     [InlineData(@"C:\Users\a\db.kdbx::$DATA", FileCategory.Credential)]
     [InlineData(@"C:\Users\a\bericht.pdf:Zone.Identifier", FileCategory.Pdf)]
