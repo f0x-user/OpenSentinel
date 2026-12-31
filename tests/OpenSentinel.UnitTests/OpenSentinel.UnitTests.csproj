@@ -8,6 +8,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenSentinel.Analysis\OpenSentinel.Analysis.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.Core\OpenSentinel.Core.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
     <ProjectReference Include="..\..\src\OpenSentinel.FileSystem\OpenSentinel.FileSystem.csproj" />

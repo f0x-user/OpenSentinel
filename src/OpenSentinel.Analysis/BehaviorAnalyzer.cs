@@ -1,0 +1,161 @@
+using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Collections;
+using OpenSentinel.Core.Processes;
+
+namespace OpenSentinel.Analysis;
+
+/// <summary>
+/// Führt Prozess-, Datei-, Registry- und Netzbeobachtungen zu Vorgängen zusammen und bewertet sie. Zeiten
+/// kommen aus den Ereignissen; die Reihenfolge der Eingaben spielt keine Rolle. Ohne Uhr-, Datei- und
+/// Netzzugriff, nicht threadsicher.
+/// </summary>
+public sealed partial class BehaviorAnalyzer
+{
+    public const int MaxProcesses = 20_000;
+    public const int MaxConnections = 50_000;
+    public const int MaxArchivePaths = 5000;
+    public const int MaxGaps = 200;
+
+    private static readonly TimeSpan EvaluateInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
+
+    private readonly AnalysisSettings _settings;
+    private readonly DateTime _startUtc;
+    private readonly Baseline _baseline;
+    private readonly Dictionary<ProcessKey, ProcessBehavior> _processes = [];
+    private readonly Dictionary<ProcessKey, HashSet<ProcessKey>> _children = [];
+    private readonly BoundedMap<ConnectionKey, (DateTime LastUtc, long Sent, long Received)> _connections = new(MaxConnections);
+    private readonly BoundedMap<string, ArchiveUsers> _archives = new(MaxArchivePaths);
+    private readonly Queue<MonitoringGap> _gaps = new();
+    private readonly List<MonitoringGap> _newGaps = [];
+    private readonly HashSet<ProcessKey> _dirty = [];
+    private readonly AlertLedger _ledger = new();
+    private readonly OperationBuilder _operations;
+    private DateTime _nextEvaluate;
+    private DateTime _nextSweep;
+
+    public BehaviorAnalyzer(AnalysisSettings settings, IEnumerable<BaselineEntry> baseline, DateTime startUtc)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(baseline);
+        _settings = settings;
+        _startUtc = startUtc;
+        _baseline = new Baseline(baseline, startUtc);
+        _operations = new OperationBuilder(_processes, _children, _archives);
+    }
+
+    /// <summary>Anzahl der gemerkten Prozesse.</summary>
+    public int ProcessCount => _processes.Count;
+
+    /// <summary>Bewertet die geänderten Vorgänge, höchstens einmal je Sekunde.</summary>
+    public IReadOnlyList<Alert> Evaluate(DateTime nowUtc)
+    {
+        if (nowUtc < _nextEvaluate)
+        {
+            return [];
+        }
+
+        _nextEvaluate = nowUtc + EvaluateInterval;
+        if (nowUtc >= _nextSweep)
+        {
+            _nextSweep = nowUtc + SweepInterval;
+            Sweep(nowUtc - Retention);
+        }
+
+        var alerts = new Dictionary<Guid, Alert>();
+        var done = new HashSet<ProcessKey>();
+        var gaps = _gaps.ToArray();
+        foreach (var key in _dirty.OrderBy(key => key.CreatedUtc).ThenBy(key => key.ProcessId))
+        {
+            if (!_processes.TryGetValue(key, out var process))
+            {
+                continue;
+            }
+
+            // Je Baum nur einmal, auch wenn viele seiner Prozesse geändert sind.
+            if (done.Contains(_operations.Root(process).Key))
+            {
+                continue;
+            }
+
+            var operation = _operations.Build(process);
+            done.UnionWith(operation.Roots);
+            // Geschützte Programme allein ergeben nie eine Warnung.
+            if (!_ledger.HasAlert(operation.Root) && operation.Members.All(member => member.Role == ProgramRole.Protected))
+            {
+                continue;
+            }
+
+            var context = IndicatorRules.Evaluate(operation, _settings, _baseline, _processes, _startUtc, nowUtc);
+            var roles = operation.Members.ToDictionary(member => member.Key, member => member.Role);
+            if (_ledger.Update(operation.Root, AlertBuilder.Build(context, gaps, nowUtc), roles, nowUtc) is { } alert)
+            {
+                alerts[alert.Id] = alert;
+            }
+        }
+
+        _dirty.Clear();
+        foreach (var alert in _newGaps.SelectMany(gap => _ledger.Gap(gap, nowUtc)).Concat(_ledger.Due(nowUtc)))
+        {
+            alerts[alert.Id] = alert;
+        }
+
+        _newGaps.Clear();
+        return [.. alerts.Values];
+    }
+
+    /// <summary>Seit dem letzten Aufruf neue oder geänderte Einträge.</summary>
+    public IReadOnlyList<BaselineEntry> TakeBaseline() => _baseline.Take();
+
+    // Vergisst alte Fakten und beendete Prozesse. Vorfahren noch gemerkter Prozesse bleiben für den Baum.
+    private void Sweep(DateTime cutoffUtc)
+    {
+        while (_gaps.TryPeek(out var gap) && (gap.EndUtc ?? gap.TimeUtc) < cutoffUtc)
+        {
+            _gaps.Dequeue();
+        }
+
+        foreach (var process in _processes.Values)
+        {
+            process.Prune(cutoffUtc);
+        }
+
+        for (var pass = 0; pass <= OperationBuilder.MaxDepth; pass++)
+        {
+            var expired = _processes.Values
+                .Where(process => process.LastSeenUtc < cutoffUtc
+                    && (process.Info is null || process.Info.EndedUtc < cutoffUtc)
+                    && !_children.ContainsKey(process.Key))
+                .ToArray();
+            if (expired.Length == 0)
+            {
+                return;
+            }
+
+            foreach (var process in expired)
+            {
+                Remove(process);
+            }
+        }
+    }
+
+    private void Remove(ProcessBehavior process)
+    {
+        _processes.Remove(process.Key);
+        _ledger.Forget(process.Key);
+        if (process.Info?.ParentKey is { } parent && _children.TryGetValue(parent, out var siblings))
+        {
+            siblings.Remove(process.Key);
+            if (siblings.Count == 0)
+            {
+                _children.Remove(parent);
+            }
+        }
+    }
+
+    private readonly record struct ConnectionKey(
+        int ProcessId, DateTime ProcessCreatedUtc, DateTime FirstUtc, NetworkProtocol Protocol,
+        string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort);
+}
