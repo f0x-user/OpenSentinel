@@ -13,6 +13,9 @@ public sealed partial class ProcessRow : ObservableObject
 {
     private const double IndentStep = 18;
 
+    // Tiefer rückt nichts ein, sonst schöbe eine lange Kette die Namen aus der Spalte.
+    private const int MaxIndentDepth = 12;
+
     [ObservableProperty]
     public partial bool IsExpanded { get; set; } = true;
 
@@ -47,7 +50,7 @@ public sealed partial class ProcessRow : ObservableObject
 
     internal List<ProcessRow> Children { get; } = [];
 
-    internal void SetDepth(int depth) => Indent = depth * IndentStep;
+    internal void SetDepth(int depth) => Indent = Math.Min(depth, MaxIndentDepth) * IndentStep;
 
     internal void Update(ProcessSummary summary)
     {
@@ -211,38 +214,44 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
     private void Fill()
     {
         var search = SearchText.Trim();
-        var visible = new List<ProcessRow>();
-        foreach (var root in _roots)
+        var visited = new List<(ProcessRow Row, int Parent)>();
+
+        // Ohne Rekursion: Die Tiefe des Baums bestimmen fremde Programme.
+        var open = new Stack<(ProcessRow Row, int Depth, int Parent)>();
+        Push(_roots, 0, -1);
+        while (open.TryPop(out var next))
         {
-            Append(root, 0, search, visible);
-        }
+            var (row, depth, parent) = next;
+            row.SetDepth(depth);
+            row.HasChildren = row.Children.Count > 0;
+            visited.Add((row, parent));
 
-        Sync(visible);
-    }
-
-    private static bool Append(ProcessRow row, int depth, string search, List<ProcessRow> visible)
-    {
-        row.SetDepth(depth);
-        row.HasChildren = row.Children.Count > 0;
-        var start = visible.Count;
-        visible.Add(row);
-
-        // Bei einer Suche zählt das Aufklappen nicht: Treffer und ihre Vorfahren sind immer sichtbar.
-        var found = search.Length == 0 || Matches(row, search);
-        if (search.Length > 0 || row.IsExpanded)
-        {
-            foreach (var child in row.Children)
+            // Bei einer Suche zählt das Aufklappen nicht: Treffer und ihre Vorfahren sind immer sichtbar.
+            if (search.Length > 0 || row.IsExpanded)
             {
-                found |= Append(child, depth + 1, search, visible);
+                Push(row.Children, depth + 1, visited.Count - 1);
             }
         }
 
-        if (!found)
+        // Kinder stehen hinter ihren Eltern, rückwärts erreicht ein Treffer also alle Vorfahren.
+        var found = visited.Select(entry => search.Length == 0 || Matches(entry.Row, search)).ToArray();
+        for (var i = visited.Count - 1; i >= 0; i--)
         {
-            visible.RemoveRange(start, visible.Count - start);
+            if (found[i] && visited[i].Parent >= 0)
+            {
+                found[visited[i].Parent] = true;
+            }
         }
 
-        return found;
+        Sync([.. visited.Where((_, index) => found[index]).Select(entry => entry.Row)]);
+
+        void Push(List<ProcessRow> rows, int depth, int parent)
+        {
+            for (var i = rows.Count - 1; i >= 0; i--)
+            {
+                open.Push((rows[i], depth, parent));
+            }
+        }
     }
 
     private static bool Matches(ProcessRow row, string search) =>

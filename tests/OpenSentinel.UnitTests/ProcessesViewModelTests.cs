@@ -48,6 +48,18 @@ public class ProcessesViewModelTests
     }
 
     [Fact]
+    public async Task Eine_sehr_tiefe_Kette_bringt_die_Anzeige_nicht_zum_Absturz()
+    {
+        const int Depth = 20_000;
+        await Load([.. Enumerable.Range(1, Depth).Select(id => SampleData.Process(id, id == 1 ? null : id - 1, @"C:\a.exe"))]);
+        Assert.Equal(Depth, _view.Rows.Count);
+        Assert.Equal(12 * 18, _view.Rows[^1].Indent);
+
+        _view.SearchText = "a.exe";
+        Assert.Equal(Depth, _view.Rows.Count);
+    }
+
+    [Fact]
     public async Task Suche_zeigt_Treffer_mit_Vorfahren()
     {
         await _view.RefreshAsync();

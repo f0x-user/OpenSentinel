@@ -36,9 +36,8 @@ public partial class App : Application, IDisposable
         DispatcherUnhandledException += OnUnhandledException;
 
         _instance = new SingleInstance();
-        if (!_instance.IsFirst)
+        if (!_instance.IsFirst && _instance.ShowFirst(TimeSpan.FromSeconds(5)))
         {
-            _instance.SignalFirst();
             Shutdown();
             return;
         }
@@ -60,7 +59,19 @@ public partial class App : Application, IDisposable
         _popup.DetailsRequested += ShowAlert;
 
         _tray.Update(_viewModel.TrayState, _viewModel.ToolTip);
-        _instance.OnShowRequested(() => Dispatcher.BeginInvoke(ShowMainWindow));
+        _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() =>
+        {
+            ShowMainWindow();
+            _instance.ConfirmShown();
+        }));
+        if (!_instance.IsFirst)
+        {
+            _tray.Show(new TrayHint(
+                "OpenSentinel wurde trotzdem gestartet",
+                "Eine andere Oberfläche antwortet nicht, oder ein fremdes Programm belegt ihren Namen.",
+                null, true));
+        }
+
         if (!e.Args.Contains(HiddenArgument, StringComparer.OrdinalIgnoreCase))
         {
             ShowMainWindow();
