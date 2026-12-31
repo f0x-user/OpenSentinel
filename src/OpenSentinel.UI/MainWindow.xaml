@@ -1,7 +1,0 @@
-<Window x:Class="OpenSentinel.UI.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OpenSentinel" Width="480" Height="200" WindowStartupLocation="CenterScreen">
-  <TextBlock Margin="24" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="14"
-             Text="Die Oberfläche ist noch nicht implementiert (geplant für Phase 6). Es findet keine Überwachung statt." />
-</Window>

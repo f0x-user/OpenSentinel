@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace OpenSentinel.UI;
+namespace OpenSentinel.UI.Views;
 
 public partial class MainWindow : Window
 {

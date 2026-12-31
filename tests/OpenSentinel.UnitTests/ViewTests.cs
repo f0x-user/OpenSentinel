@@ -1,0 +1,228 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using OpenSentinel.Core.Alerts;
+using OpenSentinel.UI.Settings;
+using OpenSentinel.UI.ViewModels;
+using OpenSentinel.UI.Views;
+
+namespace OpenSentinel.UnitTests;
+
+/// <summary>
+/// Lädt jede Seite und das Popup mit erfundenen Daten und wertet Bindungsfehler als Fehlschlag. Mit
+/// OPENSENTINEL_SCREENSHOTS entstehen zusätzlich Bilder in hell und dunkel.
+/// </summary>
+public class ViewTests
+{
+    private static readonly string? Screenshots = Environment.GetEnvironmentVariable("OPENSENTINEL_SCREENSHOTS");
+
+    public static TheoryData<PageKind, string, int, int> Pages()
+    {
+        var data = new TheoryData<PageKind, string, int, int>();
+        foreach (var page in Enum.GetValues<PageKind>())
+        {
+            data.Add(page, "Light", 1200, 800);
+            data.Add(page, "Dark", 1200, 800);
+            data.Add(page, "Light", 900, 600);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void Seite_laedt_ohne_Bindungsfehler(PageKind page, string theme, int width, int height) => Check(theme, () =>
+    {
+        using var directory = new TempDirectory();
+        var client = new FakeClient();
+        var main = new MainViewModel(
+            client, client, new FixedTime(),
+            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart()));
+        var window = new MainWindow { DataContext = main };
+
+        // Erst leer anzeigen, dann füllen, wie beim echten Start.
+        var root = Show(window, width, height);
+        main.RefreshAsync().GetAwaiter().GetResult();
+        main.SelectedPage = page;
+        UiThread.Pump();
+        switch (page)
+        {
+            case PageKind.Alerts:
+                main.Alerts.Selected = main.Alerts.Items[0];
+                break;
+            case PageKind.Processes:
+                main.Processes.RefreshAsync().GetAwaiter().GetResult();
+                main.Processes.Selected = main.Processes.Rows.First(row => row.Pid == 4001);
+                break;
+            case PageKind.Timeline:
+                main.Timeline.SetProcess(SampleData.Key(4001), "übertragungsdienst.exe");
+                main.Timeline.SelectedRange = TimelineViewModel.Ranges[^1];
+                main.Timeline.SearchAsync().GetAwaiter().GetResult();
+                main.Timeline.Selected = main.Timeline.Rows[0];
+                break;
+        }
+
+        UiThread.Pump();
+        if (page is PageKind.Processes or PageKind.Timeline)
+        {
+            // Die Zeilen müssen Spalten zeigen, nicht nur den Text des Objekts.
+            Assert.NotEmpty(Descendants<GridViewRowPresenter>(window));
+        }
+
+        Save(window, root, $"{page}-{theme}-{width}");
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Zustaende_ohne_Daten_und_ohne_Verbindung_laden(string theme) => Check(theme, () =>
+    {
+        using var directory = new TempDirectory();
+        var client = new FakeClient();
+        var main = new MainViewModel(
+            client, client, new FixedTime(),
+            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart()));
+        var window = new MainWindow { DataContext = main };
+        var root = Show(window, 900, 600);
+        foreach (var page in Enum.GetValues<PageKind>().Reverse())
+        {
+            client.Answer = (_, _) => Task.FromException<Core.Messages.PipeResponse>(
+                new UI.Connection.ConnectionException(UI.Connection.ConnectionFailure.NotRunning));
+            main.SelectedPage = page;
+            main.RefreshAsync().GetAwaiter().GetResult();
+            UiThread.Pump();
+        }
+
+        Save(window, root, $"Getrennt-{theme}");
+        client.Answer = (request, _) => Task.FromResult(SampleData.Answer(request));
+        main.RefreshAsync().GetAwaiter().GetResult();
+        client.Answer = (_, _) => Task.FromException<Core.Messages.PipeResponse>(
+            new UI.Connection.ConnectionException(UI.Connection.ConnectionFailure.UntrustedServer));
+        main.RefreshAsync().GetAwaiter().GetResult();
+        UiThread.Pump();
+        Save(window, root, $"Veraltet-{theme}");
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Popup_laedt_und_nimmt_den_Fokus_nicht(string theme) => Check(theme, () =>
+    {
+        var popup = new PopupViewModel(new FakeClient(), new FixedTime());
+        popup.AddAsync([.. SampleData.Alerts().Where(alert => alert.Level >= RiskLevel.High)]).GetAwaiter().GetResult();
+        var window = new PopupWindow { DataContext = popup };
+        Assert.False(window.ShowActivated);
+        Assert.True(window.Topmost);
+        window.Show();
+        UiThread.Pump();
+        Assert.False(window.IsActive);
+        popup.NextCommand.Execute(null);
+        UiThread.Pump();
+        popup.PreviousCommand.Execute(null);
+        UiThread.Pump();
+        Save(window, (FrameworkElement)window.Content, $"Popup-{theme}");
+
+        // Schließen über das Fenster heißt „Später“.
+        window.Close();
+        Assert.False(popup.HasItems);
+    });
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var nested in Descendants<T>(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private static FrameworkElement Show(Window window, int width, int height)
+    {
+        var root = (FrameworkElement)window.Content;
+        root.Width = width;
+        root.Height = height;
+        window.SizeToContent = SizeToContent.WidthAndHeight;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = -20000;
+        window.Top = 0;
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        window.Show();
+        UiThread.Pump();
+        return root;
+    }
+
+    private static void Check(string theme, Action test) => UiThread.Run(() =>
+    {
+        UiThread.UseTheme(theme);
+        using var errors = new BindingErrors();
+        test();
+        Assert.Empty(errors.Messages);
+    });
+
+    private static void Save(Window window, FrameworkElement root, string name)
+    {
+        if (string.IsNullOrEmpty(Screenshots))
+        {
+            return;
+        }
+
+        var size = new Size(root.ActualWidth + root.Margin.Left + root.Margin.Right, root.ActualHeight + root.Margin.Top + root.Margin.Bottom);
+        var picture = new DrawingVisual();
+        using (var context = picture.RenderOpen())
+        {
+            context.DrawRectangle((Brush)window.FindResource("SolidBackgroundFillColorBaseBrush"), null, new Rect(size));
+            context.DrawRectangle(
+                new VisualBrush(root)
+                {
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    // Die Koordinaten des Pinsels enthalten den Versatz durch den Rand.
+                    Viewbox = new Rect((Point)VisualTreeHelper.GetOffset(root), root.RenderSize),
+                },
+                null, new Rect(root.Margin.Left, root.Margin.Top, root.ActualWidth, root.ActualHeight));
+        }
+
+        var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(picture);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory(Screenshots);
+        using var file = File.Create(Path.Combine(Screenshots, name + ".png"));
+        encoder.Save(file);
+    }
+
+    private sealed class BindingErrors : TraceListener, IDisposable
+    {
+        public List<string> Messages { get; } = [];
+
+        public BindingErrors()
+        {
+            PresentationTraceSources.DataBindingSource.Listeners.Add(this);
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        }
+
+        public override void Write(string? message)
+        {
+        }
+
+        public override void WriteLine(string? message) => Messages.Add(message ?? "");
+
+        protected override void Dispose(bool disposing)
+        {
+            PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
+            base.Dispose(disposing);
+        }
+    }
+}

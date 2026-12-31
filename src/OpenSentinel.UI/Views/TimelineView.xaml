@@ -1,0 +1,138 @@
+<UserControl x:Class="OpenSentinel.UI.Views.TimelineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="Zeitleiste" />
+
+    <WrapPanel DockPanel.Dock="Top">
+      <WrapPanel.InputBindings>
+        <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
+      </WrapPanel.InputBindings>
+      <ComboBox Width="180" Margin="0,0,12,6" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}"
+                AutomationProperties.Name="Zeitraum" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,12,6" Visibility="{Binding IsCustom, Converter={StaticResource Visible}}">
+        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Von" />
+        <TextBox Width="140" Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}"
+                 AutomationProperties.Name="Von, Datum und Uhrzeit" />
+        <TextBlock Margin="8,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="bis" />
+        <TextBox Width="140" Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}"
+                 AutomationProperties.Name="Bis, Datum und Uhrzeit" />
+      </StackPanel>
+      <TextBlock Margin="0,0,6,6" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Suche" />
+      <TextBox Width="220" Margin="0,0,12,6" MaxLength="200" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+               AutomationProperties.Name="Zeitleiste durchsuchen" />
+      <Button Margin="0,0,12,6" Content="Laden" Command="{Binding SearchCommand}" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding HasProcess, Converter={StaticResource Visible}}">
+        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding ProcessName}" />
+        <Button Content="Prozessfilter entfernen" Command="{Binding RemoveProcessCommand}" />
+      </StackPanel>
+    </WrapPanel>
+
+    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Kinds}" Focusable="False" Margin="0,0,0,4">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <CheckBox Margin="0,0,12,4" MinWidth="0" Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Margin="0,0,0,6"
+               Text="Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess, nicht hier." />
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding Message}" />
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" MinHeight="120" />
+        <RowDefinition Height="8" />
+        <RowDefinition Height="120" MinHeight="70" />
+      </Grid.RowDefinitions>
+
+      <ListView ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single"
+                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                ScrollViewer.CanContentScroll="True" AutomationProperties.Name="Ereignisse">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="Zeit" Width="145" DisplayMemberBinding="{Binding Time}" />
+            <GridViewColumn Header="Art" Width="130">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Kind}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="Programm" Width="130">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="Vorgang" Width="150">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Action}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="Ziel" Width="210">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Target}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="Einzelheiten" Width="130">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Detail}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="Zuordnung" Width="85" DisplayMemberBinding="{Binding Attribution}" />
+          </GridView>
+        </ListView.View>
+      </ListView>
+
+      <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
+                    ResizeDirection="Rows" AutomationProperties.Name="Höhe der Einzelheiten ändern" />
+
+      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="12,8">
+        <Grid>
+          <TextBlock Text="Eintrag auswählen, um den ganzen Text zu sehen.">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="Einzelheiten zum Ereignis"
+                        Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Heading}" Margin="0,0,0,4">
+                <Run Text="{Binding Selected.Time, Mode=OneWay}" />
+                <Run Text="·" />
+                <Run Text="{Binding Selected.Kind, Mode=OneWay}" />
+                <Run Text="·" />
+                <Run Text="{Binding Selected.Action, Mode=OneWay}" />
+              </TextBlock>
+              <TextBlock Style="{StaticResource Secondary}" Text="{Binding Selected.ProgramPath}" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding Selected.Target}" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding Selected.Detail}" />
+              <Button Margin="0,8,0,0" HorizontalAlignment="Left" Content="Warnung öffnen" Command="{Binding OpenAlertCommand}"
+                      Visibility="{Binding HasAlert, Converter={StaticResource Visible}}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

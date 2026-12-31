@@ -97,6 +97,11 @@ public sealed class SentinelClient : ISentinelClient, IDisposable
                 _ => throw Broken(null),
             };
         }
+        // Nicht der Aufrufer hat abgebrochen, sondern die Zeitgrenze.
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Broken(exception);
+        }
         finally
         {
             _gate.Release();

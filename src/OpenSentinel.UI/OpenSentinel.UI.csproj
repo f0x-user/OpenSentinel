@@ -2,10 +2,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSentinel.IntegrationTests" />
     <InternalsVisibleTo Include="OpenSentinel.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="H.NotifyIcon.Wpf" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />

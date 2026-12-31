@@ -1,0 +1,194 @@
+<UserControl x:Class="OpenSentinel.UI.Views.ProcessesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Access">
+      <StackPanel Margin="0,4">
+        <TextBlock Style="{StaticResource Body}" Text="{Binding Target}" />
+        <TextBlock Style="{StaticResource Secondary}">
+          <Run Text="{Binding Time, Mode=OneWay}" />
+          <Run Text="·" />
+          <Run Text="{Binding Actions, Mode=OneWay}" />
+          <Run Text="· Zuordnung" />
+          <Run Text="{Binding Quality, Mode=OneWay}" />
+        </TextBlock>
+      </StackPanel>
+    </DataTemplate>
+    <Style x:Key="DetailList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="Prozesse" />
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Margin="0,0,6,4" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Name, Pfad oder PID" />
+      <TextBox Width="260" Margin="0,0,12,4" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+               AutomationProperties.Name="Prozesse durchsuchen" />
+      <TextBlock Margin="0,0,12,4" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Summary}" />
+      <TextBlock Margin="0,0,0,4" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Message}" />
+    </WrapPanel>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="3*" MinHeight="140" />
+        <RowDefinition Height="8" />
+        <RowDefinition Height="2*" MinHeight="150" />
+      </Grid.RowDefinitions>
+
+      <ListView x:Name="Tree" ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single"
+                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                ScrollViewer.CanContentScroll="True" PreviewKeyDown="OnTreeKeyDown" AutomationProperties.Name="Prozessbaum">
+        <ListView.View>
+          <GridView AllowsColumnReorder="False">
+            <GridViewColumn Header="Name" Width="340">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <DockPanel>
+                    <FrameworkElement Width="{Binding Indent}" />
+                    <ToggleButton Width="22" Height="22" Padding="0" Margin="0,0,4,0" Focusable="False"
+                                  IsChecked="{Binding IsExpanded}" AutomationProperties.Name="Unterprozesse ein- oder ausklappen">
+                      <ToggleButton.Style>
+                        <!-- Nur ein Zeichen ohne Fläche, wie in einem Baum. -->
+                        <Style TargetType="ToggleButton">
+                          <Setter Property="Template">
+                            <Setter.Value>
+                              <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="Transparent">
+                                  <TextBlock x:Name="Arrow" Text="▸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                  <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Arrow" Property="Text" Value="▾" />
+                                  </Trigger>
+                                </ControlTemplate.Triggers>
+                              </ControlTemplate>
+                            </Setter.Value>
+                          </Setter>
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasChildren}" Value="False">
+                              <Setter Property="Visibility" Value="Hidden" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </ToggleButton.Style>
+                    </ToggleButton>
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Path}" />
+                  </DockPanel>
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+            <GridViewColumn Header="PID" Width="70" DisplayMemberBinding="{Binding Pid}" />
+            <GridViewColumn Header="Erhöht" Width="70" DisplayMemberBinding="{Binding Elevated}" />
+            <GridViewColumn Header="Signatur" Width="110" DisplayMemberBinding="{Binding Signature}" />
+            <GridViewColumn Header="Unterzeichner" Width="240">
+              <GridViewColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Signer}" />
+                </DataTemplate>
+              </GridViewColumn.CellTemplate>
+            </GridViewColumn>
+          </GridView>
+        </ListView.View>
+      </ListView>
+
+      <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
+                    ResizeDirection="Rows" AutomationProperties.Name="Höhe der Einzelheiten ändern" />
+
+      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="12,8">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Body}" Text="{Binding DetailMessage}" />
+          <Grid>
+            <TextBlock Style="{StaticResource Secondary}" Text="Prozess auswählen, um Einzelheiten zu sehen."
+                       Visibility="{Binding HasNoDetail, Converter={StaticResource Visible}}" />
+            <DockPanel Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="In Zeitleiste zeigen" Command="{Binding ShowInTimelineCommand}" />
+                <Button DockPanel.Dock="Right" Content="Aktualisieren" Command="{Binding ReloadCommand}" />
+                <TextBlock VerticalAlignment="Center" FontSize="16" Style="{StaticResource Heading}" Margin="0"
+                           Text="{Binding Detail.Title}" />
+              </DockPanel>
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}"
+                         Text="Es gibt ältere Einträge, die hier nicht gezeigt werden."
+                         Visibility="{Binding Detail.IsTruncated, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+              <TabControl>
+                <TabItem Header="Allgemein">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True">
+                    <ItemsControl ItemsSource="{Binding Detail.Facts}" Focusable="False">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="140" />
+                              <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Label}" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource Body}" Text="{Binding Value}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Verbindungen">
+                  <ListBox Style="{StaticResource DetailList}" ItemsSource="{Binding Detail.Connections}"
+                           AutomationProperties.Name="Verbindungen">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,4">
+                          <TextBlock Style="{StaticResource Body}">
+                            <Run Text="{Binding Protocol, Mode=OneWay}" />
+                            <Run Text="{Binding Remote, Mode=OneWay}" />
+                            <Run Text="{Binding Host, Mode=OneWay}" />
+                          </TextBlock>
+                          <TextBlock Style="{StaticResource Secondary}">
+                            <Run Text="{Binding Time, Mode=OneWay}" />
+                            <Run Text="·" />
+                            <Run Text="{Binding Traffic, Mode=OneWay}" />
+                            <Run Text="· Zuordnung" />
+                            <Run Text="{Binding Quality, Mode=OneWay}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </TabItem>
+                <TabItem Header="DNS">
+                  <ListBox Style="{StaticResource DetailList}" ItemsSource="{Binding Detail.DnsQueries}"
+                           AutomationProperties.Name="DNS-Anfragen">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,4">
+                          <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" />
+                          <TextBlock Style="{StaticResource Secondary}" Text="{Binding Result}" />
+                          <TextBlock Style="{StaticResource Secondary}">
+                            <Run Text="{Binding Time, Mode=OneWay}" />
+                            <Run Text="· Anzahl" />
+                            <Run Text="{Binding Count, Mode=OneWay}" />
+                            <Run Text="· Zuordnung" />
+                            <Run Text="{Binding Quality, Mode=OneWay}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </TabItem>
+                <TabItem Header="Dateien">
+                  <ListBox Style="{StaticResource DetailList}" ItemsSource="{Binding Detail.Files}"
+                           ItemTemplate="{StaticResource Access}" AutomationProperties.Name="Dateizugriffe" />
+                </TabItem>
+                <TabItem Header="Registry">
+                  <ListBox Style="{StaticResource DetailList}" ItemsSource="{Binding Detail.Registry}"
+                           ItemTemplate="{StaticResource Access}" AutomationProperties.Name="Registry-Zugriffe" />
+                </TabItem>
+              </TabControl>
+            </DockPanel>
+          </Grid>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>
