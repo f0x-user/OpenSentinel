@@ -119,11 +119,11 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| P1 | Tests mit Adminrechten auf dem Stand von Phase 6 | 6 |
-| P2 | Dienst mit Adminrechten auf dem Stand von Phase 6, mit eingerichteter Pipe unter dem geschützten Namen | 6 |
+| P1 | Tests mit Adminrechten auf Windows 11 auf dem Stand von Phase 6 (in der CI auf Windows Server bestanden) | 6 |
+| P2 | Dienst mit Adminrechten auf dem Stand von Phase 6, mit eingerichteter Pipe, unter normaler Nutzung | 6 |
 | P3 | Oberfläche ohne Adminrechte am laufenden Dienst: Anzeige, Hinweis, Popup, Bestätigen | 6 |
 
-P1 bis P3 stehen aus, weil in Phase 6 keine Administratorrechte zur Verfügung standen.
+P1 bis P3 stehen aus, weil in Phase 6 auf dem Entwicklungssystem keine Administratorrechte zur Verfügung standen.
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
@@ -170,6 +170,7 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 | Prüfung | Ergebnis |
 |---|---|
 | Pipe unter dem geschützten Präfix anlegen | ohne Adminrechte verweigert |
+| Ganzer Dienst mit Adminrechten, Zugriff über die geschützte Pipe (nur CI, Windows Server) | Stand und Prozessliste kommen an |
 | Zugriff eines nicht eingetragenen Benutzers | verweigert |
 | Zugriff über SMB (Rechnername und 127.0.0.1) | verweigert; ohne `PIPE_REJECT_REMOTE_CLIENTS` kam der Zugriff über den Rechnernamen durch |
 | Weitere Instanz der Pipe durch den berechtigten Benutzer | verweigert |

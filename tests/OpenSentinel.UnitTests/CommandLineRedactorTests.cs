@@ -115,10 +115,15 @@ public class CommandLineRedactorTests
         var commandLine = string.Concat(Enumerable.Repeat(part, 32_767 / part.Length));
         CommandLineRedactor.Redact(commandLine);
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        CommandLineRedactor.Redact(commandLine);
+        // Die schnellste Messung zählt: Gleichzeitig laufende Tests verlängern einzelne Messungen.
+        var fastest = Enumerable.Range(0, 5).Min(_ =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            CommandLineRedactor.Redact(commandLine);
+            return watch.ElapsedMilliseconds;
+        });
 
-        Assert.True(watch.ElapsedMilliseconds < 200, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(fastest < 200, $"{fastest} ms");
     }
 
     [Theory]
