@@ -38,7 +38,7 @@ Die Oberfläche läuft mit normalen Rechten. Der Dienst gibt seine Daten nur an 
 
 Ohne Eintrag legt der Dienst keinen Zugang an, und die Oberfläche meldet „Keine Verbindung zum Dienst“. Gruppen und eingebaute Konten erhalten nie Zugang.
 
-- **Schließen** blendet das Fenster nur aus. **Beenden** geht über das Menü im Infobereich.
+- **Minimieren** und **Schließen** blenden das Fenster aus, es bleibt das Symbol im Infobereich. Windows 11 zeigt es eventuell erst hinter dem Pfeil „Ausgeblendete Symbole“. **Beenden** geht über das Menü im Infobereich.
 - `OpenSentinel.UI.exe --tray` startet ausgeblendet. Der Autostart lässt sich in den Einstellungen einschalten und ist anfangs aus.
 - **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. Die Hinweise erscheinen nur, wenn Benachrichtigungen in Windows eingeschaltet sind (Einstellungen → System → Benachrichtigungen) und „Nicht stören“ aus ist.
 - **Als gesehen bestätigen** löscht nichts. Steigt die Stufe später, gilt die Warnung wieder als offen.
@@ -57,11 +57,13 @@ Die Datei `opensentinel.json` liegt neben der Programmdatei; Vorlage ist `config
 | `MaxTotalSizeMB` | 1024 | 100–102400 |
 | `MaxLogFileSizeMB` | 50 | 1–1024, höchstens `MaxTotalSizeMB` |
 
+`MaxTotalSizeMB` begrenzt Datenbank und Archive zusammen. `MaxLogFileSizeMB` begrenzt eine einzelne Archivdatei; wirksam ist höchstens ein Zwanzigstel von `MaxTotalSizeMB`.
+
 | Schlüssel unter `OpenSentinel:PacketCapture` | Standard | Erlaubt |
 |---|---|---|
 | `Enabled` | false | true/false |
 
-Die Werte werden geprüft. `RetentionDays`, `PacketCaptureRetentionHours` und `MaxTotalSizeMB` wirken bereits; `MaxLogFileSizeMB` noch nicht. Bei ungültigen Werten, falschen Datentypen oder unbekannten Schlüsseln in diesen Abschnitten nennt der Dienst den Fehler und beendet sich mit Exit-Code 1.
+Die Werte werden geprüft. Bei ungültigen Werten, falschen Datentypen oder unbekannten Schlüsseln in diesen Abschnitten nennt der Dienst den Fehler und beendet sich mit Exit-Code 1.
 
 | Schlüssel unter `OpenSentinel:Analysis` | Standard | Erlaubt |
 |---|---|---|
@@ -73,6 +75,19 @@ Die Werte werden geprüft. `RetentionDays`, `PacketCaptureRetentionHours` und `M
 | `AllowedUserSid` | leer (kein Zugang) | SID genau eines Benutzerkontos |
 
 Mit `AllowedSha256` vertraut der Benutzer einem Programm anhand seiner Prüfsumme. Der Dienst nennt die Anzahl beim Start im Protokoll. Das ist eine bewusste Ausnahme, keine Empfehlung; sie gilt nur für genau diese Datei.
+
+## Archive lesen
+
+Reicht `MaxTotalSizeMB` nicht für den ganzen Zeitraum, verschiebt der Dienst die ältesten Einträge in Dateien wie `archive-2026-12-31-000001.jsonl.gz` im Datenordner. Jede Zeile ist ein JSON-Objekt: `table` nennt die Tabelle, die übrigen Felder heißen wie deren Spalten, Zeiten stehen in UTC. Die Zahlen für Kategorien und Zustände erklärt die [README der Speicherkomponente](../src/OpenSentinel.Storage/README.md). Zum Entpacken eignet sich ein gzip-fähiges Programm wie 7-Zip oder PowerShell **7** mit Administratorrechten. **Nicht die Windows PowerShell 5.1:** Sie liest ohne Fehlermeldung nur den Anfang jeder Datei.
+
+```powershell
+$gzip = New-Object IO.Compression.GZipStream ([IO.File]::OpenRead("C:\ProgramData\OpenSentinel\archive-2026-12-31-000001.jsonl.gz")), ([IO.Compression.CompressionMode]::Decompress)
+$reader = New-Object IO.StreamReader $gzip
+while ($null -ne ($line = $reader.ReadLine())) { $line | ConvertFrom-Json }
+$reader.Dispose()
+```
+
+Archive nicht an ungeschützte Orte kopieren: Sie zeigen, welche Programme, Dateien und Verbindungen benutzt wurden.
 
 ## Optionaler Paketmitschnitt
 

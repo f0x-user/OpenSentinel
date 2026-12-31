@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
@@ -10,7 +11,7 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    internal const int SchemaVersion = 6;
+    internal const int SchemaVersion = 7;
 
     // Archive bekommen höchstens diesen Anteil der Größengrenze, eine Datei höchstens ein Fünftel davon.
     private const int ArchiveShare = 4;
@@ -53,7 +54,7 @@ public sealed partial class ProcessStore : IDisposable
         {
             _connection.Open();
             Initialize();
-            Maintain();
+            Maintain(TimeSpan.Zero);
         }
         catch (SqliteException exception)
         {
@@ -88,31 +89,45 @@ public sealed partial class ProcessStore : IDisposable
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(gaps);
 
+        var watch = Stopwatch.StartNew();
         using (var transaction = _connection.BeginTransaction())
         {
-            SaveProcesses(processes, transaction);
-            foreach (var gap in gaps)
+            var committed = false;
+            try
             {
-                using var command = Command(
-                    "INSERT INTO monitoring_gaps (time, kind, count, text, end_time, source) VALUES ($time, $kind, $count, $text, $end, $source)",
-                    transaction,
-                    ("$time", gap.TimeUtc.ToFileTimeUtc()),
-                    ("$kind", (int)gap.Kind),
-                    ("$count", gap.Count),
-                    ("$text", gap.Text),
-                    ("$end", gap.EndUtc?.ToFileTimeUtc()),
-                    ("$source", (int)gap.Source));
-                command.ExecuteNonQuery();
-            }
+                SaveProcesses(processes, transaction);
+                foreach (var gap in gaps)
+                {
+                    using var command = Command(
+                        "INSERT INTO monitoring_gaps (time, kind, count, text, end_time, source) VALUES ($time, $kind, $count, $text, $end, $source)",
+                        transaction,
+                        ("$time", gap.TimeUtc.ToFileTimeUtc()),
+                        ("$kind", (int)gap.Kind),
+                        ("$count", gap.Count),
+                        ("$text", gap.Text),
+                        ("$end", gap.EndUtc?.ToFileTimeUtc()),
+                        ("$source", (int)gap.Source));
+                    command.ExecuteNonQuery();
+                }
 
-            SaveActivities(files ?? [], registry ?? [], transaction);
-            SaveNetwork(connections ?? [], dns ?? [], transaction);
-            SavePackets(packets ?? [], packetFlows ?? [], transaction);
-            SaveAlerts(alerts ?? [], baseline ?? [], transaction);
-            transaction.Commit();
+                SaveActivities(files ?? [], registry ?? [], transaction);
+                SaveNetwork(connections ?? [], dns ?? [], transaction);
+                SavePackets(packets ?? [], packetFlows ?? [], transaction);
+                SaveAlerts(alerts ?? [], baseline ?? [], transaction);
+                transaction.Commit();
+                committed = true;
+            }
+            finally
+            {
+                if (!committed)
+                {
+                    _files?.Forget();
+                    _registry?.Forget();
+                }
+            }
         }
 
-        Maintain();
+        Maintain(watch.Elapsed);
     }
 
     /// <summary>Schließt Datensätze ohne Ende, deren Prozess nicht mehr läuft. Der Exitcode bleibt unbekannt.</summary>
@@ -214,8 +229,8 @@ public sealed partial class ProcessStore : IDisposable
 
     public void Dispose()
     {
-        _fileUpsert?.Dispose();
-        _registryUpsert?.Dispose();
+        _files?.Dispose();
+        _registry?.Dispose();
         _connectionUpsert?.Dispose();
         _dnsUpsert?.Dispose();
         _packetInsert?.Dispose();
@@ -278,7 +293,12 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema5(transaction);
         }
 
-        MigrateToSchema6(transaction);
+        if (version < 6)
+        {
+            MigrateToSchema6(transaction);
+        }
+
+        MigrateToSchema7(transaction);
         transaction.Commit();
     }
 

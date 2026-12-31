@@ -1,10 +1,12 @@
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
+using SQLitePCL;
 
 namespace OpenSentinel.Storage;
 
-// Aktivitäten ab Schema 2. Zeilen mit gleichem Schlüssel werden addiert.
+// Aktivitäten ab Schema 2. Zeilen mit gleichem Schlüssel werden addiert, solange sie zu den zuletzt geschriebenen gehören.
 public sealed partial class ProcessStore
 {
     // Spalten in der Reihenfolge des Schlüssels; „created“ ist 0, wenn kein Prozess bekannt ist.
@@ -19,8 +21,8 @@ public sealed partial class ProcessStore
     private static readonly string[] RegistryCounterColumns =
         ["opens", "creates", "deletes", "set_values", "delete_values", "read_values", "denied", "failed", "not_found"];
 
-    private SqliteCommand? _fileUpsert;
-    private SqliteCommand? _registryUpsert;
+    private ActivityWriter? _files;
+    private ActivityWriter? _registry;
 
     public IReadOnlyList<FileActivity> ReadFileActivity() => ReadFileActivity(_connection, "");
 
@@ -103,17 +105,55 @@ public sealed partial class ProcessStore
             """;
     }
 
+    // Der frühere eindeutige Index enthielt den ganzen Pfad: Bei vielen verschiedenen Dateien lag jede Zeile auf einer
+    // anderen Seite, Schreiben und Löschen kosteten ein Vielfaches. Ohne ihn wird angehängt und am Stück gelöscht.
+    private void MigrateToSchema7(SqliteTransaction transaction)
+    {
+        foreach (var (table, counters) in new[] { ("file_activity", FileCounterColumns), ("registry_activity", RegistryCounterColumns) })
+        {
+            var columns = $"id, {KeyColumns}, category, {string.Join(", ", counters)}";
+            using var command = Command(
+                $"""
+                DROP INDEX {table}_minute;
+                ALTER TABLE {table} RENAME TO {table}_old;
+                CREATE TABLE {table} (
+                    id INTEGER PRIMARY KEY,
+                    pid INTEGER NOT NULL,
+                    created INTEGER NOT NULL,
+                    minute INTEGER NOT NULL,
+                    path TEXT NOT NULL COLLATE NOCASE,
+                    new_path TEXT NOT NULL COLLATE NOCASE,
+                    value_name TEXT NOT NULL COLLATE NOCASE,
+                    attribution INTEGER NOT NULL,
+                    summary INTEGER NOT NULL,
+                    category INTEGER NOT NULL,
+                    {string.Join(", ", counters.Select(column => $"{column} INTEGER NOT NULL"))}
+                );
+                INSERT INTO {table} ({columns}) SELECT {columns} FROM {table}_old ORDER BY id;
+                DROP TABLE {table}_old;
+                CREATE INDEX {table}_minute ON {table} (minute);
+                CREATE INDEX {table}_process ON {table} (pid, created, minute);
+                """,
+                transaction);
+            // Bei einer vollen Datenbank dauert das länger als die übliche Zeitgrenze.
+            command.CommandTimeout = 0;
+            command.ExecuteNonQuery();
+        }
+
+        using var version = Command("PRAGMA user_version = 7", transaction);
+        version.ExecuteNonQuery();
+    }
+
     private void SaveActivities(
         IReadOnlyCollection<FileActivity> files, IReadOnlyCollection<RegistryActivity> registry, SqliteTransaction transaction)
     {
         // Vorbereitete Befehle werden wiederverwendet, sonst reicht der Durchsatz nicht.
         if (files.Count > 0)
         {
-            _fileUpsert ??= Upsert("file_activity", FileCounterColumns);
-            _fileUpsert.Transaction = transaction;
+            _files ??= new ActivityWriter(_connection, "file_activity", FileCounterColumns);
             foreach (var (key, category, c) in files)
             {
-                Execute(_fileUpsert, key, (int)category,
+                _files.Add(transaction, key, (int)category,
                     [c.Opens, c.Reads, c.BytesRead, c.Writes, c.BytesWritten, c.Creates, c.Overwrites,
                         c.AttributeChanges, c.Deletes, c.Renames, c.Denied, c.Failed, c.NotFound]);
             }
@@ -121,16 +161,86 @@ public sealed partial class ProcessStore
 
         if (registry.Count > 0)
         {
-            _registryUpsert ??= Upsert("registry_activity", RegistryCounterColumns);
-            _registryUpsert.Transaction = transaction;
+            _registry ??= new ActivityWriter(_connection, "registry_activity", RegistryCounterColumns);
             foreach (var (key, category, c) in registry)
             {
-                Execute(_registryUpsert, key, (int)category,
+                _registry.Add(transaction, key, (int)category,
                     [c.Opens, c.Creates, c.Deletes, c.SetValues, c.DeleteValues, c.ReadValues, c.Denied, c.Failed, c.NotFound]);
             }
         }
+    }
 
-        static void Execute(SqliteCommand command, ActivityKey key, int category, ReadOnlySpan<long> counters)
+    /// <summary>
+    /// Fügt Zeilen an und addiert auf eine Zeile gleichen Schlüssels, solange sie zu den zuletzt geschriebenen gehört.
+    /// Danach, etwa nach einem Neustart, entsteht für dieselbe Minute eine zweite Zeile mit dem Rest.
+    /// </summary>
+    private sealed class ActivityWriter : IDisposable
+    {
+        private const int MaxRecent = 50_000;
+
+        private readonly SqliteConnection _connection;
+        private readonly SqliteCommand _insert;
+        private readonly SqliteCommand _update;
+        private BoundedMap<ActivityKey, long> _recent = new(MaxRecent, KeyComparer.Instance);
+
+        public ActivityWriter(SqliteConnection connection, string table, string[] counters)
+        {
+            _connection = connection;
+            string[] columns = [.. KeyColumns.Split(", "), "category", .. counters];
+            _insert = Create(
+                $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", columns.Select(column => "$" + column))})",
+                columns);
+            // Der Vergleich über die Nummer hinaus schützt davor, dass sie nach dem Löschen neu vergeben wurde.
+            _update = Create(
+                $"""
+                UPDATE {table} SET category = MAX(category, $category),
+                    {string.Join(", ", counters.Select(column => $"{column} = {column} + ${column}"))}
+                WHERE id = $id AND {string.Join(" AND ", KeyColumns.Split(", ").Select(column => $"{column} = ${column}"))}
+                """,
+                [.. columns, "id"]);
+        }
+
+        /// <summary>Nach einer zurückgenommenen Transaktion stimmen die gemerkten Nummern nicht mehr.</summary>
+        public void Forget() => _recent = new(MaxRecent, KeyComparer.Instance);
+
+        public void Add(SqliteTransaction transaction, ActivityKey key, int category, ReadOnlySpan<long> counters)
+        {
+            if (_recent.TryGetValue(key, out var id))
+            {
+                Bind(_update, key, category, counters);
+                _update.Parameters[^1].Value = id;
+                _update.Transaction = transaction;
+                if (_update.ExecuteNonQuery() > 0)
+                {
+                    return;
+                }
+            }
+
+            Bind(_insert, key, category, counters);
+            _insert.Transaction = transaction;
+            _insert.ExecuteNonQuery();
+            _recent.Set(key, raw.sqlite3_last_insert_rowid(_connection.Handle), out _);
+        }
+
+        public void Dispose()
+        {
+            _insert.Dispose();
+            _update.Dispose();
+        }
+
+        private SqliteCommand Create(string sql, string[] parameters)
+        {
+            var command = _connection.CreateCommand();
+            command.CommandText = sql;
+            foreach (var name in parameters)
+            {
+                command.Parameters.Add(new SqliteParameter { ParameterName = "$" + name });
+            }
+
+            return command;
+        }
+
+        private static void Bind(SqliteCommand command, ActivityKey key, int category, ReadOnlySpan<long> counters)
         {
             var parameters = command.Parameters;
             parameters[0].Value = key.ProcessId;
@@ -146,28 +256,26 @@ public sealed partial class ProcessStore
             {
                 parameters[9 + i].Value = counters[i];
             }
-
-            command.ExecuteNonQuery();
         }
     }
 
-    private SqliteCommand Upsert(string table, string[] counters)
+    // Wie die Spalten: Groß- und Kleinschreibung zählt nicht.
+    private sealed class KeyComparer : IEqualityComparer<ActivityKey>
     {
-        string[] columns = [.. KeyColumns.Split(", "), "category", .. counters];
-        var command = _connection.CreateCommand();
-        command.CommandText =
-            $"""
-            INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", columns.Select(column => "$" + column))})
-            ON CONFLICT ({KeyColumns}) DO UPDATE SET
-                category = MAX(category, excluded.category),
-                {string.Join(", ", counters.Select(column => $"{column} = {column} + excluded.{column}"))}
-            """;
-        foreach (var column in columns)
-        {
-            command.Parameters.Add(new SqliteParameter { ParameterName = "$" + column });
-        }
+        public static readonly KeyComparer Instance = new();
 
-        return command;
+        public bool Equals(ActivityKey? x, ActivityKey? y) =>
+            x is null || y is null ? ReferenceEquals(x, y) : Normalize(x) == Normalize(y)
+                && Same(x.Path, y.Path) && Same(x.NewPath, y.NewPath) && Same(x.ValueName, y.ValueName);
+
+        public int GetHashCode(ActivityKey key) => HashCode.Combine(
+            key.ProcessId, key.MinuteUtc, key.Attribution, key.IsSummary, Hash(key.Path), Hash(key.NewPath), Hash(key.ValueName));
+
+        private static ActivityKey Normalize(ActivityKey key) => key with { Path = "", NewPath = "", ValueName = "" };
+
+        private static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
+        private static int Hash(string text) => StringComparer.OrdinalIgnoreCase.GetHashCode(text);
     }
 
     private static List<T> Read<T>(

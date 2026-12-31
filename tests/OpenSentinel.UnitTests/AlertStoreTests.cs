@@ -127,7 +127,7 @@ public sealed class AlertStoreTests : IDisposable
         store.Save([], [], alerts: [Alert(RiskLevel.High)], baseline: [Entry("a", Now)]);
         Assert.Single(store.ReadAlerts());
         Assert.Single(store.ReadBaseline());
-        Assert.Equal(6L, Execute("PRAGMA user_version"));
+        Assert.Equal(7L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

@@ -63,7 +63,8 @@ public sealed partial class ProcessStore
         }
     }
 
-    private void Maintain()
+    /// <param name="saving">Wie lange das Speichern davor dauerte.</param>
+    private void Maintain(TimeSpan saving)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         // Getrennt: Scheitert die Aufbewahrung, gilt die Größengrenze trotzdem.
@@ -80,7 +81,7 @@ public sealed partial class ProcessStore
                 RetentionStep(now, NormalBudget);
             }
         });
-        MaintenanceError = Attempt(EnforceSizeLimit) ?? retention;
+        MaintenanceError = Attempt(() => EnforceSizeLimit(saving)) ?? retention;
 
         static string? Attempt(Action action)
         {
@@ -141,13 +142,15 @@ public sealed partial class ProcessStore
     /// Hält Datenbank, Begleitdateien und Archive zusammen unter der Grenze. Ein Teil bleibt frei, damit auch der
     /// nächste Stapel und das Schreibprotokoll hineinpassen.
     /// </summary>
-    private void EnforceSizeLimit()
+    private void EnforceSizeLimit(TimeSpan saving)
     {
         var reserve = Math.Min(_maxBytes * 3 / 20, MaxReserve);
         var urgent = TotalSize() > _maxBytes;
         // Liest gerade jemand, bleibt das Schreibprotokoll stehen; dann würde Verkleinern es nur vergrößern.
         var canShrink = !urgent || Checkpoint();
+        // Verdrängen geht schneller als Einfügen: Mit derselben Zeit hält es auch bei großen Stapeln Schritt.
         var budget = urgent ? UrgentBudget : NormalBudget;
+        budget = budget > saving ? budget : saving;
         var watch = Stopwatch.StartNew();
 
         LimitArchives();

@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 6. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Stand: Phase 7. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 
@@ -37,7 +37,7 @@ Stand: Phase 6. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T13 | Untergeschobene `wpcap.dll` läuft mit den Rechten des Dienstes | Laden nur mit absolutem Pfad aus `System32\Npcap` |
 | T14 | Paketflut verdeckt einzelne Pakete | Flüsse zählen alles, eigene Grenze für Pakete mit DNS- oder TLS-Namen |
 | T15 | Ein Ablauf wird auf mehrere Programme verteilt oder über lange Zeit gestreckt, damit keine Kette entsteht | Vorgänge über Eltern-Kind-Beziehung und Archivübergabe; umbenannte Werkzeuge über die Versionsressource erkannt. **Restrisiko:** Archivübergaben über mehr als 10 Minuten |
-| T16 | Viele Warnungen verdrängen ältere oder überfluten das Protokoll | Obergrenzen je Stufe, Lückeneintrag bei Löschung, Meldungen je Warnung gedrosselt. **Restrisiko:** Ältere Warnungen können verschwinden |
+| T16 | Viele Warnungen verdrängen ältere oder überfluten das Protokoll | Obergrenzen je Stufe, Lückeneintrag bei Löschung, Meldungen je Warnung gedrosselt. Ab Hoch weichen bestätigte vor offenen und zuerst das Programm mit den meisten. **Restrisiko:** Bei wechselnden Programmpfaden können ältere Warnungen verschwinden |
 | T17 | Ein vertrauenswürdiges Programm wird mitgestartet oder abgewartet, um eine Warnung zu senken | Herabstufung nur, wenn alle beteiligten Programme vertraut sind und die Belege noch vorliegen |
 | T18 | Eine Prüfsummen-Ausnahme erweitert die Bewertung unbemerkt | Nur vollständige SHA-256-Werte; Ausnahmen werden beim Start im Protokoll gezählt. **Restrisiko:** Nutzer trägt den Wert eines fremden Programms ein |
 | T19 | Namen oder Pfade täuschen oder gelangen ins Protokoll | Protokoll ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt |
@@ -46,3 +46,4 @@ Stand: Phase 6. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T22 | Programm belegt alle Verbindungen, sendet teure Abfragen oder trennt sofort wieder, um die Oberfläche auszusperren | Zeitgrenzen, höchstens 4 Verbindungen, Abbruch langer Abfragen, Ersatz einzelner Instanzen; die Überwachung läuft unabhängig davon. **Restrisiko:** Programme unter dem Benutzerkonto können die Oberfläche behindern |
 | T23 | Programm bestätigt Warnungen, damit sie nicht auffallen | Bestätigen löscht nichts, gilt nur bis zur gesehenen Stufe und steht im Ereignisprotokoll (1604). **Restrisiko:** Die Warnung gilt als gesehen, obwohl der Benutzer sie nicht kennt |
 | T24 | Flut von Bestätigungen oder falschen Nachrichten füllt das Protokoll oder hält die Überwachung auf | höchstens 5 Bestätigungen je Durchlauf, jede nur einmal protokolliert, Abweisungen höchstens einmal je Minute |
+| T25 | Ein Programm erzeugt Massen an Ereignissen, damit seine Spuren wegen der Größengrenze gelöscht werden | Verdrängtes geht zuerst ins komprimierte Archiv, jeder Verlust steht mit Zeitraum in der Zeitleiste, offene Warnungen ab Hoch bleiben. **Restrisiko:** Bei sehr langer Flut werden auch die ältesten Archive gelöscht |

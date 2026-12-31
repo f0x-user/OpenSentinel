@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 6. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 7. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -31,7 +31,9 @@ Stand: Phase 6. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Geladene Module werden bewertet, aber nicht gespeichert | umgesetzt |
 | Protokoll der Analyse ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt | umgesetzt |
 | Ausnahmen per Prüfsumme nur mit vollständigem SHA-256 | umgesetzt |
-| Warnungsspeicher mit festen Obergrenzen und Aufbewahrung | umgesetzt |
+| Warnungsspeicher mit festen Obergrenzen und Aufbewahrung; offene Warnungen ab Hoch weichen zuletzt | umgesetzt |
+| Größengrenze für alle Daten zusammen, Verdrängtes wird vermerkt | umgesetzt |
+| Archive im geschützten Datenordner, nur mit bereits geschwärzten Werten aus der Datenbank, gleiche Aufbewahrungsfrist | umgesetzt |
 | Lesen über `alerts` ändert keine Daten | umgesetzt |
 | Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle auf beiden Seiten | umgesetzt, durch Tests gesichert |
 | Ohne eingetragenen Benutzer keine Pipe | umgesetzt |

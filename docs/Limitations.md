@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 6). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 7). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -51,7 +51,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Sammelzeilen** nennen keine Pfade. Wer nur liest und dabei in den Windows- und Programmordnern bleibt, ist nur an der Anzahl erkennbar, außer bei erkannten Zugangsdaten.
 - **Kategorien** beruhen auf Pfad und Dateiname. Umbenannte, ungewöhnlich abgelegte oder über kurze 8.3-Namen geöffnete Zugangsdaten werden nicht als solche erkannt. Ein Obsidian-Vault wird erst erkannt, nachdem ein Zugriff auf dessen Ordner `.obsidian` gesehen wurde.
 - **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
-- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann werden die ältesten Aktivitäten gelöscht. Feinere Regeln folgen in Phase 7.
+- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung-phase-7).
 
 ### Netzwerküberwachung (Phase 4)
 
@@ -83,7 +83,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Befehlsmuster:** Erkannt werden nur `certutil` mit `-urlcache`, PowerShell mit kodiertem Befehl und PowerShell mit verstecktem Fenster und Download. Andere Befehle bleiben unbewertet.
 - **Defender:** Änderungen an Windows Defender über WMI erscheinen als Änderung durch `MsMpEng`.
 - **Größe:** Ein Vorgang umfasst höchstens 5000 Prozesse; darüber hinausgehende fehlen in der Bewertung.
-- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen. Das wird mit einem Lückeneintrag festgehalten.
+- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen, siehe [Speicherverwaltung](#speicherverwaltung-phase-7).
 - **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
 - **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
 
@@ -99,6 +99,17 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
 - **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
 - **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre ([Decisions.md](Decisions.md#10-ergänzungen-aus-phase-6)). Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
+
+### Speicherverwaltung (Phase 7)
+
+- **Archive sind nicht in der Oberfläche durchsuchbar.** Sie zeigt nur die Lücke mit Zeitraum. Lesen lassen sie sich als Administrator, siehe [Installation.md](Installation.md#archive-lesen). Windows PowerShell 5.1 liest ohne Meldung nur den ersten Block einer Datei.
+- **Bei anhaltend hoher Last** reicht der Verlauf kürzer zurück als `RetentionDays`. Ist auch das Archiv voll, wird das älteste Archiv gelöscht.
+- **Aufbewahrung in Archiven** gilt tageweise: Einträge können bis zu einen Tag länger liegen.
+- **Doppelte Einträge:** Nach einem Absturz im falschen Augenblick steht ein Block in Archiv und Datenbank. Eine lange ruhende Verbindung kann archiviert sein und mit ihren Gesamtzahlen erneut erscheinen. Bytes aus beiden Quellen daher nicht einfach addieren.
+- **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
+- **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
+- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank und dauert bei großen Dateien länger.
+- **Kurzes Überschreiten** ist möglich, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
 
 ## 3. Projektrisiken
 

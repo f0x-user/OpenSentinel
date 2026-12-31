@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 6). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, eine einfache Ablage und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 7). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, die Ablage mit Archiven und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -114,9 +114,12 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 ## 7. Speicher
 
 - `%ProgramData%\OpenSentinel\`, Zugriff nur für SYSTEM und Administratoren.
-- SQLite im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
+- SQLite (Schema 7) im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
+- **Größengrenze:** `MaxTotalSizeMB` gilt für Datenbank, `-wal`, `-shm` und Archive zusammen. Wird es eng, wandern die ältesten Ereignisse und beendeten Prozesse in Archive und verschwinden aus der Datenbank. Frei gewordener Platz wird wiederverwendet und bei Bedarf zurückgegeben.
+- **Archive:** `archive-JJJJ-MM-TT-NNNNNN.jsonl.gz`, je Datei ein UTC-Tag, zusammen höchstens ein Viertel der Grenze. Darüber wird die älteste Datei gelöscht. Pakete werden nicht archiviert, sondern gelöscht.
+- **Vermerke:** Verdrängtes und Gelöschtes steht als Überwachungslücke in der Zeitleiste, mit Anzahl und Zeitraum.
 - Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
-- Bereinigung läuft über denselben Schreiber und kollidiert dadurch nicht mit offenen Transaktionen.
+- Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht. Begründungen in [Decisions.md](Decisions.md#11-ergänzungen-aus-phase-7).
 
 ## 8. Sicherheit und Datenschutz
 
@@ -189,4 +192,4 @@ Begrenzungen senken die Stufe:
 
 **Ausgabe:** Warnungen stehen in `alerts` mit Zeitleiste, Einschränkungen und Kennung. Im Ereignisprotokoll erscheinen neue Warnungen ab Mittel und Anstiege; die Protokolltexte enthalten keine Pfade. Eine Warnung wird vorübergehend zurückgehalten, bis die Frist abgelaufen ist, und dann mit ihrem Stand gemeldet.
 
-**Speicher:** Warnungen bleiben für Stufe Hoch und Kritisch 365 Tage, sonst `RetentionDays`. Es gibt höchstens 2000 Warnungen unter Hoch und 5000 ab Hoch sowie einen Anteil der Größengrenze (1/20 bzw. 1/5, mindestens 5 MiB). Eine Zeitleiste ist auf etwa 64 KiB begrenzt. Wird eine Obergrenze überschritten, werden die ältesten Warnungen gelöscht und ein Lückeneintrag vermerkt.
+**Speicher:** Warnungen bleiben für Stufe Hoch und Kritisch 365 Tage, sonst `RetentionDays`. Es gibt höchstens 2000 Warnungen unter Hoch und 5000 ab Hoch sowie einen Anteil der Größengrenze (1/20 bzw. 1/5, mindestens 5 MiB). Eine Zeitleiste ist auf etwa 64 KiB begrenzt. Unter Hoch gehen beim Überschreiten die ältesten. Ab Hoch gehen zuerst bestätigte; offene verlieren zunächst nur ihre Zeitleiste und werden erst über der Höchstzahl gelöscht, zuerst beim Programm mit den meisten. Beides wird als Lücke vermerkt.

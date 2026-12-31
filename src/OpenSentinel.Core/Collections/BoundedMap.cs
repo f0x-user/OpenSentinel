@@ -6,10 +6,10 @@ namespace OpenSentinel.Core.Collections;
 /// Begrenzte Zuordnung. Ist sie voll, wird der am längsten nicht neu gesetzte Eintrag verdrängt.
 /// Nicht threadsicher.
 /// </summary>
-public sealed class BoundedMap<TKey, TValue>(int capacity)
+public sealed class BoundedMap<TKey, TValue>(int capacity, IEqualityComparer<TKey>? comparer = null)
     where TKey : notnull
 {
-    private readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value)>> _nodes = [];
+    private readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value)>> _nodes = new(comparer);
     private readonly LinkedList<(TKey Key, TValue Value)> _order = new();
 
     public int Count => _nodes.Count;

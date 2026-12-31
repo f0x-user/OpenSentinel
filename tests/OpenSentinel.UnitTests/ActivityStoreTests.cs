@@ -34,6 +34,34 @@ public sealed class ActivityStoreTests : IDisposable
     }
 
     [Fact]
+    public void After_reopening_a_known_key_gets_a_second_row_and_no_count_is_lost()
+    {
+        var file = new FileActivity(Key(@"C:\a.txt") with { MinuteUtc = DateTime.UtcNow }, FileCategory.Document, new FileCounters { Writes = 1 });
+        using (var store = Open())
+        {
+            store.Save([], [], [file]);
+        }
+
+        using var reopened = Open();
+        reopened.Save([], [], [file]);
+        reopened.Save([], [], [file]);
+
+        Assert.Equal([1L, 2L], reopened.ReadFileActivity().Select(row => row.Counters.Writes).Order());
+    }
+
+    [Fact]
+    public void Rolled_back_save_leaves_no_trace_for_the_next_one()
+    {
+        var file = new FileActivity(Key(@"C:\a.txt"), FileCategory.Document, new FileCounters { Writes = 1 });
+        using var store = Open();
+
+        Assert.ThrowsAny<Exception>(() => store.Save([], [], [file, null!]));
+        store.Save([], [], [file]);
+
+        Assert.Equal(file, Assert.Single(store.ReadFileActivity()));
+    }
+
+    [Fact]
     public void All_counters_and_key_parts_are_stored()
     {
         using var store = Open();

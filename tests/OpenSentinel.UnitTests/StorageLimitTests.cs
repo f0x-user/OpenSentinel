@@ -111,6 +111,18 @@ public sealed class StorageLimitTests : IDisposable
     }
 
     [Fact]
+    public void Size_limit_holds_when_each_save_brings_more_than_the_reserve()
+    {
+        const long limit = 15 * MiB;
+        using var store = Open(limit);
+        for (var round = 0; round < 5; round++)
+        {
+            SaveRows(store, round * 10_000, 10_000, Now, Readable);
+            Assert.True(FolderBytes() <= limit, $"Runde {round}: {FolderBytes()} Byte");
+        }
+    }
+
+    [Fact]
     public void Archive_share_is_at_most_a_quarter_after_every_save()
     {
         const long limit = 2 * MiB;
@@ -197,7 +209,7 @@ public sealed class StorageLimitTests : IDisposable
             Assert.Equivalent(alert, Assert.Single(store.ReadAlerts()), strict: true);
         }
 
-        Assert.Equal(6L, Scalar("PRAGMA user_version"));
+        Assert.Equal(7L, Scalar("PRAGMA user_version"));
         Assert.Equal("blob", Scalar("SELECT typeof(details) FROM alerts"));
         Assert.Equal(before, Snapshot());
         Assert.Equivalent(alert, Assert.Single(AlertReader.Read(_temp.Path)), strict: true);
