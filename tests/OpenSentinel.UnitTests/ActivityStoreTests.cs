@@ -95,11 +95,11 @@ public sealed class ActivityStoreTests : IDisposable
     }
 
     [Fact]
-    public void Size_limit_removes_old_activities_before_processes_and_gaps()
+    public void Size_limit_removes_old_activities_before_newer_processes_and_gaps()
     {
         const long limit = 2 * 1024 * 1024;
         using var store = new ProcessStore(_temp.Path, limit, 100_000, TimeProvider.System);
-        var process = new ProcessInfo { Key = new ProcessKey(1, Now), EndedUtc = Now };
+        var process = new ProcessInfo { Key = new ProcessKey(1, Now), EndedUtc = Now.AddMinutes(8) };
         store.Save([process], [new MonitoringGap(Now, GapKind.EventsLost, 1, "Text")]);
 
         for (var batch = 0; batch < 8; batch++)
@@ -118,7 +118,9 @@ public sealed class ActivityStoreTests : IDisposable
         }
 
         Assert.Single(store.ReadProcesses());
-        Assert.Single(store.ReadGaps());
+        var gaps = store.ReadGaps();
+        Assert.Single(gaps, gap => gap.Kind == GapKind.EventsLost);
+        Assert.Equal([GapSource.File, GapSource.Registry], gaps.Where(gap => gap.Kind == GapKind.DataArchived).Select(gap => gap.Source).Order());
         var files = store.ReadFileActivity();
         Assert.Contains(files, file => file.Key.MinuteUtc == Now.AddMinutes(7));
         Assert.DoesNotContain(files, file => file.Key.MinuteUtc == Now);

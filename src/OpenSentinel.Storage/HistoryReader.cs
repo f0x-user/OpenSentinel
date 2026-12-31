@@ -26,7 +26,7 @@ public sealed class HistoryReader : IDisposable
     // Unterbricht spätestens nach so vielen Schritten der Datenbank zur Prüfung der Zeit.
     private const int StepsPerCheck = 10_000;
 
-    private readonly string _path;
+    private readonly string _directory;
     private readonly SqliteConnection _connection;
 
     // Hält den Rückruf am Leben, solange die Verbindung ihn aufrufen kann.
@@ -35,9 +35,9 @@ public sealed class HistoryReader : IDisposable
     /// <param name="directory">Ordner einer vorhandenen Datenbank.</param>
     public HistoryReader(string directory, TimeSpan timeLimit)
     {
-        _path = Path.Combine(directory, ProcessStore.FileName);
+        _directory = directory;
         _connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = _path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, ProcessStore.FileName), Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         var end = Environment.TickCount64 + (long)timeLimit.TotalMilliseconds;
         _expired = _ => Environment.TickCount64 > end ? 1 : 0;
         try
@@ -69,7 +69,7 @@ public sealed class HistoryReader : IDisposable
             (int)Scalar("SELECT COUNT(*) FROM monitoring_gaps WHERE time >= $from", ("$from", nowUtc.AddDays(-1).ToFileTimeUtc())),
             counts,
             Revision(),
-            Size(_path) + Size(_path + "-wal"));
+            StorageFiles.Size(_directory));
     });
 
     public ProcessesResponse ReadRunningProcesses() => Guard(() =>
@@ -212,7 +212,7 @@ public sealed class HistoryReader : IDisposable
         {
             throw new TimeoutException("Die Abfrage dauerte zu lange.", exception);
         }
-        catch (Exception exception) when (exception is SqliteException or JsonException or FormatException)
+        catch (Exception exception) when (exception is SqliteException or JsonException or FormatException or InvalidDataException)
         {
             throw new StorageException($"Die Datenbank kann nicht gelesen werden: {exception.Message}", exception);
         }
@@ -229,8 +229,6 @@ public sealed class HistoryReader : IDisposable
 
     private static Core.Activity.ActivityKey Shorten(Core.Activity.ActivityKey key) =>
         key with { Path = Shorten(key.Path)!, NewPath = Shorten(key.NewPath)!, ValueName = Shorten(key.ValueName)! };
-
-    private static long Size(string path) => new FileInfo(path) is { Exists: true } file ? file.Length : 0;
 
     private SqliteCommand Command(string sql, params (string Name, object? Value)[] parameters) =>
         ProcessStore.Command(_connection, sql, null, parameters);

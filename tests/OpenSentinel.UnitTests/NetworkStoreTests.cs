@@ -86,7 +86,7 @@ public sealed class NetworkStoreTests : IDisposable
     {
         const long limit = 2 * 1024 * 1024;
         using var store = new ProcessStore(_temp.Path, limit, 100_000, TimeProvider.System);
-        var process = new ProcessInfo { Key = new ProcessKey(1, Now), EndedUtc = Now };
+        var process = new ProcessInfo { Key = new ProcessKey(1, Now), EndedUtc = Now.AddMinutes(8) };
         store.Save([process], []);
 
         for (var batch = 0; batch < 8; batch++)
@@ -158,7 +158,7 @@ public sealed class NetworkStoreTests : IDisposable
         Assert.Empty(store.ReadPacketFlows());
         Assert.Empty(store.ReadAlerts());
         Assert.Empty(store.ReadBaseline());
-        Assert.Equal(5L, Execute("PRAGMA user_version"));
+        Assert.Equal(6L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

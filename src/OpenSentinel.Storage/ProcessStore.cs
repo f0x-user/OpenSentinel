@@ -10,9 +10,11 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    internal const int SchemaVersion = 5;
-    private const int DeleteBatch = 100;
-    private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
+    internal const int SchemaVersion = 6;
+
+    // Archive bekommen höchstens diesen Anteil der Größengrenze, eine Datei höchstens ein Fünftel davon.
+    private const int ArchiveShare = 4;
+    private const int MinArchiveFiles = 5;
 
     private readonly SqliteConnection _connection;
     private readonly string _path;
@@ -21,10 +23,10 @@ public sealed partial class ProcessStore : IDisposable
     private readonly TimeSpan _packetRetention;
     private readonly int _maxPacketRows;
     private readonly TimeProvider _time;
-    private DateTime _nextRetention;
 
     public ProcessStore(string directory, StorageOptions options, TimeProvider time)
-        : this(directory, options.MaxTotalSizeMB * 1024L * 1024L, options.RetentionDays, time, options.PacketCaptureRetentionHours)
+        : this(directory, options.MaxTotalSizeMB * 1024L * 1024L, options.RetentionDays, time,
+            options.PacketCaptureRetentionHours, maxArchiveFileBytes: options.MaxLogFileSizeMB * 1024L * 1024L)
     {
     }
 
@@ -34,7 +36,8 @@ public sealed partial class ProcessStore : IDisposable
         int retentionDays,
         TimeProvider time,
         int packetRetentionHours = 24,
-        int maxPacketRows = MaxPacketRows)
+        int maxPacketRows = MaxPacketRows,
+        long maxArchiveFileBytes = 50 * 1024 * 1024)
     {
         _packetRetention = TimeSpan.FromHours(packetRetentionHours);
         _maxPacketRows = maxPacketRows;
@@ -42,14 +45,15 @@ public sealed partial class ProcessStore : IDisposable
         _maxBytes = maxBytes;
         _retention = TimeSpan.FromDays(retentionDays);
         _time = time;
+        _maxArchiveBytes = maxBytes / ArchiveShare;
+        _archive = new EventArchive(directory, Math.Min(maxArchiveFileBytes, _maxArchiveBytes / MinArchiveFiles));
         // Ohne Verbindungspool wird die Datei beim Freigeben wirklich geschlossen.
         _connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString());
         try
         {
             _connection.Open();
             Initialize();
-            ApplyRetention(_time.GetUtcNow().UtcDateTime);
-            EnforceSizeLimit();
+            Maintain();
         }
         catch (SqliteException exception)
         {
@@ -65,6 +69,10 @@ public sealed partial class ProcessStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// Speichert alles oder nichts. Danach folgt ein Schritt der Bereinigung; scheitert er, steht der Grund in
+    /// <see cref="MaintenanceError"/>.
+    /// </summary>
     public void Save(
         IReadOnlyCollection<ProcessInfo> processes,
         IReadOnlyCollection<MonitoringGap> gaps,
@@ -104,17 +112,7 @@ public sealed partial class ProcessStore : IDisposable
             transaction.Commit();
         }
 
-        var now = _time.GetUtcNow().UtcDateTime;
-        if (now >= _nextRetention)
-        {
-            ApplyRetention(now);
-        }
-        else if (now >= _nextPacketRetention)
-        {
-            DeleteExpiredPackets(now);
-        }
-
-        EnforceSizeLimit();
+        Maintain();
     }
 
     /// <summary>Schließt Datensätze ohne Ende, deren Prozess nicht mehr läuft. Der Exitcode bleibt unbekannt.</summary>
@@ -149,22 +147,6 @@ public sealed partial class ProcessStore : IDisposable
 
         transaction.Commit();
         return close.Count;
-    }
-
-    /// <summary>Löscht Aktivitäten, beendete Prozesse und Lücken jenseits der Aufbewahrungszeit.</summary>
-    public void ApplyRetention(DateTime nowUtc)
-    {
-        var cutoff = (nowUtc - _retention).ToFileTimeUtc();
-        Execute("DELETE FROM file_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM registry_activity WHERE minute < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM connections WHERE last < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM dns_queries WHERE minute < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
-        DeleteExpiredPackets(nowUtc);
-        ApplyAlertRetention(nowUtc);
-        ApplyConfigurationRetention(nowUtc);
-        _nextRetention = nowUtc + RetentionInterval;
     }
 
     public IReadOnlyList<ProcessInfo> ReadProcesses()
@@ -259,6 +241,9 @@ public sealed partial class ProcessStore : IDisposable
 
         Execute("PRAGMA journal_mode = WAL");
         Execute("PRAGMA synchronous = NORMAL");
+        Execute("PRAGMA cache_size = -16384");
+        // Sonst behält das Schreibprotokoll nach einer Spitze seine Größe.
+        Execute("PRAGMA journal_size_limit = 8388608");
         if (version == SchemaVersion)
         {
             return;
@@ -286,7 +271,12 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema4(transaction);
         }
 
-        MigrateToSchema5(transaction);
+        if (version < 5)
+        {
+            MigrateToSchema5(transaction);
+        }
+
+        MigrateToSchema6(transaction);
         transaction.Commit();
     }
 
@@ -378,56 +368,6 @@ public sealed partial class ProcessStore : IDisposable
                 ("$confirmed", process.Inspection?.ImageConfirmed));
             command.ExecuteNonQuery();
         }
-    }
-
-    private void EnforceSizeLimit()
-    {
-        if (FileSize() <= _maxBytes)
-        {
-            return;
-        }
-
-        Execute("PRAGMA wal_checkpoint(TRUNCATE)");
-        if (FileSize() <= _maxBytes)
-        {
-            return;
-        }
-
-        var target = _maxBytes / 10 * 9;
-        while ((Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size") > target)
-        {
-            // Vor allem anderen der Paketmitschnitt.
-            if (DeleteOldestPackets() > 0)
-            {
-                continue;
-            }
-
-            // Dann die ältesten Aktivitäten. Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein
-            // beendeter Prozess mehr übrig ist.
-            if (DeleteOldestActivities() > 0)
-            {
-                continue;
-            }
-
-            var deleted = Execute(
-                "DELETE FROM processes WHERE rowid IN (SELECT rowid FROM processes WHERE ended IS NOT NULL ORDER BY ended LIMIT $limit)",
-                ("$limit", DeleteBatch));
-            if (deleted == 0
-                && Execute("DELETE FROM monitoring_gaps WHERE id IN (SELECT id FROM monitoring_gaps ORDER BY time LIMIT $limit)", ("$limit", DeleteBatch)) == 0)
-            {
-                break;
-            }
-        }
-
-        Execute("PRAGMA incremental_vacuum");
-        Execute("PRAGMA wal_checkpoint(TRUNCATE)");
-    }
-
-    private long FileSize()
-    {
-        var database = new FileInfo(_path);
-        var log = new FileInfo(_path + "-wal");
-        return (database.Exists ? database.Length : 0) + (log.Exists ? log.Length : 0);
     }
 
     // Alle Zeilen lesen: incremental_vacuum gibt sonst nur eine Seite frei.

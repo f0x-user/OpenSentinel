@@ -7,8 +7,6 @@ namespace OpenSentinel.Storage;
 // Aktivitäten ab Schema 2. Zeilen mit gleichem Schlüssel werden addiert.
 public sealed partial class ProcessStore
 {
-    private const int ActivityDeleteBatch = 1000;
-
     // Spalten in der Reihenfolge des Schlüssels; „created“ ist 0, wenn kein Prozess bekannt ist.
     private const string KeyColumns = "pid, created, minute, path, new_path, value_name, attribution, summary";
 
@@ -208,19 +206,4 @@ public sealed partial class ProcessStore
     // Ohne eigene Sortierung im Filter die älteste Zeile zuerst.
     private static string Ordered(string filter, string time) =>
         filter.Contains("ORDER BY", StringComparison.Ordinal) ? filter : $"{filter} ORDER BY {time}, id";
-
-    // Aus der Tabelle mit dem ältesten Eintrag; leere Tabellen stehen am Ende.
-    private int DeleteOldestActivities()
-    {
-        var (table, time) = new[]
-        {
-            (Table: "file_activity", Time: "minute"),
-            (Table: "registry_activity", Time: "minute"),
-            (Table: "connections", Time: "last"),
-            (Table: "dns_queries", Time: "minute"),
-        }.MinBy(entry => Scalar($"SELECT IFNULL(MIN({entry.Time}), 9223372036854775807) FROM {entry.Table}"));
-        return Execute(
-            $"DELETE FROM {table} WHERE id IN (SELECT id FROM {table} ORDER BY {time}, id LIMIT $limit)",
-            ("$limit", ActivityDeleteBatch));
-    }
 }

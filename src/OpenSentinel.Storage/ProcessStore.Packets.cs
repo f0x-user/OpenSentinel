@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Processes;
@@ -8,7 +9,6 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore
 {
     private const int MaxPacketRows = 500_000;
-    private const int PacketDeleteBatch = 1000;
     // Die Aufbewahrung ist in Stunden angegeben, darum häufiger als bei den übrigen Daten.
     private static readonly TimeSpan PacketRetentionInterval = TimeSpan.FromMinutes(1);
 
@@ -114,11 +114,17 @@ public sealed partial class ProcessStore
             }
 
             // Zeilennummern wachsen mit jeder Zeile; alles unterhalb des Fensters ist zu alt. Ohne Zählen.
+            var first = Oldest(Packets[0], transaction);
             using var trim = Command(
                 "DELETE FROM packets WHERE id <= (SELECT MAX(id) FROM packets) - $limit",
                 transaction,
                 ("$limit", _maxPacketRows));
-            trim.ExecuteNonQuery();
+            if (trim.ExecuteNonQuery() is > 0 and var trimmed)
+            {
+                NoteLoss(
+                    GapKind.DataDeleted, GapSource.Packets, DeletedText, trimmed, DateTime.FromFileTimeUtc(first!.Value),
+                    DateTime.FromFileTimeUtc(Oldest(Packets[0], transaction)!.Value), transaction);
+            }
         }
 
         if (flows.Count > 0)
@@ -150,24 +156,16 @@ public sealed partial class ProcessStore
         }
     }
 
-    private void DeleteExpiredPackets(DateTime nowUtc)
+    private bool DeleteExpiredPackets(DateTime nowUtc, TimeSpan budget)
     {
-        var cutoff = (nowUtc - _packetRetention).ToFileTimeUtc();
-        Execute("DELETE FROM packets WHERE time < $cutoff", ("$cutoff", cutoff));
-        Execute("DELETE FROM packet_flows WHERE minute < $cutoff", ("$cutoff", cutoff));
-        _nextPacketRetention = nowUtc + PacketRetentionInterval;
-    }
+        var watch = Stopwatch.StartNew();
+        if (!Array.TrueForAll(Packets, table => DeleteExpired(table, nowUtc - _packetRetention, watch, budget)))
+        {
+            return false;
+        }
 
-    // Erst einzelne Pakete, dann Flüsse.
-    private int DeleteOldestPackets()
-    {
-        var deleted = Execute(
-            "DELETE FROM packets WHERE id IN (SELECT id FROM packets ORDER BY id LIMIT $limit)", ("$limit", PacketDeleteBatch));
-        return deleted > 0
-            ? deleted
-            : Execute(
-                "DELETE FROM packet_flows WHERE id IN (SELECT id FROM packet_flows ORDER BY minute, id LIMIT $limit)",
-                ("$limit", PacketDeleteBatch));
+        _nextPacketRetention = nowUtc + PacketRetentionInterval;
+        return true;
     }
 
     private SqliteCommand Prepared(string table, string columns, string conflict)

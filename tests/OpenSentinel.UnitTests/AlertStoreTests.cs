@@ -35,8 +35,16 @@ public sealed class AlertStoreTests : IDisposable
             Now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 15, null, path, path, [.. Enumerable.Repeat(path, 20)], 20,
             path, null, AttributionQuality.Exact);
         var high = Alert(RiskLevel.High) with { LastUtc = Now.AddHours(-1) };
-        var low = Enumerable.Range(0, 120)
-            .Select(i => Alert(RiskLevel.Low) with { LastUtc = Now.AddSeconds(i), Program = path, Steps = [.. Enumerable.Repeat(step, 80)] })
+        // Zufällige Texte, denn gleiche würden auf fast nichts komprimiert.
+        var random = new Random(1);
+        string Text() => random.GetString("abcdefghijklmnopqrstuvwxyzäöüß0123456789", 2000);
+        var low = Enumerable.Range(0, 400)
+            .Select(i => Alert(RiskLevel.Low) with
+            {
+                LastUtc = Now.AddSeconds(i),
+                Program = path,
+                Steps = [.. Enumerable.Range(0, 80).Select(_ => step with { Text = Text(), Target = Text() })],
+            })
             .ToArray();
 
         store.Save([], [], alerts: [high, .. low]);
@@ -119,7 +127,7 @@ public sealed class AlertStoreTests : IDisposable
         store.Save([], [], alerts: [Alert(RiskLevel.High)], baseline: [Entry("a", Now)]);
         Assert.Single(store.ReadAlerts());
         Assert.Single(store.ReadBaseline());
-        Assert.Equal(5L, Execute("PRAGMA user_version"));
+        Assert.Equal(6L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

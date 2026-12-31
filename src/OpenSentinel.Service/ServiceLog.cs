@@ -47,6 +47,9 @@ internal static partial class ServiceLog
     [LoggerMessage(EventId = 1309, Level = LogLevel.Warning, Message = "Die Verhaltensanalyse brauchte {Milliseconds} ms je Auswertung.")]
     public static partial void SlowAnalysis(ILogger logger, long milliseconds);
 
+    [LoggerMessage(EventId = 1310, Level = LogLevel.Error, Message = "Die Speicherbereinigung ist gescheitert und wird wiederholt, die Größengrenze kann vorübergehend überschritten werden: {Reason}")]
+    public static partial void MaintenanceFailed(ILogger logger, string reason);
+
     // Das Protokoll können auch normale Benutzer lesen: keine Pfade, Ziele oder Programmnamen.
     [LoggerMessage(EventId = 1600, Message = "Warnung ({Stufe}): {Title}. Kennung {Id}. Einzelheiten mit „OpenSentinel.Service.exe alerts“ als Administrator.")]
     public static partial void AlertRaised(ILogger logger, LogLevel level, string stufe, string title, Guid id);

@@ -28,7 +28,7 @@ public static class AlertReader
 
             return version < ProcessStore.AlertSchemaVersion ? [] : ProcessStore.ReadAlerts(connection);
         }
-        catch (Exception exception) when (exception is SqliteException or JsonException or FormatException)
+        catch (Exception exception) when (exception is SqliteException or JsonException or FormatException or InvalidDataException)
         {
             throw new StorageException($"Datenbank „{path}“ kann nicht gelesen werden: {exception.Message}", exception);
         }

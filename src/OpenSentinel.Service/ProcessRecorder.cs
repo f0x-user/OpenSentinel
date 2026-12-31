@@ -43,6 +43,7 @@ internal sealed class ProcessRecorder(
     private DateTime? _rundownRequested;
     private bool _openRecordsClosed;
     private bool _storageFailed;
+    private bool _maintenanceFailed;
 
     public void BeginRundown(DateTime nowUtc)
     {
@@ -230,6 +231,13 @@ internal sealed class ProcessRecorder(
         {
             _unsavedAlerts.Clear();
             _unsavedBaseline.Clear();
+            // Wie bei Speicherfehlern nur einmal je Störung melden.
+            if (store.MaintenanceError is { } error && !_maintenanceFailed)
+            {
+                ServiceLog.MaintenanceFailed(logger, error);
+            }
+
+            _maintenanceFailed = store.MaintenanceError is not null;
         }
 
         // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt. Warnungen und Lernstand

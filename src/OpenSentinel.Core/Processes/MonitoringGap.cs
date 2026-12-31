@@ -13,6 +13,12 @@ public enum GapKind
 
     /// <summary>Die Verhaltensanalyse ist ausgefallen; die Überwachung selbst lief weiter.</summary>
     AnalysisFailed,
+
+    /// <summary>Ältere Daten stehen wegen der Größengrenze nur noch im Archiv.</summary>
+    DataArchived,
+
+    /// <summary>Ältere Daten wurden wegen einer Obergrenze gelöscht.</summary>
+    DataDeleted,
 }
 
 /// <summary>Welche Überwachung von einer Lücke betroffen ist.</summary>

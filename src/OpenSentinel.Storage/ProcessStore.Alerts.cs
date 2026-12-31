@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -22,7 +23,8 @@ internal sealed record AlertDetails(IReadOnlyList<AlertStep> Steps, IReadOnlyLis
 [JsonSerializable(typeof(AlertDetails))]
 internal sealed partial class AlertJson : JsonSerializerContext;
 
-// Warnungen und Lernstand ab Schema 4. Die Größengrenze löscht sie nicht, stattdessen gelten eigene Obergrenzen.
+// Warnungen und Lernstand ab Schema 4, Einzelheiten seit Schema 6 komprimiert. Die Größengrenze löscht sie nicht,
+// stattdessen gelten eigene Obergrenzen.
 public sealed partial class ProcessStore
 {
     internal const int AlertSchemaVersion = 4;
@@ -45,6 +47,8 @@ public sealed partial class ProcessStore
     private const int LowAlertShare = 20;
     private const int HighAlertShare = 5;
     private const long MinAlertBytes = 5 * 1024 * 1024;
+
+    private const string TimelineRemoved = "Die Zeitleiste wurde entfernt, weil zu viele schwere Warnungen offen sind.";
 
     private const string AlertColumns =
         "id, created, first, last, level, confidence, score, title, pid, process_created, program, reason, occurrences, details";
@@ -99,8 +103,7 @@ public sealed partial class ProcessStore
         var result = new List<Alert>();
         while (reader.Read())
         {
-            var details = JsonSerializer.Deserialize(reader.GetString(13), AlertJson.Default.AlertDetails)
-                ?? throw new JsonException("Warnung ohne Zeitleiste.");
+            var details = Deserialize(reader.GetValue(13));
             result.Add(new Alert(
                 Guid.Parse(reader.GetString(0)),
                 DateTime.FromFileTimeUtc(reader.GetInt64(1)),
@@ -196,60 +199,126 @@ public sealed partial class ProcessStore
         }
     }
 
-    // Älteste zuerst, getrennt nach unter „hoch“ und ab „hoch“: Viele kleine verdrängen keine schweren.
-    private void LimitAlerts(SqliteTransaction? transaction)
+    /// <summary>
+    /// Getrennt nach unter „hoch“ und ab „hoch“: Viele kleine verdrängen keine schweren. Unter „hoch“ gehen die ältesten.
+    /// Ab „hoch“ gehen zuerst bestätigte. Offene verlieren vorher nur ihre Zeitleiste und werden erst jenseits der
+    /// Höchstzahl gelöscht, beginnend beim Programm mit den meisten: Eine Flut verdrängt so zuerst sich selbst.
+    /// </summary>
+    private void LimitAlerts(SqliteTransaction transaction)
     {
-        var deleted = 0;
-        foreach (var (condition, limit, share) in new[]
-        {
-            ("level < $high", MaxLowAlerts, LowAlertShare),
-            ("level >= $high", MaxHighAlerts, HighAlertShare),
-        })
-        {
-            using var command = Command(
-                $"""
-                DELETE FROM alerts WHERE id IN (SELECT id FROM (
-                    SELECT id,
-                        ROW_NUMBER() OVER (ORDER BY last DESC, id) AS number,
-                        SUM(octet_length(details)) OVER (ORDER BY last DESC, id ROWS UNBOUNDED PRECEDING) AS bytes
-                    FROM alerts WHERE {condition})
-                WHERE number > $limit OR bytes > $bytes)
-                """,
-                transaction,
-                ("$high", (int)RiskLevel.High),
-                ("$limit", limit),
-                ("$bytes", Math.Max(_maxBytes / share, MinAlertBytes)));
-            deleted += command.ExecuteNonQuery();
-        }
+        const string Low = "ORDER BY last DESC, id";
+        const string High = "ORDER BY acknowledged IS NOT NULL, IIF(acknowledged IS NULL, place, 0), last DESC, id";
+        (string, object?)[] parameters =
+        [
+            ("$high", (int)RiskLevel.High),
+            ("$lowCount", MaxLowAlerts),
+            ("$lowBytes", Math.Max(_maxBytes / LowAlertShare, MinAlertBytes)),
+            ("$highCount", MaxHighAlerts),
+            ("$highBytes", Math.Max(_maxBytes / HighAlertShare, MinAlertBytes)),
+            ("$stub", Compress(new AlertDetails([], [TimelineRemoved]))),
+        ];
+        var deleted = Run(
+            $"DELETE FROM alerts WHERE id IN (SELECT id FROM ({Ranked("level < $high", Low)}) WHERE number > $lowCount OR bytes > $lowBytes)");
+        var severe = Ranked("level >= $high", High);
+        deleted += Run(
+            $"DELETE FROM alerts WHERE id IN (SELECT id FROM ({severe}) WHERE number > $highCount OR (acknowledged IS NOT NULL AND bytes > $highBytes))");
+        var stripped = Run(
+            $"UPDATE alerts SET details = $stub WHERE octet_length(details) > octet_length($stub) AND id IN (SELECT id FROM ({severe}) WHERE bytes > $highBytes)");
 
         if (deleted > 0)
         {
-            using var gap = Command(
-                "INSERT INTO monitoring_gaps (time, kind, count, text, source) VALUES ($time, $kind, $count, $text, $source)",
-                transaction,
-                ("$time", _time.GetUtcNow().UtcDateTime.ToFileTimeUtc()),
-                ("$kind", (int)GapKind.StateEvicted),
-                ("$count", deleted),
-                ("$text", "Ältere Warnungen wurden wegen der Obergrenze gelöscht."),
-                ("$source", (int)GapSource.Process));
-            gap.ExecuteNonQuery();
+            NoteLoss(GapKind.StateEvicted, GapSource.Process, "Ältere Warnungen wurden wegen der Obergrenze gelöscht.", deleted, null, null, transaction);
+        }
+
+        if (stripped > 0)
+        {
+            NoteLoss(GapKind.StateEvicted, GapSource.Process, "Zeitleisten offener Warnungen wurden wegen der Obergrenze entfernt.", stripped, null, null, transaction);
+        }
+
+        static string Ranked(string condition, string order) =>
+            $"""
+            SELECT id, acknowledged, ROW_NUMBER() OVER ({order}) AS number,
+                SUM(octet_length(details)) OVER ({order} ROWS UNBOUNDED PRECEDING) AS bytes
+            FROM (SELECT id, last, acknowledged, details,
+                ROW_NUMBER() OVER (PARTITION BY acknowledged IS NULL, program ORDER BY last DESC, id) AS place
+                FROM alerts WHERE {condition})
+            """;
+
+        int Run(string sql)
+        {
+            using var command = Command(sql, transaction, parameters);
+            return command.ExecuteNonQuery();
         }
     }
 
-    private static string Serialize(Alert alert)
+    // Einzelheiten als gzip: rund ein Zehntel des Platzes. Bis Schema 5 stand dort das JSON selbst.
+    private void MigrateToSchema6(SqliteTransaction transaction)
     {
-        var json = "";
+        var details = new List<(string Id, string Json)>();
+        using (var select = Command("SELECT id, details FROM alerts WHERE typeof(details) = 'text'", transaction))
+        using (var reader = select.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                details.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        foreach (var (id, json) in details)
+        {
+            using var update = Command(
+                "UPDATE alerts SET details = $details WHERE id = $id", transaction,
+                ("$details", Compress(Encoding.UTF8.GetBytes(json))), ("$id", id));
+            update.ExecuteNonQuery();
+        }
+
+        using var version = Command("PRAGMA user_version = 6", transaction);
+        version.ExecuteNonQuery();
+    }
+
+    private static byte[] Serialize(Alert alert)
+    {
+        byte[] json = [];
         foreach (var (text, files) in DetailLimits)
         {
             var steps = alert.Steps.Select(step => Shorten(step, text, files)).ToArray();
-            json = JsonSerializer.Serialize(new AlertDetails(steps, alert.Caveats), Json.AlertDetails);
-            if (Encoding.UTF8.GetByteCount(json) <= MaxDetailBytes)
+            json = JsonSerializer.SerializeToUtf8Bytes(new AlertDetails(steps, alert.Caveats), Json.AlertDetails);
+            if (json.Length <= MaxDetailBytes)
             {
                 break;
             }
         }
 
-        return json;
+        return Compress(json);
+    }
+
+    private static byte[] Compress(AlertDetails details) => Compress(JsonSerializer.SerializeToUtf8Bytes(details, Json.AlertDetails));
+
+    private static byte[] Compress(byte[] json)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Optimal))
+        {
+            gzip.Write(json);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static AlertDetails Deserialize(object stored)
+    {
+        AlertDetails? details;
+        if (stored is byte[] compressed)
+        {
+            using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
+            details = JsonSerializer.Deserialize(gzip, AlertJson.Default.AlertDetails);
+        }
+        else
+        {
+            details = JsonSerializer.Deserialize((string)stored, AlertJson.Default.AlertDetails);
+        }
+
+        return details ?? throw new JsonException("Warnung ohne Zeitleiste.");
     }
 
     private static AlertStep Shorten(AlertStep step, int text, int files) => step with
@@ -269,7 +338,11 @@ public sealed partial class ProcessStore
             ("$high", (int)RiskLevel.High),
             ("$cutoff", (nowUtc - _retention).ToFileTimeUtc()),
             ("$highCutoff", (nowUtc - TimeSpan.FromDays(HighAlertRetentionDays)).ToFileTimeUtc()));
-        LimitAlerts(null);
+        using (var transaction = _connection.BeginTransaction())
+        {
+            LimitAlerts(transaction);
+            transaction.Commit();
+        }
 
         // Der erste Start bleibt, sonst begänne die Lernzeit von vorn.
         Execute(

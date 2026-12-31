@@ -1,0 +1,352 @@
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using OpenSentinel.Core.Processes;
+
+namespace OpenSentinel.Storage;
+
+// Aufbewahrung und Größengrenze. Läuft nach dem Speichern im selben Thread, in kleinen Schritten mit Zeitgrenze:
+// So hält sie die Überwachung nicht auf, und keine offene Transaktion ist betroffen.
+public sealed partial class ProcessStore
+{
+    private const int DeleteBatch = 2000;
+    private const long MaxReserve = 64 * 1024 * 1024;
+    private const int VacuumPages = 1024;
+    private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan NormalBudget = TimeSpan.FromMilliseconds(100);
+
+    // Nur solange die Grenze überschritten ist, etwa nachdem sie gesenkt wurde.
+    private static readonly TimeSpan UrgentBudget = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan NoteInterval = TimeSpan.FromHours(1);
+
+    private const string ArchivedText = "Ältere Einträge wurden wegen der Größengrenze ins Archiv verschoben.";
+    private const string DeletedText = "Ältere Einträge wurden wegen einer Obergrenze gelöscht.";
+    private const string ArchiveDeletedText = "Alte Archivdateien wurden wegen der Größengrenze gelöscht.";
+    private const string NotArchivedText = "Ältere Einträge wurden wegen der Größengrenze gelöscht, das Archiv ist nicht beschreibbar.";
+
+    private static readonly Aged[] Packets =
+        [new("packets", "time", GapSource.Packets), new("packet_flows", "minute", GapSource.Packets)];
+
+    private static readonly Aged[] Events =
+    [
+        new("file_activity", "minute", GapSource.File),
+        new("registry_activity", "minute", GapSource.Registry),
+        new("connections", "last", GapSource.Network),
+        new("dns_queries", "minute", GapSource.Network),
+        // Nur beendete: „ended“ fehlt bei laufenden. Ihre Aktivitäten sind älter und gehen deshalb vorher.
+        new("processes", "ended", GapSource.Process),
+    ];
+
+    private static readonly Aged Gaps = new("monitoring_gaps", "time", GapSource.Process);
+
+    private static readonly HashSet<string> TimeColumns = ["created", "parent_created", "minute", "first", "last", "started", "ended"];
+
+    private static readonly JsonWriterOptions ArchiveJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly Dictionary<(GapKind, GapSource, string), (long Id, DateTime Until)> _notes = [];
+    private readonly EventArchive _archive;
+    private readonly long _maxArchiveBytes;
+    private DateTime _nextRetention;
+
+    /// <summary>Warum die letzte Bereinigung scheiterte. Das Gespeicherte ist davon nicht betroffen.</summary>
+    public string? MaintenanceError { get; private set; }
+
+    /// <summary>Löscht alles jenseits der Aufbewahrungszeit, ohne Zeitgrenze.</summary>
+    public void ApplyRetention(DateTime nowUtc)
+    {
+        while (!RetentionStep(nowUtc, UrgentBudget))
+        {
+        }
+    }
+
+    private void Maintain()
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        try
+        {
+            if (now >= _nextRetention)
+            {
+                RetentionStep(now, NormalBudget);
+            }
+            else if (now >= _nextPacketRetention)
+            {
+                DeleteExpiredPackets(now, NormalBudget);
+            }
+
+            EnforceSizeLimit();
+            MaintenanceError = null;
+        }
+        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            MaintenanceError = exception.Message;
+        }
+    }
+
+    /// <returns>Falsch, wenn die Zeit nicht reichte; der nächste Aufruf macht weiter.</returns>
+    private bool RetentionStep(DateTime nowUtc, TimeSpan budget)
+    {
+        var cutoff = nowUtc - _retention;
+        var watch = Stopwatch.StartNew();
+        foreach (var table in (Aged[])[.. Events, Gaps])
+        {
+            if (!DeleteExpired(table, cutoff, watch, budget))
+            {
+                return false;
+            }
+        }
+
+        if (!DeleteExpiredPackets(nowUtc, budget))
+        {
+            return false;
+        }
+
+        ApplyAlertRetention(nowUtc);
+        ApplyConfigurationRetention(nowUtc);
+        _nextRetention = nowUtc + RetentionInterval;
+        _archive.DeleteBefore(cutoff);
+        return true;
+    }
+
+    private bool DeleteExpired(Aged table, DateTime cutoffUtc, Stopwatch watch, TimeSpan budget)
+    {
+        while (Execute(
+            $"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid FROM {table.Name} WHERE {table.Time} < $cutoff LIMIT $limit)",
+            ("$cutoff", cutoffUtc.ToFileTimeUtc()),
+            ("$limit", DeleteBatch)) == DeleteBatch)
+        {
+            if (watch.Elapsed > budget)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Hält Datenbank, Begleitdateien und Archive zusammen unter der Grenze. Ein Teil bleibt frei, damit auch der
+    /// nächste Stapel und das Schreibprotokoll hineinpassen.
+    /// </summary>
+    private void EnforceSizeLimit()
+    {
+        var reserve = Math.Min(_maxBytes / 10, MaxReserve);
+        var urgent = TotalSize() > _maxBytes;
+        // Liest gerade jemand, bleibt das Schreibprotokoll stehen; dann würde Verkleinern es nur vergrößern.
+        var canShrink = !urgent || Checkpoint();
+        var budget = urgent ? UrgentBudget : NormalBudget;
+        var watch = Stopwatch.StartNew();
+
+        while (_archive.Bytes > _maxArchiveBytes && DeleteOldestArchive())
+        {
+        }
+
+        var onlyProtectedLeft = false;
+        do
+        {
+            var evict = !onlyProtectedLeft && UsedBytes() > _maxBytes - _archive.Bytes - reserve;
+            onlyProtectedLeft |= evict && !EvictOldest();
+            var excess = TotalSize() - (_maxBytes - (reserve / 2));
+            var shrunk = canShrink && excess > 0 && Shrink(excess);
+            if ((!evict || onlyProtectedLeft) && !shrunk)
+            {
+                break;
+            }
+        }
+        while (watch.Elapsed < budget);
+
+        // Auch das Aufräumen selbst lässt das Schreibprotokoll wachsen.
+        if (TotalSize() > _maxBytes)
+        {
+            Checkpoint();
+        }
+
+        while (onlyProtectedLeft && TotalSize() > _maxBytes && DeleteOldestArchive())
+        {
+        }
+    }
+
+    private long TotalSize() =>
+        StorageFiles.Length(_path) + StorageFiles.Length(_path + "-wal") + StorageFiles.Length(_path + "-shm") + _archive.Bytes;
+
+    private long UsedBytes() => (Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size");
+
+    /// <returns>Falsch, wenn eine andere Verbindung gerade liest.</returns>
+    private bool Checkpoint() => Scalar("PRAGMA wal_checkpoint(TRUNCATE)") == 0;
+
+    // Gibt freie Seiten an das Dateisystem zurück, je Aufruf höchstens einige MB.
+    private bool Shrink(long bytes)
+    {
+        var free = Scalar("PRAGMA freelist_count");
+        if (free == 0)
+        {
+            return false;
+        }
+
+        var pages = Math.Clamp((bytes / Scalar("PRAGMA page_size")) + 1, 1, VacuumPages);
+        Execute(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"PRAGMA incremental_vacuum({pages})"));
+        return Scalar("PRAGMA freelist_count") < free;
+    }
+
+    // Zuerst der Paketmitschnitt, dann Ereignisse und beendete Prozesse nach Alter, zuletzt Lücken. Laufende Prozesse,
+    // Warnungen und Lernstand bleiben.
+    private bool EvictOldest()
+    {
+        foreach (var table in Packets)
+        {
+            if (Oldest(table) is { } time)
+            {
+                Evict(table, time, archive: false);
+                return true;
+            }
+        }
+
+        var (oldest, first) = Events.Select(table => (table, Time: Oldest(table))).MinBy(entry => entry.Time ?? long.MaxValue);
+        if (first is { } start)
+        {
+            Evict(oldest, start, archive: true);
+            return true;
+        }
+
+        // Der Vermerk über den Verlust ist selbst eine Lücke und darf nicht wieder gelöscht werden.
+        return Execute(
+            $"DELETE FROM monitoring_gaps WHERE id IN (SELECT id FROM monitoring_gaps WHERE kind NOT IN ({(int)GapKind.DataArchived}, {(int)GapKind.DataDeleted}) ORDER BY time LIMIT $limit)",
+            ("$limit", DeleteBatch)) is > 0 and var deleted
+            && NoteLoss(GapKind.DataDeleted, GapSource.Process, DeletedText, deleted, null, null, null);
+    }
+
+    private long? Oldest(Aged table, SqliteTransaction? transaction = null)
+    {
+        using var command = Command($"SELECT MIN({table.Time}) FROM {table.Name}", transaction);
+        return command.ExecuteScalar() as long?;
+    }
+
+    // Erst ins Archiv, dann löschen: Nach einem Absturz dazwischen steht etwas doppelt da, aber nichts fehlt.
+    private void Evict(Aged table, long first, bool archive)
+    {
+        var day = DateTime.FromFileTimeUtc(first).Date;
+        var rows = $"FROM {table.Name} WHERE {table.Time} >= $first AND {table.Time} < $end ORDER BY {table.Time}, rowid LIMIT $limit";
+        (string, object?)[] parameters =
+            [("$first", first), ("$end", day.AddDays(1).ToFileTimeUtc()), ("$limit", DeleteBatch)];
+
+        var text = DeletedText;
+        if (archive)
+        {
+            try
+            {
+                Archive(table, $"SELECT * {rows}", parameters, DateOnly.FromDateTime(day));
+                text = ArchivedText;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Die Überwachung geht vor: ohne Archiv weiter, aber vermerkt.
+                text = NotArchivedText;
+            }
+        }
+
+        using var transaction = _connection.BeginTransaction();
+        using (var delete = Command($"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid {rows})", transaction, parameters))
+        {
+            var count = delete.ExecuteNonQuery();
+            NoteLoss(
+                text == ArchivedText ? GapKind.DataArchived : GapKind.DataDeleted, table.Source, text, count,
+                DateTime.FromFileTimeUtc(first), Oldest(table, transaction) is { } next ? DateTime.FromFileTimeUtc(next) : null, transaction);
+        }
+
+        transaction.Commit();
+    }
+
+    // Eine Zeile je Datensatz mit den Spaltennamen der Tabelle. Es sind genau die gespeicherten, bereits geschwärzten Werte.
+    private void Archive(Aged table, string sql, (string, object?)[] parameters, DateOnly day)
+    {
+        using var lines = new MemoryStream();
+        using (var json = new Utf8JsonWriter(lines, ArchiveJson))
+        using (var command = Command(sql, null, parameters))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                json.WriteStartObject();
+                json.WriteString("table", table.Name);
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    var name = reader.GetName(i);
+                    switch (reader.GetValue(i))
+                    {
+                        // Nur eine laufende Nummer; Zeit 0 steht für „unbekannt“.
+                        case long when name == "id":
+                        case 0L when TimeColumns.Contains(name):
+                            break;
+                        case long time when TimeColumns.Contains(name):
+                            json.WriteString(name, DateTime.FromFileTimeUtc(time));
+                            break;
+                        case long number:
+                            json.WriteNumber(name, number);
+                            break;
+                        case string value:
+                            json.WriteString(name, value);
+                            break;
+                    }
+                }
+
+                json.WriteEndObject();
+                json.Flush();
+                json.Reset();
+                lines.WriteByte((byte)'\n');
+            }
+        }
+
+        _archive.Append(day, lines.GetBuffer().AsSpan(0, (int)lines.Length));
+    }
+
+    private bool DeleteOldestArchive()
+    {
+        if (_archive.DeleteOldest() is not { } file)
+        {
+            return false;
+        }
+
+        return NoteLoss(GapKind.DataDeleted, GapSource.Process, ArchiveDeletedText, 1, file.StartUtc, file.EndUtc, null);
+    }
+
+    /// <summary>
+    /// Vermerkt Verdrängtes als Lücke. Gleiches wird eine Stunde lang in einer Zeile gesammelt, sonst füllten bei
+    /// Dauerlast die Vermerke selbst den Speicher.
+    /// </summary>
+    /// <param name="fromUtc">Beginn des betroffenen Zeitraums; fehlt er, gilt der Augenblick.</param>
+    /// <returns>Immer wahr.</returns>
+    private bool NoteLoss(
+        GapKind kind, GapSource source, string text, long count, DateTime? fromUtc, DateTime? toUtc, SqliteTransaction? transaction)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        (string, object?)[] parameters =
+        [
+            ("$time", (fromUtc ?? now).ToFileTimeUtc()),
+            ("$kind", (int)kind),
+            ("$count", count),
+            ("$text", text),
+            ("$end", (toUtc ?? now).ToFileTimeUtc()),
+            ("$source", (int)source),
+        ];
+        if (_notes.TryGetValue((kind, source, text), out var note) && now < note.Until)
+        {
+            using var update = Command(
+                "UPDATE monitoring_gaps SET count = count + $count, time = MIN(time, $time), end_time = MAX(end_time, $end) WHERE id = $id AND kind = $kind",
+                transaction, [.. parameters, ("$id", note.Id)]);
+            if (update.ExecuteNonQuery() > 0)
+            {
+                return true;
+            }
+        }
+
+        using var insert = Command(
+            "INSERT INTO monitoring_gaps (time, kind, count, text, end_time, source) VALUES ($time, $kind, $count, $text, $end, $source) RETURNING id",
+            transaction, parameters);
+        _notes[(kind, source, text)] = ((long)insert.ExecuteScalar()!, now + NoteInterval);
+        return true;
+    }
+
+    /// <summary>Eine Tabelle, deren Zeilen nach <paramref name="Time"/> altern.</summary>
+    private sealed record Aged(string Name, string Time, GapSource Source);
+}
