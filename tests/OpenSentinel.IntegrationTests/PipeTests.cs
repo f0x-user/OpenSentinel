@@ -386,8 +386,13 @@ public sealed class PipeTests : IAsyncDisposable
             }
             while (status is not { RunningProcesses: > 20, Sources.Count: 5 } || status.Sources.Any(source => !source.IsRunning));
 
-            var processes = await client.SendAsync<ProcessesResponse>(new ProcessesRequest(), Token);
-            Assert.Contains(processes.Processes, process => process.Key.ProcessId == Environment.ProcessId);
+            // Der Startbestand wird stückweise gespeichert; bis er vollständig ist, können Prozesse fehlen.
+            // Fehlt dieser hier dauerhaft, bricht die Zeitgrenze den Test ab.
+            while (!(await client.SendAsync<ProcessesResponse>(new ProcessesRequest(), timeout.Token))
+                .Processes.Any(process => process.Key.ProcessId == Environment.ProcessId))
+            {
+                await Task.Delay(500, timeout.Token);
+            }
         }
         finally
         {

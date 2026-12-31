@@ -93,6 +93,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
 - **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows kann Hinweise im Infobereich unterdrücken, etwa bei „Nicht stören“. Das Popup hängt davon nicht ab.
 - **Verzögerung:** Die Oberfläche fragt alle 3 Sekunden ab. Das kommt zur Verzögerung von ETW hinzu.
+- **Nach dem Start des Dienstes** ist die Prozessliste einige Sekunden unvollständig, bis alle laufenden Prozesse erfasst sind.
 - **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
 - **Zeitleiste:** Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess.
 - **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
