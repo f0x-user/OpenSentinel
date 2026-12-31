@@ -89,8 +89,10 @@ public sealed class PipeTests : IAsyncDisposable
         Assert.False(await AcknowledgeAsync(RiskLevel.Medium));
         Assert.DoesNotContain(_log.Entries, entry => entry.Message.Contains("bestätigt", StringComparison.Ordinal));
         Assert.True(await AcknowledgeAsync(RiskLevel.High));
+        Assert.True(await AcknowledgeAsync(RiskLevel.High));
 
-        Assert.Contains(_log.Entries, entry => entry.Message.Contains($"bestätigt. Kennung {alert.Id}", StringComparison.Ordinal));
+        // Wiederholtes Bestätigen füllt das Protokoll nicht.
+        Assert.Single(_log.Entries, entry => entry.Message.Contains($"bestätigt. Kennung {alert.Id}", StringComparison.Ordinal));
         Assert.NotNull((await client.SendAsync<AlertDetailsResponse>(new AlertDetailsRequest(alert.Id), Token)).AcknowledgedUtc);
 
         async Task<bool> AcknowledgeAsync(RiskLevel seen)

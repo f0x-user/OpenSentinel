@@ -8,6 +8,14 @@ using OpenSentinel.Core.Processes;
 
 namespace OpenSentinel.Storage;
 
+public enum AcknowledgeResult
+{
+    /// <summary>Es gibt die Warnung nicht, oder ihre Stufe ist höher als die gesehene.</summary>
+    Rejected,
+    AlreadyAcknowledged,
+    Acknowledged,
+}
+
 /// <summary>Zeitleiste und Einschränkungen einer Warnung, als JSON gespeichert.</summary>
 internal sealed record AlertDetails(IReadOnlyList<AlertStep> Steps, IReadOnlyList<string> Caveats);
 
@@ -114,15 +122,22 @@ public sealed partial class ProcessStore
     }
 
     /// <summary>
-    /// Merkt eine Warnung als gesehen vor. Falsch, wenn es sie nicht gibt oder ihre Stufe inzwischen höher ist als
-    /// <paramref name="seen"/>. Steigt die Stufe später, gilt sie wieder als offen.
+    /// Merkt eine Warnung als gesehen vor, wenn ihre Stufe nicht höher ist als <paramref name="seen"/>. Der erste
+    /// Zeitpunkt bleibt. Steigt die Stufe später, gilt sie wieder als offen.
     /// </summary>
-    public bool Acknowledge(Guid id, RiskLevel seen, DateTime nowUtc) =>
-        Execute(
-            "UPDATE alerts SET acknowledged = IFNULL(acknowledged, $now) WHERE id = $id AND level <= $level",
-            ("$now", nowUtc.ToFileTimeUtc()),
-            ("$id", id.ToString()),
-            ("$level", (int)seen)) > 0;
+    public AcknowledgeResult Acknowledge(Guid id, RiskLevel seen, DateTime nowUtc)
+    {
+        const string Match = "WHERE id = $id AND level <= $level";
+        (string, object?)[] parameters = [("$id", id.ToString()), ("$level", (int)seen)];
+        if (Execute(
+            $"UPDATE alerts SET acknowledged = $now {Match} AND acknowledged IS NULL", [.. parameters, ("$now", nowUtc.ToFileTimeUtc())]) > 0)
+        {
+            return AcknowledgeResult.Acknowledged;
+        }
+
+        using var command = Command($"SELECT EXISTS (SELECT 1 FROM alerts {Match})", null, parameters);
+        return (long)command.ExecuteScalar()! == 1 ? AcknowledgeResult.AlreadyAcknowledged : AcknowledgeResult.Rejected;
+    }
 
     private void SaveAlerts(
         IReadOnlyCollection<Alert> alerts, IReadOnlyCollection<BaselineEntry> baseline, SqliteTransaction transaction)

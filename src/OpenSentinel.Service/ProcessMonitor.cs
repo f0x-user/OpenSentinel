@@ -24,6 +24,7 @@ internal sealed class ProcessMonitor(
     ISignatureVerifier? verifier = null) : BackgroundService
 {
     private const int MaxEventsPerRound = 5000;
+    private const int MaxAcknowledgementsPerRound = 5;
     private const int MaxActivitiesPerRound = 20_000;
     // Bis dahin sind auch verspätet zugestellte Prozessstarts verarbeitet.
     private static readonly TimeSpan ActivityDelay = TimeSpan.FromSeconds(3);
@@ -202,7 +203,8 @@ internal sealed class ProcessMonitor(
     /// <summary>Verarbeitet Zugriffe bis <paramref name="until"/>. Wahr, wenn noch weitere anstehen können.</summary>
     private bool PumpActivities(ProcessRecorder recorder, DateTime until)
     {
-        while (activities.Acknowledgements.Reader.TryRead(out var acknowledgement))
+        // Jede kostet einen Schreibvorgang: Viele Bestätigungen dürfen die Überwachung nicht aufhalten.
+        for (var i = 0; i < MaxAcknowledgementsPerRound && activities.Acknowledgements.Reader.TryRead(out var acknowledgement); i++)
         {
             recorder.Acknowledge(acknowledgement, Now);
         }

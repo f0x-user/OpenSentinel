@@ -144,18 +144,19 @@ internal sealed class ProcessRecorder(
     /// <summary>Speichert eine Bestätigung. Vorher alles Ausstehende, damit sie nicht einem höheren Stand gilt.</summary>
     public void Acknowledge(Acknowledgement acknowledgement, DateTime nowUtc)
     {
-        var saved = false;
+        var result = AcknowledgeResult.Rejected;
         if (Flush())
         {
-            Guard(() => saved = store.Acknowledge(acknowledgement.Id, acknowledgement.Seen, nowUtc));
+            Guard(() => result = store.Acknowledge(acknowledgement.Id, acknowledgement.Seen, nowUtc));
         }
 
-        if (saved)
+        // Nur beim ersten Mal, sonst ließe sich das Ereignisprotokoll füllen.
+        if (result == AcknowledgeResult.Acknowledged)
         {
             ServiceLog.AlertAcknowledged(logger, acknowledgement.Id);
         }
 
-        acknowledgement.Result.TrySetResult(saved);
+        acknowledgement.Result.TrySetResult(result != AcknowledgeResult.Rejected);
     }
 
     /// <summary>Beim Beenden: eine letzte Auswertung ohne Wartezeit und alles speichern.</summary>

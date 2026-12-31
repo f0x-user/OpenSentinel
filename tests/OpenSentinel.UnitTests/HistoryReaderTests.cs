@@ -131,11 +131,11 @@ public sealed class HistoryReaderTests : IDisposable
         _store.Save([], [], alerts: [alert]);
         var before = Summary().AlertsRevision;
 
-        Assert.False(_store.Acknowledge(alert.Id, RiskLevel.Medium, Now));
-        Assert.False(_store.Acknowledge(Guid.NewGuid(), RiskLevel.Critical, Now));
+        Assert.Equal(AcknowledgeResult.Rejected, _store.Acknowledge(alert.Id, RiskLevel.Medium, Now));
+        Assert.Equal(AcknowledgeResult.Rejected, _store.Acknowledge(Guid.NewGuid(), RiskLevel.Critical, Now));
         Assert.Null(Acknowledged());
-        Assert.True(_store.Acknowledge(alert.Id, RiskLevel.High, Now));
-        Assert.True(_store.Acknowledge(alert.Id, RiskLevel.High, Now.AddMinutes(1)));
+        Assert.Equal(AcknowledgeResult.Acknowledged, _store.Acknowledge(alert.Id, RiskLevel.High, Now));
+        Assert.Equal(AcknowledgeResult.AlreadyAcknowledged, _store.Acknowledge(alert.Id, RiskLevel.High, Now.AddMinutes(1)));
 
         // Der erste Zeitpunkt bleibt, auch bei einem neuen Stand gleicher Stufe.
         _store.Save([], [], alerts: [alert with { Occurrences = 2 }]);
