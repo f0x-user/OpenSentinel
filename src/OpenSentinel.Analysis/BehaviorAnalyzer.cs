@@ -19,7 +19,7 @@ public sealed partial class BehaviorAnalyzer
 
     private static readonly TimeSpan EvaluateInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
+    internal static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
 
     private readonly AnalysisSettings _settings;
     private readonly DateTime _startUtc;
@@ -49,10 +49,13 @@ public sealed partial class BehaviorAnalyzer
     /// <summary>Anzahl der gemerkten Prozesse.</summary>
     public int ProcessCount => _processes.Count;
 
-    /// <summary>Bewertet die geänderten Vorgänge, höchstens einmal je Sekunde.</summary>
-    public IReadOnlyList<Alert> Evaluate(DateTime nowUtc)
+    /// <summary>
+    /// Bewertet die geänderten Vorgänge, höchstens einmal je Sekunde. Mit <paramref name="force"/>, etwa beim
+    /// Beenden, sofort und einschließlich der noch zurückgehaltenen Stände.
+    /// </summary>
+    public IReadOnlyList<Alert> Evaluate(DateTime nowUtc, bool force = false)
     {
-        if (nowUtc < _nextEvaluate)
+        if (!force && nowUtc < _nextEvaluate)
         {
             return [];
         }
@@ -89,15 +92,14 @@ public sealed partial class BehaviorAnalyzer
             }
 
             var context = IndicatorRules.Evaluate(operation, _settings, _baseline, _processes, _startUtc, nowUtc);
-            var roles = operation.Members.ToDictionary(member => member.Key, member => member.Role);
-            if (_ledger.Update(operation.Root, AlertBuilder.Build(context, gaps, nowUtc), roles, nowUtc) is { } alert)
+            if (_ledger.Update(operation.Root, AlertBuilder.Build(context, gaps, nowUtc), Role, nowUtc) is { } alert)
             {
                 alerts[alert.Id] = alert;
             }
         }
 
         _dirty.Clear();
-        foreach (var alert in _newGaps.SelectMany(gap => _ledger.Gap(gap, nowUtc)).Concat(_ledger.Due(nowUtc)))
+        foreach (var alert in _newGaps.SelectMany(gap => _ledger.Gap(gap, nowUtc)).Concat(_ledger.Due(nowUtc, force)))
         {
             alerts[alert.Id] = alert;
         }
@@ -105,6 +107,8 @@ public sealed partial class BehaviorAnalyzer
         _newGaps.Clear();
         return [.. alerts.Values];
     }
+
+    private ProgramRole? Role(ProcessKey key) => _processes.TryGetValue(key, out var process) ? process.Role : null;
 
     /// <summary>Seit dem letzten Aufruf neue oder geänderte Einträge.</summary>
     public IReadOnlyList<BaselineEntry> TakeBaseline() => _baseline.Take();

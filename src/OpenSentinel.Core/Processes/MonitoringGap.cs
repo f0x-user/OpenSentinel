@@ -10,6 +10,9 @@ public enum GapKind
     InventoryUnavailable,
     StateEvicted,
     UntrustedEvents,
+
+    /// <summary>Die Verhaltensanalyse ist ausgefallen; die Überwachung selbst lief weiter.</summary>
+    AnalysisFailed,
 }
 
 /// <summary>Welche Überwachung von einer Lücke betroffen ist.</summary>
@@ -20,6 +23,7 @@ public enum GapSource
     Registry,
     Network,
     Packets,
+    Modules,
 }
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>

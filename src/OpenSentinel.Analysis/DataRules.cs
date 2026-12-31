@@ -11,12 +11,13 @@ internal static class DataRules
 
     private static readonly TimeSpan ManyFilesSpan = TimeSpan.FromMinutes(2);
 
-    private static readonly (string Folder, string[] Owners)[] BrowserStores =
+    // Der Dateiname allein ist leicht zu wählen; auch der Unterzeichner muss zum Browser passen.
+    private static readonly (string Folder, string[] Owners, string Signer)[] BrowserStores =
     [
-        (@"\Google\Chrome\User Data\", ["chrome"]),
-        (@"\Microsoft\Edge\User Data\", ["msedge", "msedgewebview2"]),
-        (@"\BraveSoftware\Brave-Browser\User Data\", ["brave"]),
-        (@"\Mozilla\Firefox\Profiles\", ["firefox"]),
+        (@"\Google\Chrome\User Data\", ["chrome"], "Google"),
+        (@"\Microsoft\Edge\User Data\", ["msedge", "msedgewebview2"], "Microsoft"),
+        (@"\BraveSoftware\Brave-Browser\User Data\", ["brave"], "Brave"),
+        (@"\Mozilla\Firefox\Profiles\", ["firefox"], "Mozilla"),
     ];
 
     private static readonly string[] WindowsStores = [@"\Microsoft\Credentials\", @"\Microsoft\Vault\", @"\Microsoft\Protect\"];
@@ -51,11 +52,12 @@ internal static class DataRules
             return false;
         }
 
-        foreach (var (folder, owners) in BrowserStores)
+        foreach (var (folder, owners, signer) in BrowserStores)
         {
             if (path.Contains(folder, StringComparison.OrdinalIgnoreCase))
             {
-                return process.Role != ProgramRole.Trusted || !owners.Contains(process.Name);
+                return process.Role != ProgramRole.Trusted || !owners.Contains(process.Name)
+                    || process.Info?.Inspection?.Signer?.Contains(signer, StringComparison.OrdinalIgnoreCase) != true;
             }
         }
 

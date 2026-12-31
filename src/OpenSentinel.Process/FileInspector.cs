@@ -112,13 +112,16 @@ public sealed class FileInspector : IAsyncDisposable
 
             var signature = _verifier?.Verify(path, handle)
                 ?? new SignatureResult(SignatureStatus.NotChecked, null, "Keine Signaturprüfung verfügbar.");
+            // Aus demselben Handle und vor der zweiten Prüfsumme: So gehört auch der Name zum Hash.
+            var originalName = VersionResource.OriginalName(handle);
             // Die Schreibsperre erfasst keine Änderungen über zuvor eingeblendete Dateien (Memory Mapping).
             if (Hash(handle, limit.Token) != hash)
             {
                 return Error("Datei wurde während der Prüfung verändert.");
             }
 
-            var result = new FileInspection(hash, signature.Status, signature.Signer, signature.Note);
+            var result = new FileInspection(
+                hash, signature.Status, signature.Signer, signature.Note, OriginalName: originalName);
             ToCache(key, result);
             return result;
         }

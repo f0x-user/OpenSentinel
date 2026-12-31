@@ -114,14 +114,16 @@ internal static class NetworkRules
         var known = contacts
             .Where(c => c.Process.Role != ProgramRole.Protected && c.Process.Info?.ImagePath is not null)
             .GroupBy(c => (Path: c.Process.Info!.ImagePath!.ToLowerInvariant(), Target: c.Contact.Target.ToLowerInvariant()));
+        var sentTo = traffic
+            .GroupBy(t => (Path: t.Process.Info?.ImagePath?.ToLowerInvariant(), Target: t.Traffic.Target.ToLowerInvariant()))
+            .ToDictionary(group => group.Key, group => group.Sum(t => t.Traffic.Sent));
         foreach (var group in known)
         {
             var (process, contact) = group.First();
             var first = context.Baseline.Record(BaselineKind.Destination, group.Key.Path, group.Key.Target, contact.FirstUtc);
             var last = group.Max(c => c.Contact.LastUtc);
             context.Baseline.Record(BaselineKind.Destination, group.Key.Path, group.Key.Target, last);
-            var sent = traffic.Where(t => t.Process.Info?.ImagePath?.Equals(group.Key.Path, StringComparison.OrdinalIgnoreCase) == true
-                && t.Traffic.Target.Equals(group.Key.Target, StringComparison.OrdinalIgnoreCase)).Sum(t => t.Traffic.Sent);
+            var sent = sentTo.GetValueOrDefault((group.Key.Path, group.Key.Target));
             if (first < contact.FirstUtc || sent == 0 || !context.Baseline.IsLearningOver(context.NowUtc)
                 || context.Findings.ContainsKey(IndicatorKind.NewDestination))
             {

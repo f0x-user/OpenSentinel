@@ -278,6 +278,54 @@ public class BehaviorAnalyzerTests
     }
 
     [Fact]
+    public void Mitgestartetes_signiertes_Programm_stuft_nicht_herab()
+    {
+        var scenario = Run(Chain());
+        var before = scenario.Single(60);
+        var parent = Scenario.Info(1, Stealer);
+
+        // Erst ungeprüft, dann vertraut, während die Belege das Fenster verlassen.
+        scenario.Process(3, Scenario.User + @"\hilfe.exe", Sig.Pending, parent, 700);
+        scenario.Autostart(parent, 750);
+        scenario.Evaluate(751);
+        scenario.Process(3, Scenario.User + @"\hilfe.exe", Sig.Valid, parent, 700);
+        scenario.Evaluate(753);
+
+        Assert.Equal((before.Id, RiskLevel.Critical), (Assert.Single(scenario.Alerts.Values).Id, scenario.Alerts[before.Id].Level));
+    }
+
+    [Fact]
+    public void Nur_teilweise_bestaetigte_Beteiligte_stufen_nicht_herab()
+    {
+        var scenario = Run(Chain(Sig.Pending));
+        var before = scenario.Single(60);
+
+        var parent = scenario.Process(1, Stealer, Sig.Valid);
+        scenario.Evaluate(62);
+        Assert.Equal(before.Level, scenario.Alerts[before.Id].Level);
+
+        scenario.Process(2, Sender, Sig.Valid, parent, 25);
+        scenario.Evaluate(64);
+        Assert.Equal(RiskLevel.Information, scenario.Alerts[before.Id].Level);
+    }
+
+    [Fact]
+    public void Spaetere_Merkmale_bei_niedrigerer_Stufe_gehen_nicht_verloren()
+    {
+        var scenario = Run(Chain());
+        var before = scenario.Single(60);
+
+        scenario.DisableDefender(Scenario.Info(1, Stealer), 800);
+        var alert = scenario.Single(801);
+
+        Assert.Equal((before.Level, before.Score), (alert.Level, alert.Score));
+        var added = Assert.Single(alert.Steps, step => step.Indicator == IndicatorKind.SecurityChange);
+        Assert.Equal(0, added.Points);
+        Assert.EndsWith("Außerdem in diesem Vorgang: Sicherheitseinstellung geändert.", alert.Reason, StringComparison.Ordinal);
+        Assert.Equal(alert.Score, alert.Steps.Sum(step => step.Points));
+    }
+
+    [Fact]
     public void Warnung_schrumpft_nicht_wenn_Fakten_das_Fenster_verlassen()
     {
         var scenario = Run(Chain());
@@ -289,7 +337,7 @@ public class BehaviorAnalyzerTests
 
         var alert = Assert.Single(scenario.Alerts.Values);
         Assert.Equal(full.Level, alert.Level);
-        Assert.Equal(FullChain, Scenario.Indicators(alert));
+        Assert.Equal([.. FullChain, IndicatorKind.AutostartChange], Scenario.Indicators(alert));
     }
 
     [Theory]

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.ETW;
 using OpenSentinel.FileSystem;
@@ -15,10 +16,13 @@ internal sealed class ProcessRecorder(
     ProcessStore store,
     DevicePathResolver paths,
     FileInspector inspector,
-    ILogger logger)
+    ILogger logger,
+    AnalysisPipeline? analysis = null)
 {
     private const int MaxUnsaved = 20_000;
     private const int MaxUnsavedActivities = 100_000;
+    private const int MaxUnsavedAlerts = 2000;
+    private const int MaxUnsavedBaseline = 50_000;
     private const int ActivityBatch = 10_000;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(1);
 
@@ -33,6 +37,8 @@ internal sealed class ProcessRecorder(
     private List<DnsQuery> _unsavedDns = [];
     private List<PacketRecord> _unsavedPackets = [];
     private List<PacketFlow> _unsavedFlows = [];
+    private readonly Dictionary<Guid, Alert> _unsavedAlerts = [];
+    private readonly Dictionary<(BaselineKind, string, string), BaselineEntry> _unsavedBaseline = [];
     private DateTime _nextFlush;
     private DateTime? _rundownRequested;
     private bool _openRecordsClosed;
@@ -69,13 +75,26 @@ internal sealed class ProcessRecorder(
         // Beim Umbenennen zählt die genauere der beiden Kategorien.
         var before = _fileClassifier.Classify(record.Path);
         var after = _fileClassifier.Classify(record.NewPath);
-        _activities.Add(record, key?.CreatedUtc, Weaker(record.Attribution, quality), before > after ? before : after);
+        var category = before > after ? before : after;
+        var attribution = Weaker(record.Attribution, quality);
+        _activities.Add(record, key?.CreatedUtc, attribution, category);
+        analysis?.ObserveFile(
+            key, record.FirstUtc, record.LastUtc, record.Path, record.NewPath, category, record.Counters, attribution);
     }
 
     public void Handle(RegistryAccessRecord record)
     {
         var (key, quality) = _tracker.FindByProcessId(record.ProcessId, record.TimeUtc);
-        _activities.Add(record, key?.CreatedUtc, quality, RegistryClassifier.Classify(record.Path, record.ValueName));
+        var category = RegistryClassifier.Classify(record.Path, record.ValueName);
+        _activities.Add(record, key?.CreatedUtc, quality, category);
+        analysis?.ObserveRegistry(key, record.TimeUtc, record.Path, record.ValueName, category, record.Counters, quality);
+    }
+
+    /// <summary>Geladene Module werden nicht gespeichert, nur bewertet.</summary>
+    public void Handle(ModuleLoad module)
+    {
+        var (key, quality) = _tracker.FindByProcessId(module.ProcessId, module.TimeUtc);
+        analysis?.Observe(module, key, quality);
     }
 
     public void Handle(NetworkConnection connection)
@@ -84,12 +103,14 @@ internal sealed class ProcessRecorder(
         var (key, quality) = _tracker.FindByProcessId(connection.ProcessId, connection.FirstUtc);
         // Eine Antwort von vor dem Prozessstart galt einem früheren Prozess mit derselben PID.
         var foreignName = key is not null && connection.HostNameUtc < key.Value.CreatedUtc;
-        _activities.Add(connection with
+        var attributed = connection with
         {
             ProcessCreatedUtc = key?.CreatedUtc,
             Attribution = quality,
             HostName = foreignName ? null : connection.HostName,
-        });
+        };
+        _activities.Add(attributed);
+        analysis?.Observe(attributed);
     }
 
     public void Handle(DnsRecord record)
@@ -107,6 +128,20 @@ internal sealed class ProcessRecorder(
     {
         ServiceLog.MonitoringGap(logger, gap.Kind, gap.Count, gap.Text);
         _gaps.Add(gap);
+
+        // Den eigenen Ausfall nicht zurückgeben, sonst kann er sich selbst wieder auslösen.
+        if (gap.Kind != GapKind.AnalysisFailed)
+        {
+            analysis?.Observe(gap);
+        }
+    }
+
+    /// <summary>Beim Beenden: eine letzte Auswertung ohne Wartezeit und alles speichern.</summary>
+    public void Complete(DateTime nowUtc)
+    {
+        Tick(nowUtc);
+        Analyze(nowUtc, force: true);
+        Flush();
     }
 
     /// <summary>Regelmäßig aufrufen, aber erst wenn alle anstehenden Ereignisse verarbeitet sind.</summary>
@@ -141,6 +176,7 @@ internal sealed class ProcessRecorder(
     /// <summary>Speichert, wenn es Zeit ist oder viel ansteht; ohne den Prozessstand zu verändern.</summary>
     public void FlushIfDue(DateTime nowUtc)
     {
+        Analyze(nowUtc);
         if (nowUtc >= _nextFlush || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch
             || _unsavedPackets.Count + _unsavedFlows.Count >= ActivityBatch)
         {
@@ -159,15 +195,22 @@ internal sealed class ProcessRecorder(
         _unsavedDns.AddRange(dns);
         var activities = _unsavedFiles.Count + _unsavedRegistry.Count + _unsavedConnections.Count + _unsavedDns.Count
             + _unsavedPackets.Count + _unsavedFlows.Count;
-        if (_unsaved.Count == 0 && _gaps.Count == 0 && activities == 0)
+        if (_unsaved.Count == 0 && _gaps.Count == 0 && activities == 0 && _unsavedAlerts.Count == 0 && _unsavedBaseline.Count == 0)
         {
             return true;
         }
 
         var saved = Guard(() => store.Save(
             _unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns,
-            _unsavedPackets, _unsavedFlows));
-        // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt.
+            _unsavedPackets, _unsavedFlows, _unsavedAlerts.Values, _unsavedBaseline.Values));
+        if (saved)
+        {
+            _unsavedAlerts.Clear();
+            _unsavedBaseline.Clear();
+        }
+
+        // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt. Warnungen und Lernstand
+        // haben eigene Grenzen und werden dabei nicht verworfen.
         if (saved || _unsaved.Count + _gaps.Count > MaxUnsaved || activities > MaxUnsavedActivities)
         {
             if (!saved)
@@ -195,6 +238,43 @@ internal sealed class ProcessRecorder(
         foreach (var process in changed)
         {
             _unsaved[process.Key] = process;
+            analysis?.Observe(process);
+        }
+    }
+
+    private void Analyze(DateTime nowUtc, bool force = false)
+    {
+        if (analysis is null)
+        {
+            return;
+        }
+
+        var (alerts, baseline) = analysis.Evaluate(nowUtc, force);
+        foreach (var alert in alerts)
+        {
+            // Ein neuer Stand ersetzt den noch nicht gespeicherten.
+            _unsavedAlerts[alert.Id] = alert;
+        }
+
+        foreach (var entry in baseline)
+        {
+            _unsavedBaseline[(entry.Kind, entry.Program, entry.Target)] = entry;
+        }
+
+        // Nur bei anhaltendem Speicherfehler: die leichtesten und ältesten zuerst.
+        while (_unsavedAlerts.Count > MaxUnsavedAlerts)
+        {
+            _unsavedAlerts.Remove(_unsavedAlerts.Values.MinBy(alert => (alert.Level, alert.LastUtc))!.Id);
+        }
+
+        if (_unsavedBaseline.Count > MaxUnsavedBaseline)
+        {
+            _unsavedBaseline.Clear();
+        }
+
+        foreach (var failure in analysis.TakeFailures())
+        {
+            AddGap(failure);
         }
     }
 

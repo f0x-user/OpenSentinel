@@ -1,7 +1,10 @@
+using Microsoft.Extensions.Options;
+using OpenSentinel.Core.Configuration;
+
 namespace OpenSentinel.Service;
 
 /// <summary>Meldet Start, Ende und fehlende Rechte. Überwacht wird im <see cref="ProcessMonitor"/>.</summary>
-internal sealed class SentinelWorker(ILogger<SentinelWorker> logger) : IHostedService
+internal sealed class SentinelWorker(IOptions<AnalysisOptions> analysis, ILogger<SentinelWorker> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -11,6 +14,16 @@ internal sealed class SentinelWorker(ILogger<SentinelWorker> logger) : IHostedSe
         if (!Environment.IsPrivilegedProcess)
         {
             ServiceLog.NotElevated(logger);
+        }
+
+        // Was die Warnungen abschwächt, soll sichtbar sein.
+        if (!analysis.Value.Enabled)
+        {
+            ServiceLog.AnalysisDisabled(logger);
+        }
+        else if (analysis.Value.AllowedSha256.Length > 0)
+        {
+            ServiceLog.AllowedPrograms(logger, analysis.Value.AllowedSha256.Length);
         }
 
         return Task.CompletedTask;

@@ -10,6 +10,11 @@ public static class DataDirectory
 
     private static SecurityIdentifier Administrators => new(WellKnownSidType.BuiltinAdministratorsSid, null);
 
+    /// <summary>Vollständiger Pfad des Datenordners, ohne etwas anzulegen. Leer bedeutet %ProgramData%\OpenSentinel.</summary>
+    public static string Resolve(string? path) => string.IsNullOrWhiteSpace(path)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenSentinel")
+        : Path.GetFullPath(path);
+
     /// <summary>
     /// Leerer Pfad bedeutet %ProgramData%\OpenSentinel. Ein ausdrücklich genannter Ordner wird in einem nicht
     /// erhöhten Prozess ohne besondere Rechte angelegt (Entwicklung und Tests).
@@ -17,9 +22,7 @@ public static class DataDirectory
     public static string Prepare(string? path)
     {
         var isDefault = string.IsNullOrWhiteSpace(path);
-        var full = isDefault
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenSentinel")
-            : Path.GetFullPath(path!);
+        var full = Resolve(path);
         try
         {
             if (isDefault || Environment.IsPrivilegedProcess)

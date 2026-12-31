@@ -1,5 +1,12 @@
+using System.Text;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Service;
+
+if (args is [AlertCommand.Name, .. var rest])
+{
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    return AlertCommand.Run(rest, Console.Out, Console.Error);
+}
 
 using var host = ServiceHost.Build(args);
 

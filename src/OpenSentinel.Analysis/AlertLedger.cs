@@ -12,7 +12,11 @@ internal sealed class AlertLedger
 {
     public const int MaxPrograms = 1000;
     public const int MaxPerProgram = 10;
+    public const int MaxSteps = 80;
+    public const int MaxStepsPerIndicator = 5;
     public const string Downgraded = "Nach Abschluss der Programmprüfung herabgestuft.";
+
+    private const string Additional = " Außerdem in diesem Vorgang: ";
 
     private static readonly TimeSpan ReportInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RepeatWindow = TimeSpan.FromHours(24);
@@ -31,8 +35,8 @@ internal sealed class AlertLedger
         }
     }
 
-    /// <summary>Übernimmt den neuen Stand. <paramref name="roles"/> sind die Einordnungen der Mitglieder.</summary>
-    public Alert? Update(ProcessKey root, Candidate candidate, IReadOnlyDictionary<ProcessKey, ProgramRole> roles, DateTime nowUtc)
+    /// <summary>Übernimmt den neuen Stand. <paramref name="role"/> liefert die heutige Einordnung eines Prozesses.</summary>
+    public Alert? Update(ProcessKey root, Candidate candidate, Func<ProcessKey, ProgramRole?> role, DateTime nowUtc)
     {
         if (_states.TryGetValue(root, out var state) && state.Root != root)
         {
@@ -47,20 +51,12 @@ internal sealed class AlertLedger
 
         if (state is null)
         {
-            return candidate.Alert.Level == RiskLevel.Information ? null : Open(root, candidate, roles, nowUtc);
-        }
-
-        var trusted = roles.Any(role => state.Roles.TryGetValue(role.Key, out var before)
-            && before is ProgramRole.Unknown or ProgramRole.Unfamiliar
-            && role.Value is ProgramRole.Protected or ProgramRole.Trusted or ProgramRole.Tool);
-        foreach (var (key, role) in roles)
-        {
-            state.Roles[key] = role;
+            return candidate.Alert.Level == RiskLevel.Information ? null : Open(root, candidate, role, nowUtc);
         }
 
         var current = state.Current;
         var next = candidate.Alert;
-        if (trusted && next.Level < current.Level)
+        if (next.Level < current.Level && IsCleared(state, candidate, role, nowUtc))
         {
             var source = next.Steps.Count > 0 ? next : current with { Level = next.Level, Score = next.Score };
             Replace(state, source with
@@ -71,17 +67,19 @@ internal sealed class AlertLedger
                 Reason = $"{source.Reason} {Downgraded}",
             }, candidate.Programs);
         }
-        else if (next.Level > current.Level || (next.Level == current.Level && Indicators(next).IsSupersetOf(Indicators(current))))
+        else if (next.Level > RiskLevel.Information)
         {
-            Replace(state, Merge(current, next), candidate.Programs);
+            var programs = candidate.Programs.Count > 0 ? state.Programs.Union(candidate.Programs).ToArray() : [];
+            Replace(state, Merge(current, next), programs);
         }
 
+        Remember(state, role);
         return Report(state, nowUtc);
     }
 
-    /// <summary>Meldet zurückgehaltene Zahlen, sobald die Frist um ist.</summary>
-    public IEnumerable<Alert> Due(DateTime nowUtc) =>
-        _pending.Where(state => nowUtc - state.ReportedAtUtc >= ReportInterval).ToArray().Select(state => Emit(state, nowUtc));
+    /// <summary>Meldet zurückgehaltene Zahlen, sobald die Frist um ist, mit <paramref name="force"/> sofort.</summary>
+    public IEnumerable<Alert> Due(DateTime nowUtc, bool force = false) =>
+        _pending.Where(state => force || nowUtc - state.ReportedAtUtc >= ReportInterval).ToArray().Select(state => Emit(state, nowUtc));
 
     /// <summary>Senkt die Sicherheit und „kritisch“ auf „hoch“, wenn eine Lücke erst nach der Warnung bekannt wird.</summary>
     public IEnumerable<Alert> Gap(MonitoringGap gap, DateTime nowUtc)
@@ -105,24 +103,86 @@ internal sealed class AlertLedger
     private static HashSet<IndicatorKind> Indicators(Alert alert) =>
         [.. alert.Steps.Where(step => step.Indicator is not null).Select(step => step.Indicator!.Value)];
 
-    // Verlassen Fakten das Fenster, sollen die Zahlen nicht schrumpfen.
+    // Herabgestuft wird nur, wenn sich jedes Programm, auf dem die Warnung beruht, als vertrauenswürdig herausstellt
+    // und alle Belege noch in die neue Bewertung eingingen. Sonst ließe sich eine Warnung loswerden, indem man ein
+    // signiertes Programm mitstartet oder abwartet.
+    private static bool IsCleared(State state, Candidate candidate, Func<ProcessKey, ProgramRole?> role, DateTime nowUtc)
+    {
+        var contributors = Contributors(state.Current).ToArray();
+        return contributors.Length > 0
+            && candidate.WindowStartUtc <= state.Current.FirstUtc
+            && nowUtc - state.Current.FirstUtc < BehaviorAnalyzer.Retention
+            && contributors.All(key => role(key) is ProgramRole.Protected or ProgramRole.Trusted or ProgramRole.Tool)
+            && contributors.Any(key => state.Roles.GetValueOrDefault(key) is ProgramRole.Unknown or ProgramRole.Unfamiliar);
+    }
+
+    private static IEnumerable<ProcessKey> Contributors(Alert alert) =>
+        alert.Steps.Where(step => step.Indicator is not null).Select(step => step.Process).OfType<ProcessKey>().Distinct();
+
+    private static void Remember(State state, Func<ProcessKey, ProgramRole?> role)
+    {
+        // Die erste Einordnung bleibt stehen, bis die Warnung herabgestuft ist: Prüfungen enden nacheinander.
+        foreach (var key in Contributors(state.Current))
+        {
+            state.Roles.TryAdd(key, role(key) ?? ProgramRole.Unknown);
+        }
+    }
+
+    // Verlassen Fakten das Fenster, schrumpft die Warnung nicht. Merkmale, die nie gemeinsam im Fenster lagen, kommen
+    // ohne Punkte hinzu, damit nichts still verloren geht.
     private static Alert Merge(Alert current, Alert next)
     {
-        var known = current.Steps.Where(step => step.Indicator is not null).ToDictionary(step => step.Indicator!.Value);
-        var steps = next.Steps.Select(step =>
-            step.Indicator is { } indicator && known.TryGetValue(indicator, out var before)
-                && (before.FileCount > step.FileCount || (before.Bytes ?? 0) > (step.Bytes ?? 0))
-                ? before
-                : step).ToArray();
-        return next with
+        var (main, other) = next.Level > current.Level || (next.Level == current.Level && next.Score >= current.Score)
+            ? (next, current)
+            : (current, next);
+        var steps = main.Steps.ToList();
+        foreach (var step in other.Steps)
+        {
+            if (step.Indicator is not { } indicator)
+            {
+                if (steps.Count < MaxSteps && !steps.Any(known => known.Indicator is null && known.Process == step.Process && known.Text == step.Text))
+                {
+                    steps.Add(step);
+                }
+
+                continue;
+            }
+
+            var index = steps.FindIndex(known => known.Indicator == indicator && known.Target == step.Target);
+            if (index >= 0)
+            {
+                var known = steps[index];
+                if (step.FileCount > known.FileCount || (step.Bytes ?? 0) > (known.Bytes ?? 0))
+                {
+                    steps[index] = step with { Points = known.Points };
+                }
+            }
+            else if (steps.Count < MaxSteps && steps.Count(known => known.Indicator == indicator) < MaxStepsPerIndicator)
+            {
+                steps.Add(step with { Points = 0 });
+            }
+        }
+
+        var added = Indicators(other).Except(Indicators(main)).Order().Select(AlertBuilder.Label).ToArray();
+        var reason = main.Reason.Split(Additional)[0];
+        return main with
         {
             Id = current.Id,
             CreatedUtc = current.CreatedUtc,
             Occurrences = current.Occurrences,
             FirstUtc = current.FirstUtc < next.FirstUtc ? current.FirstUtc : next.FirstUtc,
             LastUtc = current.LastUtc > next.LastUtc ? current.LastUtc : next.LastUtc,
-            Steps = steps,
+            Reason = Extra(main, added) is { Length: > 0 } extra ? $"{reason}{Additional}{extra}." : reason,
+            Steps = [.. steps.OrderBy(step => step.Kind == StatementKind.Hypothesis).ThenBy(step => step.TimeUtc)],
         };
+
+        // Früher Ergänztes steht schon mit 0 Punkten in der Zeitleiste.
+        static string Extra(Alert main, string[] added) => string.Join(", ", main.Steps
+            .Where(step => step.Indicator is not null)
+            .GroupBy(step => step.Indicator!.Value)
+            .Where(group => group.All(step => step.Points == 0))
+            .Select(group => AlertBuilder.Label(group.Key))
+            .Concat(added));
     }
 
     private static bool Grew(Alert reported, Alert current) =>
@@ -130,7 +190,7 @@ internal sealed class AlertLedger
         || current.Steps.Sum(step => step.FileCount) > reported.Steps.Sum(step => step.FileCount)
         || current.Steps.Sum(step => step.Bytes ?? 0) > reported.Steps.Sum(step => step.Bytes ?? 0);
 
-    private Alert? Open(ProcessKey root, Candidate candidate, IReadOnlyDictionary<ProcessKey, ProgramRole> roles, DateTime nowUtc)
+    private Alert? Open(ProcessKey root, Candidate candidate, Func<ProcessKey, ProgramRole?> role, DateTime nowUtc)
     {
         if (candidate.Programs is [var program, ..]
             && _byProgram.TryGetValue(program, out var earlier)
@@ -142,9 +202,10 @@ internal sealed class AlertLedger
             return Emit(known, nowUtc);
         }
 
-        var state = new State(root, candidate.Alert, new Dictionary<ProcessKey, ProgramRole>(roles));
+        var state = new State(root, candidate.Alert);
         _states[root] = state;
         Replace(state, candidate.Alert, candidate.Programs);
+        Remember(state, role);
         return Emit(state, nowUtc);
     }
 
@@ -215,7 +276,7 @@ internal sealed class AlertLedger
         return state.Reported = state.Current;
     }
 
-    private sealed class State(ProcessKey root, Alert current, Dictionary<ProcessKey, ProgramRole> roles)
+    private sealed class State(ProcessKey root, Alert current)
     {
         public ProcessKey Root { get; } = root;
 
@@ -227,6 +288,7 @@ internal sealed class AlertLedger
 
         public IReadOnlyList<string> Programs { get; set; } = [];
 
-        public Dictionary<ProcessKey, ProgramRole> Roles { get; } = roles;
+        /// <summary>Einordnung, als der Prozess zum ersten Mal zur Warnung beitrug.</summary>
+        public Dictionary<ProcessKey, ProgramRole> Roles { get; } = [];
     }
 }

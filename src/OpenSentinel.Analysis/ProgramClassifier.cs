@@ -29,7 +29,8 @@ public static class ProgramClassifier
     private static readonly HashSet<string> Tools = new(StringComparer.OrdinalIgnoreCase)
     {
         "cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin",
-        "curl", "tar", "reg", "schtasks", "wmic", "msbuild", "installutil", "bash", "sh", "python", "pythonw", "node", "wsl",
+        "curl", "tar", "bsdtar", "reg", "schtasks", "wmic", "msbuild", "installutil", "bash", "sh", "python", "pythonw",
+        "node", "wsl",
     };
 
     // Unter Windows, aber für normale Benutzer beschreibbar.
@@ -60,7 +61,8 @@ public static class ProgramClassifier
         var isProtected = path is not null && IsProtectedLocation(path, settings)
             && !(underWindows && inspection?.SignatureStatus is SignatureStatus.NotSigned or SignatureStatus.Invalid);
 
-        if (path is not null && (isProtected || confirmed) && IsTool(path))
+        // Auch eine umbenannte Kopie bleibt ein Werkzeug; sonst gälte sie als vertraut und trennte die Kette.
+        if (path is not null && (isProtected || confirmed) && (IsTool(path) || OriginalTool(info) is not null))
         {
             return ProgramRole.Tool;
         }
@@ -162,6 +164,21 @@ public static class ProgramClassifier
         path is not null && path.EndsWith(".exe", Ignore) ? path[(path.LastIndexOf('\\') + 1)..^4].ToLowerInvariant() : "";
 
     private static bool IsTool(string path) => Tools.Contains(ProgramName(path));
+
+    /// <summary>Das Werkzeug laut Versionsressource, sonst <see langword="null"/>.</summary>
+    internal static string? OriginalTool(ProcessInfo info)
+    {
+        if (info.Inspection?.OriginalName is not { } original)
+        {
+            return null;
+        }
+
+        var name = original.ToLowerInvariant();
+        name = name.EndsWith(".mui", StringComparison.Ordinal) ? name[..^4] : name;
+        // .NET-Programme wie pwsh nennen dort ihre DLL.
+        name = name.EndsWith(".exe", StringComparison.Ordinal) || name.EndsWith(".dll", StringComparison.Ordinal) ? name[..^4] : name;
+        return Tools.Contains(name) ? name : null;
+    }
 
     private static bool IsAllowed(string hash, AnalysisSettings settings) =>
         settings.AllowedSha256.Any(allowed => allowed.Equals(hash, Ignore));

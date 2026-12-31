@@ -57,17 +57,23 @@ public class IndicatorTests
 
     [Theory]
     [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Login Data", Tool, false, true)]
-    [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Login Data", Scenario.User + @"\chrome.exe", true, false)]
-    [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Cookies", Scenario.User + @"\brave.exe", true, true)]
+    [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Login Data", Scenario.User + @"\chrome.exe", true, false, "Google LLC")]
+    // Nur der Dateiname passt, der Unterzeichner nicht.
+    [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Login Data", Scenario.User + @"\chrome.exe", true, true)]
+    [InlineData(Scenario.User + @"\AppData\Local\Microsoft\Edge\User Data\Default\Cookies", Scenario.User + @"\msedge.exe", true, false, "Microsoft Corporation")]
+    [InlineData(Scenario.User + @"\AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Cookies", Scenario.User + @"\brave.exe", true, false, "Brave Software, Inc.")]
+    [InlineData(Scenario.User + @"\AppData\Roaming\Mozilla\Firefox\Profiles\x\key4.db", Scenario.User + @"\firefox.exe", true, false, "Mozilla Corporation")]
+    [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Cookies", Scenario.User + @"\brave.exe", true, true, "Brave Software, Inc.")]
     [InlineData(Scenario.User + @"\AppData\Roaming\Mozilla\Firefox\Profiles\x\logins.json", @"C:\Program Files\x\x.exe", true, false)]
     [InlineData(Scenario.User + @"\AppData\Roaming\Microsoft\Credentials\ABC", Scenario.User + @"\x.exe", true, true)]
     [InlineData(Scenario.User + @"\.ssh\id_rsa", Tool, false, true)]
     [InlineData(Scenario.User + @"\.ssh\id_rsa", Scenario.User + @"\x.exe", true, false)]
     [InlineData(Scenario.User + @"\.ssh\id_rsa", Cmd, true, false)]
-    public void Zugangsdaten_zaehlen_nur_fuer_Fremde(string path, string program, bool valid, bool expected)
+    public void Zugangsdaten_zaehlen_nur_fuer_Fremde(
+        string path, string program, bool valid, bool expected, string signer = "Hersteller")
     {
         var scenario = new Scenario();
-        var process = scenario.Process(1, program, valid ? Sig.Valid : Sig.Unsigned);
+        var process = scenario.Process(1, program, valid ? Sig.Valid : Sig.Unsigned, signer: signer);
         scenario.Read(process, 1, path, FileCategory.Credential);
 
         Assert.Equal(expected, Found(scenario).Contains(K.CredentialAccess));
@@ -316,6 +322,13 @@ public class IndicatorTests
     [InlineData("powershell -NoP -enc SQBFAFgA", true)]
     [InlineData("powershell /EncodedCommand SQBFAFgA", true)]
     [InlineData("powershell -ec SQBFAFgA", true)]
+    [InlineData("powershell \u2013enc SQBFAFgA", true)]
+    [InlineData("powershell \u2014enc SQBFAFgA", true)]
+    [InlineData("powershell \u2015enc SQBFAFgA", true)]
+    [InlineData("powershell -w 1 -c DownloadString", true)]
+    [InlineData("powershell -w hid -c DownloadString", true)]
+    [InlineData("powershell -WindowStyle:Hidden -c DownloadString", true)]
+    [InlineData("powershell -w normal -c DownloadString", false)]
     [InlineData("powershell -w hidden -c DownloadString", true)]
     [InlineData("powershell -ExecutionPolicy Bypass -File x.ps1", false)]
     [InlineData("powershell -w hidden -c Get-Date", false)]

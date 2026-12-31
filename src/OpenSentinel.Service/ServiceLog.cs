@@ -44,6 +44,22 @@ internal static partial class ServiceLog
     [LoggerMessage(EventId = 1308, Level = LogLevel.Error, Message = "{Count} nicht speicherbare Datensätze wurden verworfen.")]
     public static partial void DataDiscarded(ILogger logger, int count);
 
+    [LoggerMessage(EventId = 1309, Level = LogLevel.Warning, Message = "Die Verhaltensanalyse brauchte {Milliseconds} ms je Auswertung.")]
+    public static partial void SlowAnalysis(ILogger logger, long milliseconds);
+
+    // Das Protokoll können auch normale Benutzer lesen: keine Pfade, Ziele oder Programmnamen.
+    [LoggerMessage(EventId = 1600, Message = "Warnung ({Stufe}): {Title}. Kennung {Id}. Einzelheiten mit „OpenSentinel.Service.exe alerts“ als Administrator.")]
+    public static partial void AlertRaised(ILogger logger, LogLevel level, string stufe, string title, Guid id);
+
+    [LoggerMessage(EventId = 1601, Level = LogLevel.Information, Message = "Warnung zurückgenommen: {Title}. Kennung {Id}.")]
+    public static partial void AlertWithdrawn(ILogger logger, string title, Guid id);
+
+    [LoggerMessage(EventId = 1602, Level = LogLevel.Warning, Message = "Die Verhaltensanalyse ist ausgeschaltet, es entstehen keine Warnungen.")]
+    public static partial void AnalysisDisabled(ILogger logger);
+
+    [LoggerMessage(EventId = 1603, Level = LogLevel.Warning, Message = "Verhaltensanalyse: {Count} Programme sind per Prüfsumme als vertraut eingetragen.")]
+    public static partial void AllowedPrograms(ILogger logger, int count);
+
     [LoggerMessage(EventId = 1400, Level = LogLevel.Information, Message = "Überwachung gestartet: {Source}.")]
     public static partial void ActivityMonitoringStarted(ILogger logger, GapSource source);
 

@@ -15,6 +15,8 @@ internal sealed class ProcessMonitor(
     IOptions<StorageOptions> options,
     TraceSessionNames sessionNames,
     ActivityBuffer activities,
+    IOptions<AnalysisOptions> analysisOptions,
+    AnalysisSources analysisSources,
     ILogger<ProcessMonitor> logger,
     ISignatureVerifier? verifier = null) : BackgroundService
 {
@@ -66,7 +68,14 @@ internal sealed class ProcessMonitor(
             var inspector = new FileInspector(verifier);
             await using (inspector.ConfigureAwait(false))
             {
-                var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger);
+                var analysis = analysisOptions.Value.Enabled
+                    ? new AnalysisPipeline(
+                        () => AnalysisPipeline.CreateSettings(analysisOptions.Value, analysisSources),
+                        store.ReadBaseline,
+                        TimeProvider.System,
+                        logger)
+                    : null;
+                var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger, analysis);
                 activities.Ready.TrySetResult(true);
                 await MonitorAsync(recorder, stoppingToken).ConfigureAwait(false);
             }
@@ -157,7 +166,7 @@ internal sealed class ProcessMonitor(
             recorder.Flush();
         }
 
-        recorder.Flush();
+        recorder.Complete(Now);
     }
 
     // Während die Prozesssitzung nicht läuft, gehen die anderen Zugriffe weiter.
@@ -212,6 +221,14 @@ internal sealed class ProcessMonitor(
             dns++;
         }
 
+        var modules = 0;
+        while (modules < MaxActivitiesPerRound && activities.Modules.Reader.TryPeek(out var next) && next.TimeUtc <= until
+            && activities.Modules.Reader.TryRead(out var module))
+        {
+            recorder.Handle(module);
+            modules++;
+        }
+
         // Pakete werden erst beim Lesen zugeordnet und müssen nicht auf Prozessstarts warten.
         var packets = 0;
         while (packets < MaxActivitiesPerRound && activities.Packets.Reader.TryRead(out var packet))
@@ -229,7 +246,7 @@ internal sealed class ProcessMonitor(
 
         return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound
             || connections == MaxActivitiesPerRound || dns == MaxActivitiesPerRound
-            || packets == MaxActivitiesPerRound || flows == MaxActivitiesPerRound;
+            || packets == MaxActivitiesPerRound || flows == MaxActivitiesPerRound || modules == MaxActivitiesPerRound;
     }
 
     private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)

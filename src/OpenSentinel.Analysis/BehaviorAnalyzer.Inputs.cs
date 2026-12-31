@@ -21,15 +21,30 @@ public sealed partial class BehaviorAnalyzer
             return;
         }
 
-        if (process.Info?.ParentKey is { } before && before != info.ParentKey && _children.TryGetValue(before, out var siblings))
+        if (process.Info?.ParentKey is { } oldParent && oldParent != info.ParentKey && _children.TryGetValue(oldParent, out var siblings))
         {
             siblings.Remove(info.Key);
         }
 
         process.Info = info;
+        var before = process.Role;
         process.Role = ProgramClassifier.Classify(info, _settings);
+        process.IsRenamedTool = process.Role == ProgramRole.Tool
+            && ProgramClassifier.OriginalTool(info) is { } original && original != process.Name
+            && !ProgramClassifier.IsProtectedLocation(info.ImagePath!, _settings);
         process.Seen(info.EndedUtc ?? info.Key.CreatedUtc);
         _dirty.Add(info.Key);
+
+        if (process.Role != before)
+        {
+            // Die Warnung kann bei einem Vorfahren liegen, der durch die neue Einordnung nicht mehr dazugehört.
+            var ancestor = process;
+            for (var depth = 0; depth < OperationBuilder.MaxDepth && ancestor.Info?.ParentKey is { } up
+                && _processes.TryGetValue(up, out ancestor!); depth++)
+            {
+                _dirty.Add(up);
+            }
+        }
 
         if (info.ParentKey is { } parent)
         {

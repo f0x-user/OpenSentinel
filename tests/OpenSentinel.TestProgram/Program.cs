@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using OpenSentinel.TestProgram;
 
@@ -11,8 +13,20 @@ using OpenSentinel.TestProgram;
 // Netzwerk nur über Loopback: net-server und net-client <TCPv4> <TCPv6> <UDPv4> <UDPv6> <DNS-Name>.
 // Verkehr für den Paketmitschnitt: traffic <TCPv4> <UDPv4>.
 // Gefälschte DNS-Antwort: fake-dns <Name> <PID des angeblich Anfragenden>.
+// Ablauf für die Analyse, nur über Loopback und mit erzeugten Inhalten: chain <Ordner> <Port>.
+// Eine Bibliothek laden: load-module <Pfad>.
 switch (args[0])
 {
+    case "chain":
+        return Chain(args[1], args[2]);
+    case "chain-send":
+        ChainSend(args[1], int.Parse(args[2], CultureInfo.InvariantCulture));
+        return 0;
+    case "load-module":
+        NativeLibrary.Load(args[1]);
+        Console.WriteLine("geladen");
+        Console.ReadLine();
+        return 0;
     case "activity":
         Activity(args[1], args[2]);
         return 0;
@@ -53,6 +67,51 @@ void Run(string childRole, string childNumber)
     // Das Kennwort dient dem Test der Schwärzung.
     using var process = Process.Start(Environment.ProcessPath!, [childRole, marker, childNumber, $"--password=geheim-{marker}"]);
     process.WaitForExit();
+}
+
+// Nach der Freigabe: alle Dateien des Ordners lesen, packen und von einem zweiten Prozess senden lassen.
+// Ausgegeben wird dessen PID.
+static int Chain(string folder, string port)
+{
+    Console.WriteLine("ready");
+    Console.ReadLine();
+
+    var contents = Directory.GetFiles(folder).Select(path => (Name: Path.GetFileName(path), Bytes: ReadCompletely(path))).ToList();
+    var zip = Path.Combine(folder, "paket.zip");
+    using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+    {
+        foreach (var (name, bytes) in contents)
+        {
+            using var entry = archive.CreateEntry(name).Open();
+            entry.Write(bytes);
+        }
+    }
+
+    using var sender = Process.Start(Environment.ProcessPath!, ["chain-send", zip, port]);
+    Console.WriteLine(sender.Id);
+    sender.WaitForExit();
+    // Offen bleiben, bis der Test die Prüfung des Programms abgewartet hat.
+    Console.ReadLine();
+    return sender.ExitCode;
+}
+
+static void ChainSend(string zip, int port)
+{
+    var content = ReadCompletely(zip);
+    using var socket = Connect(IPAddress.Loopback, port);
+    socket.Send(content);
+    socket.Shutdown(SocketShutdown.Send);
+    // Die Gegenseite schließt erst später, so lange läuft dieser Prozess.
+    socket.Receive(new byte[1]);
+}
+
+// Ungepuffert und vollständig.
+static byte[] ReadCompletely(string path)
+{
+    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 0);
+    var bytes = new byte[stream.Length];
+    stream.ReadExactly(bytes);
+    return bytes;
 }
 
 // Die Dateien zum Lesen, Umbenennen und Löschen legt der Test vorher an.

@@ -70,6 +70,12 @@ internal sealed class ProcessBehavior(ProcessKey key)
 
     public string Name => ProgramClassifier.ProgramName(Info?.ImagePath);
 
+    /// <summary>Unter welchem Namen das Programm Befehle ausführt: bei Werkzeugen der ursprüngliche.</summary>
+    public string ToolName => (Info is null ? null : ProgramClassifier.OriginalTool(Info)) ?? Name;
+
+    /// <summary>Werkzeug außerhalb der geschützten Orte, dessen Datei nicht so heißt wie ursprünglich.</summary>
+    public bool IsRenamedTool { get; set; }
+
     public bool IsCheckPending => Role == ProgramRole.Unknown && (Info?.Inspection is null || Info.ImagePath is null);
 
     public void Seen(DateTime timeUtc)

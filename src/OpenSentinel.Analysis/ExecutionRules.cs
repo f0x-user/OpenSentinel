@@ -34,7 +34,7 @@ internal static class ExecutionRules
                     $"Ein unbekanntes Programm hat {Describe(process)} gestartet.", process.Info!.ParentAttribution);
             }
 
-            if (CommandPatterns.Find(process.Name, process.Info?.CommandLine) is { } pattern)
+            if (CommandPatterns.Find(process.ToolName, process.Info?.CommandLine) is { } pattern)
             {
                 AddStart(context, IndicatorKind.HiddenCommand, process, $"Auffälliger Befehl: {pattern}.");
             }
@@ -113,7 +113,7 @@ internal static class ExecutionRules
         && !ProgramClassifier.IsUnder(path, context.Settings.WindowsDirectory);
 
     private static string Describe(ProcessBehavior process) =>
-        process.Role == ProgramRole.Tool ? $"der Interpreter {process.Name}" : "ein unbekanntes Programm";
+        process.Role == ProgramRole.Tool ? $"der Interpreter {process.ToolName}" : "ein unbekanntes Programm";
 
     private static void AddStart(
         RuleContext context, IndicatorKind indicator, ProcessBehavior process, string text,
@@ -130,7 +130,7 @@ internal static class ExecutionRules
     {
         var modules = context.Members
             .SelectMany(member => member.SystemNamedModules
-                .Concat(member.Name is "rundll32" or "regsvr32" ? member.UserModules : [])
+                .Concat(member.ToolName is "rundll32" or "regsvr32" ? member.UserModules : [])
                 .Where(module => module.TimeUtc >= context.WindowStartUtc)
                 .Select(module => (Process: member, Module: module)))
             // Zuerst die, die auch ohne weitere Merkmale zählen.

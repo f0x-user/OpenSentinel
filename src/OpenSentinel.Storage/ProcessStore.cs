@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
 
@@ -9,7 +10,7 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
-    private const int SchemaVersion = 3;
+    internal const int SchemaVersion = 4;
     private const int DeleteBatch = 100;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
 
@@ -72,7 +73,9 @@ public sealed partial class ProcessStore : IDisposable
         IReadOnlyCollection<NetworkConnection>? connections = null,
         IReadOnlyCollection<DnsQuery>? dns = null,
         IReadOnlyCollection<PacketRecord>? packets = null,
-        IReadOnlyCollection<PacketFlow>? packetFlows = null)
+        IReadOnlyCollection<PacketFlow>? packetFlows = null,
+        IReadOnlyCollection<Alert>? alerts = null,
+        IReadOnlyCollection<BaselineEntry>? baseline = null)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(gaps);
@@ -97,6 +100,7 @@ public sealed partial class ProcessStore : IDisposable
             SaveActivities(files ?? [], registry ?? [], transaction);
             SaveNetwork(connections ?? [], dns ?? [], transaction);
             SavePackets(packets ?? [], packetFlows ?? [], transaction);
+            SaveAlerts(alerts ?? [], baseline ?? [], transaction);
             transaction.Commit();
         }
 
@@ -158,6 +162,7 @@ public sealed partial class ProcessStore : IDisposable
         Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
         DeleteExpiredPackets(nowUtc);
+        ApplyAlertRetention(nowUtc);
         _nextRetention = nowUtc + RetentionInterval;
     }
 
@@ -264,7 +269,12 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema2(transaction);
         }
 
-        MigrateToSchema3(transaction);
+        if (version < 3)
+        {
+            MigrateToSchema3(transaction);
+        }
+
+        MigrateToSchema4(transaction);
         transaction.Commit();
     }
 

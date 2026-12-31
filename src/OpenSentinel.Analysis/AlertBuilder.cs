@@ -7,7 +7,7 @@ namespace OpenSentinel.Analysis;
 /// Der neue Stand eines Vorgangs. <see cref="Programs"/> sind Pfad und Hash des Wurzelprogramms und aller
 /// auffälligen Programme, das Wurzelprogramm zuerst; leer, solange eines davon nicht geprüft ist.
 /// </summary>
-internal sealed record Candidate(Alert Alert, IReadOnlyList<string> Programs);
+internal sealed record Candidate(Alert Alert, IReadOnlyList<string> Programs, DateTime WindowStartUtc);
 
 /// <summary>Baut aus Merkmalen und Einstufung die Warnung.</summary>
 internal static class AlertBuilder
@@ -49,7 +49,7 @@ internal static class AlertBuilder
 
         var root = context.Members.First(member => member.Key == context.Operation.Root);
         string?[] programs = [.. findings.Select(finding => finding.Process).Prepend(root).Select(ProgramId).Distinct()];
-        return new Candidate(alert, programs.Contains(null) ? [] : [.. programs.OfType<string>()]);
+        return new Candidate(alert, programs.Contains(null) ? [] : [.. programs.OfType<string>()], context.WindowStartUtc);
     }
 
     private static string? ProgramId(ProcessBehavior process) =>
@@ -59,7 +59,9 @@ internal static class AlertBuilder
 
     /// <summary>Ob zwischen den beiden Zeitpunkten Ereignisse verloren gingen.</summary>
     public static bool HasLossGap(IReadOnlyList<MonitoringGap> gaps, DateTime firstUtc, DateTime lastUtc) => gaps.Any(gap =>
-        gap.Kind is GapKind.EventsLost or GapKind.EventsDropped or GapKind.SessionEnded or GapKind.ReadError or GapKind.StateEvicted
+        // Pakete nutzt die Analyse nicht.
+        gap.Source != GapSource.Packets
+        && gap.Kind is GapKind.EventsLost or GapKind.EventsDropped or GapKind.SessionEnded or GapKind.ReadError or GapKind.StateEvicted
         && gap.TimeUtc <= lastUtc && (gap.EndUtc ?? gap.TimeUtc) >= firstUtc);
 
     public static Confidence FromWeaknesses(int count) => count switch
@@ -154,6 +156,9 @@ internal static class AlertBuilder
             process.Key.CreatedUtc, StatementKind.Observation, null, 0, process.Key, process.Program, "Prozess gestartet.", [], 0, null,
             null, process.Info?.ParentAttribution ?? AttributionQuality.Unknown)));
         steps = [.. steps.OrderBy(step => step.TimeUtc).ThenBy(step => step.Indicator ?? 0)];
+        steps = [.. steps.Select(step => step.Process is { } key && members.TryGetValue(key, out var member) && member.IsRenamedTool
+            ? step with { Text = $"{step.Text} (umbenanntes Werkzeug {member.ToolName})" }
+            : step)];
 
         if (chain is { } present && Closing(context, present) is { } closing)
         {
@@ -198,7 +203,7 @@ internal static class AlertBuilder
         return assessment.Limits.Count > 0 ? $"{reason} Begrenzt, weil: {string.Join(' ', assessment.Limits)}" : reason;
     }
 
-    private static string Label(IndicatorKind indicator) => indicator switch
+    internal static string Label(IndicatorKind indicator) => indicator switch
     {
         IndicatorKind.UnfamiliarProgram => "Unbekanntes Programm",
         IndicatorKind.NewProgram => "Neues Programm",

@@ -22,7 +22,8 @@ internal sealed class TestEnvironment : IDisposable
             $"OpenSentinel-Test-Volume-{id}",
             $"OpenSentinel-Test-Registry-{id}",
             $"OpenSentinel-Test-Inventory-{id}",
-            $"OpenSentinel-Test-Network-{id}");
+            $"OpenSentinel-Test-Network-{id}",
+            $"OpenSentinel-Test-Modules-{id}");
     }
 
     public TraceSessionNames SessionNames { get; }
@@ -32,6 +33,10 @@ internal sealed class TestEnvironment : IDisposable
     public IHost BuildHost(params string[] args) => ServiceHost.Build(
         [$"--OpenSentinel:Storage:DataDirectory={DataDirectory}", .. args],
         services => services.AddSingleton(SessionNames));
+
+    public IHost BuildHost(AnalysisSources analysis) => ServiceHost.Build(
+        [$"--OpenSentinel:Storage:DataDirectory={DataDirectory}"],
+        services => services.AddSingleton(SessionNames).AddSingleton(analysis));
 
     public ProcessStore OpenStore() => new(DataDirectory, new StorageOptions(), TimeProvider.System);
 
@@ -50,6 +55,7 @@ internal sealed class TestEnvironment : IDisposable
             {
                 SessionNames.CoreSession, SessionNames.SystemSession, SessionNames.FileSession,
                 SessionNames.RegistrySession, SessionNames.InventorySession, SessionNames.NetworkSession,
+                SessionNames.ModuleSession,
             })
             {
                 StopSession(name);

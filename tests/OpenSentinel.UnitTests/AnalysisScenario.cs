@@ -51,7 +51,8 @@ internal sealed class Scenario
     public static DateTime At(double seconds) => T0.AddSeconds(seconds);
 
     public static ProcessInfo Info(
-        int pid, string path, Sig sig = Sig.Unsigned, ProcessInfo? parent = null, double created = 0, string? commandLine = null) => new()
+        int pid, string path, Sig sig = Sig.Unsigned, ProcessInfo? parent = null, double created = 0, string? commandLine = null,
+        string signer = "Hersteller", string? originalName = null) => new()
         {
             Key = new ProcessKey(pid, At(created)),
             ImagePath = path,
@@ -62,14 +63,15 @@ internal sealed class Scenario
             {
                 Sig.Pending => null,
                 Sig.Unsigned => new FileInspection("H-" + path, SignatureStatus.NotSigned, null, null, true),
-                _ => new FileInspection("H-" + path, SignatureStatus.Valid, "Hersteller", null, true),
+                _ => new FileInspection("H-" + path, SignatureStatus.Valid, signer, null, true, originalName),
             },
         };
 
     public ProcessInfo Process(
-        int pid, string path, Sig sig = Sig.Unsigned, ProcessInfo? parent = null, double created = 0, string? commandLine = null)
+        int pid, string path, Sig sig = Sig.Unsigned, ProcessInfo? parent = null, double created = 0, string? commandLine = null,
+        string signer = "Hersteller", string? originalName = null)
     {
-        var info = Info(pid, path, sig, parent, created, commandLine);
+        var info = Info(pid, path, sig, parent, created, commandLine, signer, originalName);
         Analyzer.Observe(info);
         return info;
     }

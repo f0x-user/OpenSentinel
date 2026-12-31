@@ -15,15 +15,7 @@ public static class ServiceHost
     /// <param name="configure">Ersetzt einzelne Dienste, etwa die Sitzungsnamen in Tests.</param>
     public static IHost Build(string[] args, Action<IServiceCollection>? configure = null)
     {
-        // Das Programmverzeichnis ist fest vorgegeben: Sonst würde beim Konsolenstart
-        // eine Konfiguration aus dem gerade aktuellen Ordner geladen.
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-        {
-            ContentRootPath = AppContext.BaseDirectory,
-        });
-
-        builder.Configuration.AddJsonFile(ConfigurationFileName, optional: false, reloadOnChange: false);
-        builder.Configuration.AddCommandLine(args);
+        var builder = CreateBuilder(args);
 
         builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
         builder.Services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
@@ -34,6 +26,11 @@ public static class ServiceHost
         builder.Services.AddOptions<PacketCaptureOptions>()
             .Bind(builder.Configuration.GetSection(PacketCaptureOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
+        builder.Services.AddSingleton<IValidateOptions<AnalysisOptions>, AnalysisOptionsValidator>();
+        builder.Services.AddOptions<AnalysisOptions>()
+            .Bind(builder.Configuration.GetSection(AnalysisOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
+        builder.Services.AddSingleton(new AnalysisSources());
         builder.Services.AddHostedService<SentinelWorker>();
         builder.Services.AddSingleton(new TraceSessionNames());
         builder.Services.AddSingleton<ISignatureVerifier, WinTrustSignatureVerifier>();
@@ -43,10 +40,26 @@ public static class ServiceHost
         builder.Services.AddHostedService<FileMonitor>();
         builder.Services.AddHostedService<RegistryMonitor>();
         builder.Services.AddHostedService<NetworkMonitor>();
+        builder.Services.AddHostedService<ModuleMonitor>();
         builder.Services.AddSingleton(new PacketCaptureSources());
         builder.Services.AddHostedService<PacketMonitor>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();
+    }
+
+    /// <summary>Die Konfiguration, die auch Befehle ohne Host verwenden.</summary>
+    internal static HostApplicationBuilder CreateBuilder(string[] args)
+    {
+        // Das Programmverzeichnis ist fest vorgegeben: Sonst würde beim Konsolenstart
+        // eine Konfiguration aus dem gerade aktuellen Ordner geladen.
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+
+        builder.Configuration.AddJsonFile(ConfigurationFileName, optional: false, reloadOnChange: false);
+        builder.Configuration.AddCommandLine(args);
+        return builder;
     }
 }

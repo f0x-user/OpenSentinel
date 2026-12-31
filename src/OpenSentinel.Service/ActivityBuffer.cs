@@ -7,7 +7,7 @@ using OpenSentinel.RegistryMonitoring;
 
 namespace OpenSentinel.Service;
 
-/// <summary>Übergabe von der Datei-, Registry- und Netzwerküberwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
+/// <summary>Übergabe von der Datei-, Registry-, Netzwerk- und Modulüberwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
 internal sealed class ActivityBuffer
 {
     // Muss die Wartezeit von 3 s auch unter Last überbrücken.
@@ -24,6 +24,8 @@ internal sealed class ActivityBuffer
     public Channel<PacketRecord> Packets { get; } = Channel.CreateBounded<PacketRecord>(Capacity);
 
     public Channel<PacketFlow> PacketFlows { get; } = Channel.CreateBounded<PacketFlow>(Capacity);
+
+    public Channel<ModuleLoad> Modules { get; } = Channel.CreateBounded<ModuleLoad>(Capacity);
 
     public Channel<MonitoringGap> Gaps { get; } = Channel.CreateUnbounded<MonitoringGap>();
 

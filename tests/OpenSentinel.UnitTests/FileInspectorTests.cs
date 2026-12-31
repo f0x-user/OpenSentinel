@@ -27,6 +27,67 @@ public sealed partial class FileInspectorTests : IDisposable
         Assert.Equal((key, new FileInspection(AbcHash, SignatureStatus.Valid, "Test", null, ImageConfirmed: true)), result);
     }
 
+    [Fact]
+    public async Task Original_name_is_read_from_a_renamed_copy_of_a_system_program()
+    {
+        // Nur kopiert und gelesen, nie gestartet.
+        var copy = _temp.File("umbenannt.bin");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), copy);
+        await using var inspector = new FileInspector(_verifier);
+
+        var first = inspector.Inspect(copy);
+        var cached = inspector.Inspect(copy);
+
+        Assert.StartsWith("where.exe", first.OriginalName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(first, cached);
+        Assert.Equal(1, _verifier.Calls);
+    }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(1024)]
+    [InlineData(8192)]
+    public async Task Truncated_program_has_no_original_name_and_is_still_checked(int length)
+    {
+        var path = _temp.File("kaputt.exe");
+        await File.WriteAllBytesAsync(
+            path,
+            (await File.ReadAllBytesAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), TestContext.Current.CancellationToken))[..length],
+            TestContext.Current.CancellationToken);
+        await using var inspector = new FileInspector(_verifier);
+
+        var result = inspector.Inspect(path);
+
+        Assert.Null(result.OriginalName);
+        Assert.Equal(SignatureStatus.Valid, result.SignatureStatus);
+    }
+
+    [Fact]
+    public async Task Damaged_resources_do_not_break_the_check()
+    {
+        var original = await File.ReadAllBytesAsync(
+            Path.Combine(Environment.SystemDirectory, "where.exe"), TestContext.Current.CancellationToken);
+        var random = new Random(1);
+        var path = _temp.File("verbogen.exe");
+        await using var inspector = new FileInspector(_verifier);
+
+        for (var run = 0; run < 100; run++)
+        {
+            var bytes = (byte[])original.Clone();
+            for (var i = 0; i < 200; i++)
+            {
+                bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+            }
+
+            await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+
+            var result = inspector.Inspect(path);
+
+            Assert.Equal(SignatureStatus.Valid, result.SignatureStatus);
+            Assert.True(result.OriginalName is null || result.OriginalName.Length <= 260);
+        }
+    }
+
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
