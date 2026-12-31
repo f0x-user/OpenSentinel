@@ -27,6 +27,29 @@ public sealed class AlertStoreTests : IDisposable
     }
 
     [Fact]
+    public void Long_texts_are_shortened_and_low_alerts_are_limited_by_size()
+    {
+        using var store = Open();
+        var path = new string('x', 30_000);
+        var step = new AlertStep(
+            Now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 15, null, path, path, [.. Enumerable.Repeat(path, 20)], 20,
+            path, null, AttributionQuality.Exact);
+        var high = Alert(RiskLevel.High) with { LastUtc = Now.AddHours(-1) };
+        var low = Enumerable.Range(0, 10)
+            .Select(i => Alert(RiskLevel.Low) with { LastUtc = Now.AddSeconds(i), Program = path, Steps = [.. Enumerable.Repeat(step, 80)] })
+            .ToArray();
+
+        store.Save([], [], alerts: [high, .. low]);
+
+        var kept = store.ReadAlerts();
+        Assert.Contains(kept, alert => alert.Id == high.Id);
+        Assert.InRange(kept.Count, 2, low.Length);
+        Assert.Contains(kept, alert => alert.Id == low[^1].Id);
+        Assert.DoesNotContain(kept, alert => alert.Id == low[0].Id);
+        Assert.All(kept.SelectMany(alert => alert.Steps).SelectMany(s => s.Files), file => Assert.True(file.Length <= ProcessStore.MaxAlertText));
+    }
+
+    [Fact]
     public void Alerts_are_read_oldest_first_and_without_writing()
     {
         var older = Alert(RiskLevel.Low) with { CreatedUtc = Now.AddMinutes(-5) };

@@ -131,7 +131,9 @@ internal static class ExecutionRules
         var modules = context.Members
             .SelectMany(member => member.SystemNamedModules
                 .Concat(member.ToolName is "rundll32" or "regsvr32" ? member.UserModules : [])
-                .Where(module => module.TimeUtc >= context.WindowStartUtc)
+                .Where(module => module.TimeUtc >= context.WindowStartUtc
+                    // Auch die Programmdatei selbst wird als Modul gemeldet.
+                    && !module.Path.Equals(member.Info?.ImagePath, StringComparison.OrdinalIgnoreCase))
                 .Select(module => (Process: member, Module: module)))
             // Zuerst die, die auch ohne weitere Merkmale zählen.
             .OrderBy(module => IsFromOwnFolder(module.Process, module.Module.Path))

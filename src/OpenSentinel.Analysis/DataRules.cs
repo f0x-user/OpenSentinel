@@ -180,9 +180,12 @@ internal static class DataRules
 
     private static void Handover(RuleContext context, (ProcessBehavior Process, string Path, ArchiveFact Archive)[] archives)
     {
+        var readers = context.Members
+            .SelectMany(member => member.ReadArchives.Keys.Select(path => (Path: path, Member: member)))
+            .ToLookup(entry => entry.Path, entry => entry.Member, StringComparer.OrdinalIgnoreCase);
         foreach (var (writer, path, archive) in archives)
         {
-            var reader = context.Members
+            var reader = readers[path]
                 .Where(member => member.Key != writer.Key && member.ReadArchives.TryGetValue(path, out var read)
                     && read.FirstUtc >= archive.FirstUtc && read.FirstUtc - archive.FirstUtc <= OperationBuilder.ArchiveLink)
                 .MinBy(member => member.ReadArchives[path].FirstUtc);

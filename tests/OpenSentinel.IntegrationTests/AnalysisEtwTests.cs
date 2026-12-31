@@ -95,6 +95,8 @@ public sealed class AnalysisEtwTests : IDisposable
         {
             await monitor.StopAsync(Token);
             program.Kill();
+            // Erst danach gibt Windows die Bibliothek zum Löschen frei.
+            await program.WaitForExitAsync(CancellationToken.None);
         }
     }
 

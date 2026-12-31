@@ -1,3 +1,4 @@
+using OpenSentinel.Analysis;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
@@ -329,6 +330,10 @@ public class IndicatorTests
     [InlineData("powershell -w hid -c DownloadString", true)]
     [InlineData("powershell -WindowStyle:Hidden -c DownloadString", true)]
     [InlineData("powershell -w normal -c DownloadString", false)]
+    [InlineData("powershell -e\"nc\" SQBFAFgA", true)]
+    [InlineData("powershell \"-enc\" SQBFAFgA", true)]
+    [InlineData("\"C:\\a -c b\\powershell.exe\" -enc SQBFAFgA", true)]
+    [InlineData("\"C:\\a -enc b\\powershell.exe\" -File x.ps1", false)]
     [InlineData("powershell -w hidden -c DownloadString", true)]
     [InlineData("powershell -ExecutionPolicy Bypass -File x.ps1", false)]
     [InlineData("powershell -w hidden -c Get-Date", false)]
@@ -341,6 +346,18 @@ public class IndicatorTests
         Assert.Equal(expected, Found(scenario).Contains(K.HiddenCommand));
         Assert.DoesNotContain(scenario.Alerts.Values.SelectMany(a => a.Steps), s => s.Text.Contains("SQBFAFgA", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("a", new string[0])]
+    [InlineData("a  b\tc ", new[] { "b", "c" })]
+    [InlineData("\"a b\" \"c d\"", new[] { "c d" })]
+    [InlineData("a \"\"", new[] { "" })]
+    [InlineData("a b\\\\\"c d\"", new[] { "b\\c d" })]
+    [InlineData("a \\\"b", new[] { "\"b" })]
+    [InlineData("a c:\\x\\", new[] { "c:\\x\\" })]
+    [InlineData("a \"b", new[] { "b" })]
+    public void Zerlegung_wie_das_Zielprogramm(string commandLine, string[] expected) =>
+        Assert.Equal(expected, CommandPatterns.Arguments(commandLine));
 
     [Fact]
     public void Verschleierter_Befehl_zaehlt_nur_zusammen_mit_einem_anderen_Verhalten()
@@ -374,6 +391,8 @@ public class IndicatorTests
     [InlineData(Tool, @"C:\Windows\System32\version.dll", false)]
     [InlineData(Tool, @"C:\Windows\System32\spool\PRINTERS\version.dll", true)]
     [InlineData(@"C:\Windows\System32\rundll32.exe", Scenario.User + @"\anderswo\eigene.dll", true)]
+    [InlineData(@"C:\Windows\System32\rundll32.exe", Scenario.User + @"\anderswo\daten.dat", true)]
+    [InlineData(Scenario.User + @"\rundll32.exe", Scenario.User + @"\rundll32.exe", false)]
     public void Ungewoehnliches_Modul(string program, string module, bool expected)
     {
         var scenario = new Scenario();
@@ -401,6 +420,9 @@ public class IndicatorTests
 
     [Theory]
     [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\x", "ImagePath", RegistryCategory.Service, true)]
+    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\x\Parameters", "ServiceDll", RegistryCategory.Service, true)]
+    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\bam\State\UserSettings\S-1-5-21", @"\Device\x.exe", RegistryCategory.Service, false)]
+    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\Tcpip\Parameters", "", RegistryCategory.Service, false)]
     [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\x", "Id", RegistryCategory.ScheduledTask, true)]
     [InlineData(@"HKU\x\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "x", RegistryCategory.Autostart, false)]
     [InlineData(@"HKU\x\Software\x", "x", RegistryCategory.Other, false)]
@@ -410,6 +432,18 @@ public class IndicatorTests
         scenario.Registry(scenario.Process(1, Tool), 1, path, value, category);
 
         Assert.Equal(expected, Found(scenario).Contains(K.AutostartChange));
+    }
+
+    [Fact]
+    public void Geoeffneter_Schluessel_ohne_Wert_ist_kein_Autostart()
+    {
+        var scenario = new Scenario();
+        var process = scenario.Process(1, Tool);
+        scenario.Analyzer.ObserveRegistry(
+            process.Key, Scenario.At(1), @"HKU\x\Software\Microsoft\Windows\CurrentVersion\Run", "", RegistryCategory.Autostart,
+            new RegistryCounters { Creates = 1 }, AttributionQuality.Exact);
+
+        Assert.DoesNotContain(K.AutostartChange, Found(scenario));
     }
 
     [Fact]

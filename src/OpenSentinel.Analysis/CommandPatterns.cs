@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace OpenSentinel.Analysis;
@@ -15,7 +16,7 @@ internal static partial class CommandPatterns
             return null;
         }
 
-        var arguments = commandLine.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var arguments = Arguments(commandLine);
         if (programName == "certutil")
         {
             return arguments.Any(argument => Option(argument) == "urlcache") ? "certutil mit -urlcache" : null;
@@ -27,12 +28,12 @@ internal static partial class CommandPatterns
         }
 
         var hidden = false;
-        for (var i = 0; i < arguments.Length; i++)
+        for (var i = 0; i < arguments.Count; i++)
         {
             // Der Wert steht im nächsten Argument oder nach einem Doppelpunkt.
             var parts = Option(arguments[i]).Split(':', 2);
             var option = parts[0];
-            var value = (parts.Length > 1 ? parts[1] : i + 1 < arguments.Length ? arguments[i + 1] : "").Trim('"', '\'');
+            var value = (parts.Length > 1 ? parts[1] : i + 1 < arguments.Count ? arguments[i + 1] : "").Trim('"', '\'');
             if (option.Length == 0)
             {
                 continue;
@@ -57,11 +58,78 @@ internal static partial class CommandPatterns
         return hidden && Download().IsMatch(commandLine) ? "PowerShell mit verstecktem Fenster und Download" : null;
     }
 
-    private static string Option(string argument)
+    // PowerShell behandelt Halbgeviert-, Geviert- und waagerechten Strich wie „-“.
+    private static string Option(string argument) =>
+        argument.Length > 1 && argument[0] is '-' or '/' or '\u2013' or '\u2014' or '\u2015' ? argument[1..].ToLowerInvariant() : "";
+
+    /// <summary>
+    /// Zerlegt wie CommandLineToArgvW, ohne den Programmnamen: Anführungszeichen mitten im Argument verschwinden,
+    /// und Leerzeichen im Programmpfad ergeben keine Optionen.
+    /// </summary>
+    internal static List<string> Arguments(string commandLine)
     {
-        var text = argument.Trim('"', '\'');
-        // PowerShell behandelt Halbgeviert-, Geviert- und waagerechten Strich wie „-“.
-        return text.Length > 1 && text[0] is '-' or '/' or '\u2013' or '\u2014' or '\u2015' ? text[1..].ToLowerInvariant() : "";
+        var position = 0;
+        var quoted = false;
+        while (position < commandLine.Length && (quoted || commandLine[position] is not (' ' or '\t')))
+        {
+            quoted ^= commandLine[position++] == '"';
+        }
+
+        var result = new List<string>();
+        while (true)
+        {
+            while (position < commandLine.Length && commandLine[position] is ' ' or '\t')
+            {
+                position++;
+            }
+
+            if (position >= commandLine.Length)
+            {
+                return result;
+            }
+
+            var argument = new StringBuilder();
+            quoted = false;
+            while (position < commandLine.Length && (quoted || commandLine[position] is not (' ' or '\t')))
+            {
+                var backslashes = 0;
+                while (position < commandLine.Length && commandLine[position] == '\\')
+                {
+                    backslashes++;
+                    position++;
+                }
+
+                if (position >= commandLine.Length || commandLine[position] != '"')
+                {
+                    argument.Append('\\', backslashes);
+                    if (backslashes == 0)
+                    {
+                        argument.Append(commandLine[position++]);
+                    }
+
+                    continue;
+                }
+
+                // Vor einem Anführungszeichen stehen zwei umgekehrte Schrägstriche für einen.
+                argument.Append('\\', backslashes / 2);
+                position++;
+                if (backslashes % 2 == 1)
+                {
+                    argument.Append('"');
+                }
+                else if (quoted && position < commandLine.Length && commandLine[position] == '"')
+                {
+                    argument.Append('"');
+                    position++;
+                }
+                else
+                {
+                    quoted = !quoted;
+                }
+            }
+
+            result.Add(argument.ToString());
+        }
     }
 
     [GeneratedRegex(

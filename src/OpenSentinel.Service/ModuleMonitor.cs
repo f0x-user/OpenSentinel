@@ -31,12 +31,7 @@ internal sealed class ModuleMonitor(
     /// <summary>Das Modul mit Laufwerkspfad, wenn es bewertet werden soll.</summary>
     internal static ModuleLoad? Select(ModuleLoad module, DevicePathResolver paths, AnalysisSettings settings)
     {
-        // Zuerst das Billige: Die meisten Ereignisse enden hier oder beim Ordner.
-        if (!module.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
+        // Die Endung zählt nicht: Windows lädt Bibliotheken unter jedem Namen.
         var path = paths.Resolve(module.Path);
         return ProgramClassifier.IsProtectedLocation(path, settings) ? null : module with { Path = path };
     }

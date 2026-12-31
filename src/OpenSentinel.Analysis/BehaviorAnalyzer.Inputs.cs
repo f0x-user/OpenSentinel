@@ -145,7 +145,7 @@ public sealed partial class BehaviorAnalyzer
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(valueName);
         var security = ObservationRules.IsSecurityChange(path, valueName, category, counters);
-        var autostart = !security && ObservationRules.IsAutostartChange(path, category, counters);
+        var autostart = !security && ObservationRules.IsAutostartChange(path, valueName, category, counters);
         if (!(security || autostart) || process is not { } key || key.ProcessId == _settings.OwnProcessId)
         {
             return;
@@ -201,7 +201,6 @@ public sealed partial class BehaviorAnalyzer
     {
         ArgumentNullException.ThrowIfNull(module);
         if (process is not { } key || key.ProcessId == _settings.OwnProcessId
-            || !module.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
             || ProgramClassifier.IsProtectedLocation(module.Path, _settings))
         {
             return;

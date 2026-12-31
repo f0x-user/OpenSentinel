@@ -73,17 +73,23 @@ internal sealed class OperationBuilder(
         {
             var writerRoot = Root(writer);
             var readerRoot = Root(reader);
-            if (writerRoot.Key != readerRoot.Key && (link is null || createdUtc < link.Value.CreatedUtc))
-            {
-                link = (createdUtc, writerRoot.Key);
-            }
-
             foreach (var root in new[] { writerRoot, readerRoot })
             {
-                if (roots.Add(root.Key))
+                if (!roots.Contains(root.Key))
                 {
                     AddTree(root, members, pending);
+                    // Ist der Vorgang voll, bleibt der Baum ein eigener Vorgang und wird für sich bewertet.
+                    if (members.ContainsKey(root.Key))
+                    {
+                        roots.Add(root.Key);
+                    }
                 }
+            }
+
+            if (writerRoot.Key != readerRoot.Key && roots.Contains(writerRoot.Key)
+                && (link is null || createdUtc < link.Value.CreatedUtc))
+            {
+                link = (createdUtc, writerRoot.Key);
             }
         }
     }

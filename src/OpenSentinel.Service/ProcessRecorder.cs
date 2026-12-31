@@ -46,6 +46,11 @@ internal sealed class ProcessRecorder(
 
     public void BeginRundown(DateTime nowUtc)
     {
+        if (analysis is not null)
+        {
+            analysis.Running = () => _tracker.Running;
+        }
+
         _rundownRequested = nowUtc;
         _tracker.BeginRundown(nowUtc);
     }

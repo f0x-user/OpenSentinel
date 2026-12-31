@@ -32,6 +32,7 @@ internal sealed class AnalysisPipeline
     private List<MonitoringGap> _failures = [];
     private BehaviorAnalyzer? _analyzer;
     private long? _rebuilt;
+    private long? _failureReported;
     private long? _slowReported;
     private DateTime _pausedUntilUtc;
 
@@ -50,6 +51,9 @@ internal sealed class AnalysisPipeline
         _startUtc = time.GetUtcNow().UtcDateTime;
         _analyzer = Create();
     }
+
+    /// <summary>Die laufenden Prozesse; ein neu aufgebauter Analyzer kennt sonst keinen davon.</summary>
+    public Func<IEnumerable<ProcessInfo>>? Running { get; set; }
 
     /// <summary>Ordner, in die nur Administratoren Programme legen können.</summary>
     public static IReadOnlyCollection<string> ProgramDirectories() =>
@@ -181,6 +185,13 @@ internal sealed class AnalysisPipeline
                 var alerts = analyzer.Evaluate(nowUtc, force);
                 var duration = _time.GetElapsedTime(started);
                 ReportDuration(duration);
+                if (analyzer.TakeFailure() is { } failure
+                    && (_failureReported is not { } reported || _time.GetElapsedTime(reported) >= RebuildInterval))
+                {
+                    _failureReported = _time.GetTimestamp();
+                    AddFailure($"Ein Vorgang konnte nicht bewertet werden ({failure.GetType().Name}).");
+                }
+
                 // Sehr große Prozessbäume dürfen die Verarbeitung nicht aufhalten: höchstens rund ein Zehntel der Zeit.
                 _pausedUntilUtc = nowUtc + (duration * PauseFactor);
                 foreach (var alert in alerts)
@@ -221,6 +232,7 @@ internal sealed class AnalysisPipeline
             {
                 _rebuilt = _time.GetTimestamp();
                 _analyzer = Create();
+                Replay();
             }
 
             return _analyzer;
@@ -241,16 +253,30 @@ internal sealed class AnalysisPipeline
         }
     }
 
+    private void Replay()
+    {
+        try
+        {
+            foreach (var process in Running?.Invoke() ?? [])
+            {
+                _analyzer?.Observe(process);
+            }
+        }
+        catch (Exception exception)
+        {
+            Fail(exception);
+        }
+    }
+
     // Nur die Art des Fehlers: Die Meldung könnte Pfade enthalten, und das Protokoll können alle lesen.
     private void Fail(Exception exception)
     {
         _analyzer = null;
-        _failures.Add(new MonitoringGap(
-            _time.GetUtcNow().UtcDateTime,
-            GapKind.AnalysisFailed,
-            1,
-            $"Die Verhaltensanalyse ist ausgefallen ({exception.GetType().Name}); sie wird neu aufgebaut."));
+        AddFailure($"Die Verhaltensanalyse ist ausgefallen ({exception.GetType().Name}); sie wird neu aufgebaut.");
     }
+
+    private void AddFailure(string text) =>
+        _failures.Add(new MonitoringGap(_time.GetUtcNow().UtcDateTime, GapKind.AnalysisFailed, 1, text));
 
     private void ReportDuration(TimeSpan duration)
     {

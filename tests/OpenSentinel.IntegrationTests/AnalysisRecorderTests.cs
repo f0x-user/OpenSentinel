@@ -150,6 +150,31 @@ public sealed class AnalysisRecorderTests : IDisposable
     }
 
     [Fact]
+    public void Rebuilt_analyzer_knows_the_running_processes()
+    {
+        var broken = true;
+        var analysis = Pipeline(isExternal: _ => broken ? throw new InvalidOperationException() : true);
+        var process = new ProcessInfo
+        {
+            Key = new ProcessKey(1, _clock.UtcNow),
+            ImagePath = @"C:\Users\a\tool.exe",
+            Inspection = new FileInspection("H", SignatureStatus.NotSigned, null, null, true),
+        };
+        analysis.Running = () => [process];
+        analysis.Observe(process);
+        analysis.Observe(Connection(process.Key, _clock.UtcNow));
+        broken = false;
+
+        analysis.ObserveRegistry(
+            process.Key, _clock.UtcNow, @"HKU\x\Software\Microsoft\Windows\CurrentVersion\Run", "x", RegistryCategory.Autostart,
+            new RegistryCounters { SetValues = 1 }, AttributionQuality.Exact);
+
+        var alert = Assert.Single(analysis.Evaluate(_clock.UtcNow).Alerts);
+        Assert.Equal(process.ImagePath, alert.Program);
+        Assert.Contains(alert.Steps, step => step.Indicator == IndicatorKind.UnfamiliarProgram);
+    }
+
+    [Fact]
     public void Failure_while_building_is_caught_and_retried_later()
     {
         var attempts = 0;

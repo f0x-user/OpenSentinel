@@ -21,6 +21,7 @@ public class ModuleMonitorTests
     [InlineData(@"\Device\HarddiskVolume3\Users\a\version.dll", @"C:\Users\a\version.dll")]
     [InlineData(@"\Device\HarddiskVolume3\WindowsOld\x.DLL", @"C:\WindowsOld\x.DLL")]
     [InlineData(@"\Device\HarddiskVolume3\WINDOWS\Temp\x.dll", @"C:\WINDOWS\Temp\x.dll")]
+    [InlineData(@"\Device\HarddiskVolume3\Users\a\daten.dat", @"C:\Users\a\daten.dat")]
     [InlineData(@"\Device\HarddiskVolume9\x.dll", @"\Device\HarddiskVolume9\x.dll")]
     public void Libraries_elsewhere_are_kept_with_drive_paths(string path, string expected) =>
         Assert.Equal(new ModuleLoad(1, Time, expected), Select(path));
@@ -28,6 +29,5 @@ public class ModuleMonitorTests
     [Theory]
     [InlineData(@"\Device\HarddiskVolume3\Windows\System32\version.dll")]
     [InlineData(@"\Device\HarddiskVolume3\Program Files\x\x.dll")]
-    [InlineData(@"\Device\HarddiskVolume3\Users\a\tool.exe")]
-    public void Windows_program_folders_and_executables_are_dropped(string path) => Assert.Null(Select(path));
+    public void Windows_and_program_folders_are_dropped(string path) => Assert.Null(Select(path));
 }

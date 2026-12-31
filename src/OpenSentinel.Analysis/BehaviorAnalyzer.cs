@@ -33,6 +33,7 @@ public sealed partial class BehaviorAnalyzer
     private readonly HashSet<ProcessKey> _dirty = [];
     private readonly AlertLedger _ledger = new();
     private readonly OperationBuilder _operations;
+    private Exception? _failure;
     private DateTime _nextEvaluate;
     private DateTime _nextSweep;
 
@@ -83,18 +84,17 @@ public sealed partial class BehaviorAnalyzer
                 continue;
             }
 
-            var operation = _operations.Build(process);
-            done.UnionWith(operation.Roots);
-            // Geschützte Programme allein ergeben nie eine Warnung.
-            if (!_ledger.HasAlert(operation.Root) && operation.Members.All(member => member.Role == ProgramRole.Protected))
+            try
             {
-                continue;
+                if (Evaluate(process, done, gaps, nowUtc) is { } alert)
+                {
+                    alerts[alert.Id] = alert;
+                }
             }
-
-            var context = IndicatorRules.Evaluate(operation, _settings, _baseline, _processes, _startUtc, nowUtc);
-            if (_ledger.Update(operation.Root, AlertBuilder.Build(context, gaps, nowUtc), Role, nowUtc) is { } alert)
+            catch (Exception exception)
             {
-                alerts[alert.Id] = alert;
+                // Ein einzelner Vorgang darf die Bewertung der übrigen nicht verhindern.
+                _failure ??= exception;
             }
         }
 
@@ -106,6 +106,28 @@ public sealed partial class BehaviorAnalyzer
 
         _newGaps.Clear();
         return [.. alerts.Values];
+    }
+
+    /// <summary>Der erste Fehler beim Bewerten einzelner Vorgänge seit dem letzten Aufruf.</summary>
+    public Exception? TakeFailure()
+    {
+        var failure = _failure;
+        _failure = null;
+        return failure;
+    }
+
+    private Alert? Evaluate(ProcessBehavior process, HashSet<ProcessKey> done, MonitoringGap[] gaps, DateTime nowUtc)
+    {
+        var operation = _operations.Build(process);
+        done.UnionWith(operation.Roots);
+        // Geschützte Programme allein ergeben nie eine Warnung.
+        if (!_ledger.HasAlert(operation.Root) && operation.Members.All(member => member.Role == ProgramRole.Protected))
+        {
+            return null;
+        }
+
+        var context = IndicatorRules.Evaluate(operation, _settings, _baseline, _processes, _startUtc, nowUtc);
+        return _ledger.Update(operation.Root, AlertBuilder.Build(context, gaps, nowUtc), Role, nowUtc);
     }
 
     private ProgramRole? Role(ProcessKey key) => _processes.TryGetValue(key, out var process) ? process.Role : null;

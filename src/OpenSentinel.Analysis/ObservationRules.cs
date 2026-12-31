@@ -21,6 +21,10 @@ internal static class ObservationRules
         "ConsentPromptBehaviorAdmin", "RunAsPPL", "LimitBlankPasswordUse",
     };
 
+    // Welche Datei ein Dienst ausführt und ob er von selbst startet.
+    private static readonly HashSet<string> ServiceStartValues =
+        new(["ImagePath", "ServiceDll", "FailureCommand", "Start"], StringComparer.OrdinalIgnoreCase);
+
     private static readonly string[] SecurityServices = ["WinDefend", "WdFilter", "mpssvc"];
 
     public static bool IsArchive(string path)
@@ -70,10 +74,12 @@ internal static class ObservationRules
             && (SecurityValues.Contains(valueName) || (path + @"\").Contains(@"\Windows Defender\Exclusions\", Ignore));
     }
 
-    public static bool IsAutostartChange(string path, RegistryCategory category, RegistryCounters counters) =>
+    public static bool IsAutostartChange(string path, string valueName, RegistryCategory category, RegistryCounters counters) =>
         category is RegistryCategory.Autostart or RegistryCategory.Service or RegistryCategory.ScheduledTask
-        && (counters.SetValues > 0 || counters.Creates > 0)
-        && !path.Contains(@"\Explorer\StartupApproved", Ignore);
+        // „Anlegen“ öffnet meist nur einen vorhandenen Schlüssel; wirksam wird ein Autostart erst durch einen Wert.
+        && counters.SetValues > 0
+        && !path.Contains(@"\Explorer\StartupApproved", Ignore)
+        && (category != RegistryCategory.Service || ServiceStartValues.Contains(valueName));
 
     /// <summary>Laufzeitdateien, die Programme üblicherweise selbst mitbringen.</summary>
     public static bool IsRedistributable(string name) =>

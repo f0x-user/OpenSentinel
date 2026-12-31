@@ -28,8 +28,10 @@ public sealed class ProcessTracker
     /// <summary>Wahr, solange der angeforderte Bestand noch nicht als vollständig gilt.</summary>
     public bool IsRundownPending => _rundownRequested is not null;
 
-    public IEnumerable<ProcessKey> RunningKeys =>
-        _entries.Values.Where(entry => entry.Info.EndedUtc is null).Select(entry => entry.Info.Key);
+    public IEnumerable<ProcessInfo> Running =>
+        _entries.Values.Where(entry => entry.Info.EndedUtc is null).Select(entry => entry.Info);
+
+    public IEnumerable<ProcessKey> RunningKeys => Running.Select(info => info.Key);
 
     public ProcessInfo? Find(ProcessKey key) => _entries.GetValueOrDefault(key)?.Info;
 

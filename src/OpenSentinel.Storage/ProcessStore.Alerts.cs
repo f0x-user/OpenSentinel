@@ -20,6 +20,14 @@ public sealed partial class ProcessStore
     internal const int MaxHighAlerts = 5000;
     internal const int MaxBaselineEntries = 50_000;
 
+    // Pfade können 32.767 Zeichen lang sein; damit ließe sich der Platz aller anderen Daten belegen.
+    internal const int MaxAlertText = 1024;
+
+    // Anteile der Größengrenze für Warnungen unter und ab „hoch“.
+    private const int LowAlertShare = 20;
+    private const int HighAlertShare = 5;
+    private const long MinAlertBytes = 5 * 1024 * 1024;
+
     private const string AlertColumns =
         "id, created, first, last, level, confidence, score, title, pid, process_created, program, reason, occurrences, details";
 
@@ -120,10 +128,11 @@ public sealed partial class ProcessStore
                 ("$title", alert.Title),
                 ("$pid", alert.Process.ProcessId),
                 ("$processCreated", alert.Process.CreatedUtc.ToFileTimeUtc()),
-                ("$program", alert.Program),
+                ("$program", Shorten(alert.Program)),
                 ("$reason", alert.Reason),
                 ("$occurrences", alert.Occurrences),
-                ("$details", JsonSerializer.Serialize(new AlertDetails(alert.Steps, alert.Caveats), AlertJson.Default.AlertDetails)));
+                ("$details", JsonSerializer.Serialize(
+                    new AlertDetails([.. alert.Steps.Select(Shorten)], alert.Caveats), AlertJson.Default.AlertDetails)));
             command.ExecuteNonQuery();
         }
 
@@ -153,16 +162,38 @@ public sealed partial class ProcessStore
     // Älteste zuerst, getrennt nach unter „hoch“ und ab „hoch“: Viele kleine verdrängen keine schweren.
     private void LimitAlerts(SqliteTransaction? transaction)
     {
-        foreach (var (condition, limit) in new[] { ("level < $high", MaxLowAlerts), ("level >= $high", MaxHighAlerts) })
+        foreach (var (condition, limit, share) in new[]
+        {
+            ("level < $high", MaxLowAlerts, LowAlertShare),
+            ("level >= $high", MaxHighAlerts, HighAlertShare),
+        })
         {
             using var command = Command(
-                $"DELETE FROM alerts WHERE id IN (SELECT id FROM alerts WHERE {condition} ORDER BY last DESC, id LIMIT -1 OFFSET $limit)",
+                $"""
+                DELETE FROM alerts WHERE id IN (SELECT id FROM (
+                    SELECT id,
+                        ROW_NUMBER() OVER (ORDER BY last DESC, id) AS number,
+                        SUM(octet_length(details)) OVER (ORDER BY last DESC, id ROWS UNBOUNDED PRECEDING) AS bytes
+                    FROM alerts WHERE {condition})
+                WHERE number > $limit OR bytes > $bytes)
+                """,
                 transaction,
                 ("$high", (int)RiskLevel.High),
-                ("$limit", limit));
+                ("$limit", limit),
+                ("$bytes", Math.Max(_maxBytes / share, MinAlertBytes)));
             command.ExecuteNonQuery();
         }
     }
+
+    private static AlertStep Shorten(AlertStep step) => step with
+    {
+        Program = Shorten(step.Program),
+        Text = Shorten(step.Text),
+        Target = step.Target is null ? null : Shorten(step.Target),
+        Files = [.. step.Files.Select(Shorten)],
+    };
+
+    private static string Shorten(string text) => text.Length <= MaxAlertText ? text : text[..(MaxAlertText - 1)] + "…";
 
     private void ApplyAlertRetention(DateTime nowUtc)
     {

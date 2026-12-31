@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using OpenSentinel.Analysis;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
@@ -42,6 +43,51 @@ public class AnalysisEvaluateTests
         Assert.True(Bytes(forced) > Bytes(first));
 
         static long Bytes(Alert alert) => alert.Steps.Single(step => step.Indicator == IndicatorKind.UploadAfterRead).Bytes!.Value;
+    }
+
+    [Fact]
+    public void Archiv_von_aussen_stoert_einen_vollen_Vorgang_nicht()
+    {
+        var scenario = new Scenario();
+        var root = scenario.Process(1, Tool);
+        for (var i = 1; i < OperationBuilder.MaxMembers + 10; i++)
+        {
+            scenario.Process(10 + i, Tool, parent: root, created: 0.001 * i);
+        }
+
+        var writer = scenario.Process(2, Scenario.User + @"\packer.exe", created: 20);
+        scenario.Write(writer, 21);
+        scenario.Autostart(writer, 22);
+        scenario.Read(root, 23, Scenario.Zip, FileCategory.Archive);
+        scenario.Autostart(root, 24);
+
+        scenario.Evaluate(30);
+
+        Assert.Null(scenario.Analyzer.TakeFailure());
+        // Beide Vorgänge werden bewertet, der des Schreibers ab seiner eigenen Änderung.
+        Assert.Equal([Scenario.At(22), Scenario.At(24)], scenario.Alerts.Values.Select(alert => alert.FirstUtc).Order());
+    }
+
+    [Fact]
+    public void Fehler_in_einem_Vorgang_verhindert_die_uebrigen_nicht()
+    {
+        var scenario = new Scenario();
+        scenario.Evaluate(0);
+        // Vor diesem Zeitpunkt lässt sich kein Fenster berechnen.
+        var early = DateTime.MinValue.AddMinutes(1);
+        var broken = new ProcessInfo { Key = new ProcessKey(7, early), ImagePath = Tool };
+        scenario.Analyzer.Observe(broken);
+        scenario.Analyzer.ObserveRegistry(
+            broken.Key, early, @"HKU\x\Software\Microsoft\Windows\CurrentVersion\Run", "x", RegistryCategory.Autostart,
+            new RegistryCounters { SetValues = 1 }, AttributionQuality.Exact);
+        var process = scenario.Process(1, Tool);
+        scenario.Autostart(process, 1);
+
+        var alert = Assert.Single(scenario.Evaluate(2));
+
+        Assert.Equal(process.Key, alert.Process);
+        Assert.IsType<ArgumentOutOfRangeException>(scenario.Analyzer.TakeFailure());
+        Assert.Null(scenario.Analyzer.TakeFailure());
     }
 
     [Theory]
