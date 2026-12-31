@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Processes;
@@ -6,6 +8,7 @@ using OpenSentinel.FileSystem;
 using OpenSentinel.Processes;
 using OpenSentinel.RegistryMonitoring;
 using OpenSentinel.Service;
+using OpenSentinel.Storage;
 
 namespace OpenSentinel.IntegrationTests;
 
@@ -48,6 +51,47 @@ public sealed class ProcessRecorderTests : IDisposable
         Assert.Equal(3, process.ExitCode);
         Assert.Equal(64, process.Inspection!.Sha256!.Length);
         Assert.NotNull(processes.Single(entry => entry.Key.ProcessId == 99).EndedUtc);
+    }
+
+    [Fact]
+    public async Task Failed_maintenance_stores_nothing_twice_and_is_logged_once()
+    {
+        Directory.CreateDirectory(_environment.DataDirectory);
+        var now = DateTime.UtcNow;
+        var log = new CapturedLog();
+
+        using (var first = _environment.OpenStore())
+        {
+            first.Save([], [new MonitoringGap(now.AddDays(-30), GapKind.EventsLost, 1, "abgelaufen")]);
+        }
+
+        // Nur das Aufräumen scheitert: Löschen abgelaufener Lücken wird abgelehnt.
+        using (var connection = new SqliteConnection(
+            $"Data Source={Path.Combine(_environment.DataDirectory, ProcessStore.FileName)};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER keep BEFORE DELETE ON monitoring_gaps BEGIN SELECT RAISE(ABORT, 'gesperrt'); END";
+            command.ExecuteNonQuery();
+        }
+
+        using (var store = _environment.OpenStore())
+        {
+            await using var inspector = new FileInspector();
+            var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, log);
+            for (var i = 0; i < 3; i++)
+            {
+                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, "neu " + i));
+                Assert.True(recorder.Flush());
+                Assert.NotNull(store.MaintenanceError);
+            }
+
+            Assert.Equal(["abgelaufen", "neu 0", "neu 1", "neu 2"], store.ReadGaps().Select(gap => gap.Text).Order());
+        }
+
+        var entry = Assert.Single(log.Entries, entry => entry.Message.Contains("Speicherbereinigung", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains("gesperrt", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]

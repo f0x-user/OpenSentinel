@@ -56,37 +56,40 @@ internal sealed class EventArchive(string directory, long maxFileBytes)
         Bytes += buffer.Length;
     }
 
-    /// <summary>Löscht die älteste Datei.</summary>
+    /// <summary>Löscht die älteste Datei, die sich löschen lässt. Eine gesperrte darf die Größengrenze nicht aufheben.</summary>
     /// <returns>Die Datei, oder <see langword="null"/>, wenn es keine gibt.</returns>
     public ArchiveFile? DeleteOldest()
     {
         var files = Files(directory);
         // Bei der Gelegenheit neu zählen: Ein Administrator kann Archive selbst entfernt haben.
         Bytes = files.Sum(file => file.Bytes);
-        if (files is not [var oldest, ..])
-        {
-            return null;
-        }
-
-        Delete(oldest);
-        return oldest;
+        return files.FirstOrDefault(file => TryDelete(file) is null);
     }
 
     /// <summary>Löscht Dateien, deren Tag vollständig vor <paramref name="cutoffUtc"/> liegt.</summary>
+    /// <exception cref="IOException">Mindestens eine ließ sich nicht löschen; die übrigen sind entfernt.</exception>
     public void DeleteBefore(DateTime cutoffUtc)
     {
-        foreach (var file in Files(directory).Where(file => file.EndUtc <= cutoffUtc))
-        {
-            Delete(file);
-        }
-
+        var failures = Files(directory).Where(file => file.EndUtc <= cutoffUtc).Select(TryDelete).OfType<Exception>().ToList();
         Bytes = Files(directory).Sum(file => file.Bytes);
+        if (failures.Count > 0)
+        {
+            throw new IOException($"{failures.Count} abgelaufene Archive sind nicht löschbar: {failures[0].Message}", failures[0]);
+        }
     }
 
-    private void Delete(ArchiveFile file)
+    private Exception? TryDelete(ArchiveFile file)
     {
-        File.Delete(file.Path);
-        Bytes -= file.Bytes;
+        try
+        {
+            File.Delete(file.Path);
+            Bytes -= file.Bytes;
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return exception;
+        }
     }
 
     private string PathOf(DateOnly day, int number) => Path.Combine(

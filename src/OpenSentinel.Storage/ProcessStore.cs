@@ -244,6 +244,8 @@ public sealed partial class ProcessStore : IDisposable
         Execute("PRAGMA cache_size = -16384");
         // Sonst behält das Schreibprotokoll nach einer Spitze seine Größe.
         Execute("PRAGMA journal_size_limit = 8388608");
+        // Betrifft nur das Leeren des Schreibprotokolls, denn es gibt keinen zweiten Schreiber.
+        Execute("PRAGMA busy_timeout = 300");
         if (version == SchemaVersion)
         {
             return;

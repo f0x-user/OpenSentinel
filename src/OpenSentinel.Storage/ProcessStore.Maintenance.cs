@@ -13,6 +13,7 @@ public sealed partial class ProcessStore
     private const int DeleteBatch = 2000;
     private const long MaxReserve = 64 * 1024 * 1024;
     private const int VacuumPages = 1024;
+    private const long MaxWalBytes = 4 * 1024 * 1024;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan NormalBudget = TimeSpan.FromMilliseconds(100);
 
@@ -36,7 +37,7 @@ public sealed partial class ProcessStore
         new("connections", "last", GapSource.Network),
         new("dns_queries", "minute", GapSource.Network),
         // Nur beendete: „ended“ fehlt bei laufenden. Ihre Aktivitäten sind älter und gehen deshalb vorher.
-        new("processes", "ended", GapSource.Process),
+        new("processes", "ended", GapSource.Process, Batch: 100),
     ];
 
     private static readonly Aged Gaps = new("monitoring_gaps", "time", GapSource.Process);
@@ -64,7 +65,8 @@ public sealed partial class ProcessStore
     private void Maintain()
     {
         var now = _time.GetUtcNow().UtcDateTime;
-        try
+        // Getrennt: Scheitert die Aufbewahrung, gilt die Größengrenze trotzdem.
+        var retention = Attempt(() =>
         {
             if (now >= _nextRetention)
             {
@@ -74,13 +76,20 @@ public sealed partial class ProcessStore
             {
                 DeleteExpiredPackets(now, NormalBudget);
             }
+        });
+        MaintenanceError = Attempt(EnforceSizeLimit) ?? retention;
 
-            EnforceSizeLimit();
-            MaintenanceError = null;
-        }
-        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException)
+        static string? Attempt(Action action)
         {
-            MaintenanceError = exception.Message;
+            try
+            {
+                action();
+                return null;
+            }
+            catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException)
+            {
+                return exception.Message;
+            }
         }
     }
 
@@ -104,8 +113,8 @@ public sealed partial class ProcessStore
 
         ApplyAlertRetention(nowUtc);
         ApplyConfigurationRetention(nowUtc);
-        _nextRetention = nowUtc + RetentionInterval;
         _archive.DeleteBefore(cutoff);
+        _nextRetention = nowUtc + RetentionInterval;
         return true;
     }
 
@@ -114,7 +123,7 @@ public sealed partial class ProcessStore
         while (Execute(
             $"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid FROM {table.Name} WHERE {table.Time} < $cutoff LIMIT $limit)",
             ("$cutoff", cutoffUtc.ToFileTimeUtc()),
-            ("$limit", DeleteBatch)) == DeleteBatch)
+            ("$limit", table.Batch)) == table.Batch)
         {
             if (watch.Elapsed > budget)
             {
@@ -131,23 +140,21 @@ public sealed partial class ProcessStore
     /// </summary>
     private void EnforceSizeLimit()
     {
-        var reserve = Math.Min(_maxBytes / 10, MaxReserve);
+        var reserve = Math.Min(_maxBytes * 3 / 20, MaxReserve);
         var urgent = TotalSize() > _maxBytes;
         // Liest gerade jemand, bleibt das Schreibprotokoll stehen; dann würde Verkleinern es nur vergrößern.
         var canShrink = !urgent || Checkpoint();
         var budget = urgent ? UrgentBudget : NormalBudget;
         var watch = Stopwatch.StartNew();
 
-        while (_archive.Bytes > _maxArchiveBytes && DeleteOldestArchive())
-        {
-        }
-
         var onlyProtectedLeft = false;
         do
         {
             var evict = !onlyProtectedLeft && UsedBytes() > _maxBytes - _archive.Bytes - reserve;
             onlyProtectedLeft |= evict && !EvictOldest();
-            var excess = TotalSize() - (_maxBytes - (reserve / 2));
+            LimitArchives();
+            // Nach Seiten gerechnet: Die Datei selbst schrumpft erst mit dem nächsten Übertragen des Schreibprotokolls.
+            var excess = (Scalar("PRAGMA page_count") * Scalar("PRAGMA page_size")) + _archive.Bytes - (_maxBytes - (reserve * 2 / 3));
             var shrunk = canShrink && excess > 0 && Shrink(excess);
             if ((!evict || onlyProtectedLeft) && !shrunk)
             {
@@ -156,8 +163,8 @@ public sealed partial class ProcessStore
         }
         while (watch.Elapsed < budget);
 
-        // Auch das Aufräumen selbst lässt das Schreibprotokoll wachsen.
-        if (TotalSize() > _maxBytes)
+        // Lesen ständig andere mit, kürzt SQLite das Schreibprotokoll nicht von selbst.
+        if (StorageFiles.Length(_path + "-wal") > MaxWalBytes || TotalSize() > _maxBytes)
         {
             Checkpoint();
         }
@@ -167,12 +174,20 @@ public sealed partial class ProcessStore
         }
     }
 
+    private void LimitArchives()
+    {
+        while (_archive.Bytes > _maxArchiveBytes && DeleteOldestArchive())
+        {
+        }
+    }
+
     private long TotalSize() =>
         StorageFiles.Length(_path) + StorageFiles.Length(_path + "-wal") + StorageFiles.Length(_path + "-shm") + _archive.Bytes;
 
     private long UsedBytes() => (Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size");
 
-    /// <returns>Falsch, wenn eine andere Verbindung gerade liest.</returns>
+    /// <summary>Überträgt das Schreibprotokoll und leert es. Wartet dafür kurz auf lesende Verbindungen.</summary>
+    /// <returns>Falsch, wenn eine andere Verbindung immer noch liest.</returns>
     private bool Checkpoint() => Scalar("PRAGMA wal_checkpoint(TRUNCATE)") == 0;
 
     // Gibt freie Seiten an das Dateisystem zurück, je Aufruf höchstens einige MB.
@@ -228,7 +243,7 @@ public sealed partial class ProcessStore
         var day = DateTime.FromFileTimeUtc(first).Date;
         var rows = $"FROM {table.Name} WHERE {table.Time} >= $first AND {table.Time} < $end ORDER BY {table.Time}, rowid LIMIT $limit";
         (string, object?)[] parameters =
-            [("$first", first), ("$end", day.AddDays(1).ToFileTimeUtc()), ("$limit", DeleteBatch)];
+            [("$first", first), ("$end", day.AddDays(1).ToFileTimeUtc()), ("$limit", table.Batch)];
 
         var text = DeletedText;
         if (archive)
@@ -348,5 +363,6 @@ public sealed partial class ProcessStore
     }
 
     /// <summary>Eine Tabelle, deren Zeilen nach <paramref name="Time"/> altern.</summary>
-    private sealed record Aged(string Name, string Time, GapSource Source);
+    /// <param name="Batch">Zeilen je Schritt; klein, wo Zeilen durch Kommandozeilen sehr lang sein können.</param>
+    private sealed record Aged(string Name, string Time, GapSource Source, int Batch = DeleteBatch);
 }
