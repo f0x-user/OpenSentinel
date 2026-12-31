@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 1. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 3. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -18,9 +18,9 @@ Stand: Phase 1. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Eigener Code bindet keine `System.Net`-Bibliotheken ein | umgesetzt, durch Test gesichert |
 | Pakete mit bekannten Schwachstellen brechen den Build ab | umgesetzt |
 | CI mit Leserechten und auf Commits festgelegten Actions | umgesetzt |
-| Datenordner nur für SYSTEM und Administratoren | Phase 2 |
-| Schwärzung bekannter Geheimnisse in Kommandozeilen | Phase 2 |
-| Registry-Wertdaten und Paketinhalte nicht speichern | Phasen 3 und 4 |
+| Datenordner nur für SYSTEM und Administratoren | umgesetzt |
+| Schwärzung bekannter Geheimnisse in Kommandozeilen | umgesetzt |
+| Registry-Wertdaten und Paketinhalte nicht speichern | Registry umgesetzt, Paketinhalte Phase 4 |
 | Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle | Phase 6 |
 | Protokoll sicherheitsrelevanter Konfigurationsänderungen | Phase 6 |
 | Netzwerkfreiheit zur Laufzeit nachgewiesen | Phase 8 |

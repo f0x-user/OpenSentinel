@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 2). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozessüberwachung und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2026-12-31 (Phase 3). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei- und Registry-Überwachung und eine einfache Ablage; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -50,15 +50,19 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 
 ## 3. ETW-Sitzungen
 
-Drei benannte Sitzungen, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
+Vier benannte Sitzungen, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
 
 | Sitzung | Quelle | Zweck |
 |---|---|---|
 | `OpenSentinel-System` | System Trace Provider (`Process`) als private Systemsitzung | Kommandozeile |
 | `OpenSentinel-Core` | `Microsoft-Windows-Kernel-Process`, `-Kernel-Network`, `-DNS-Client` | Prozesse, Module, Netzwerk, DNS |
-| `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File`, `-Kernel-Registry` | Ereignisreiche Quellen |
+| `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Dateien |
+| `OpenSentinel-Registry` | System Trace Provider (`Registry`) als private Systemsitzung | Registry |
+| `OpenSentinel-Inventory` | System Trace Provider, je Start zweimal kurz (rund 0,5 s) | Namen bereits offener Dateien und Schlüssel |
 
-- Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt eine und meldet verständlich, wenn keine frei ist.
+Netzwerk und DNS in `OpenSentinel-Core` folgen in Phase 4.
+
+- Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt dauerhaft zwei, beim Start kurz drei, und meldet verständlich, wenn keine frei ist.
 - Der gemeinsam genutzte `NT Kernel Logger` wird nicht verwendet, weil das andere Werkzeuge stören kann.
 - Nach einem Absturz können Sitzungen weiterlaufen. Der Dienst übernimmt oder beendet beim Start nur Sitzungen mit seinen eigenen Namen.
 - `EventsLost` wird laufend gelesen. Verluste erscheinen als eigenes Ereignis „Überwachungslücke“ und senken die Sicherheit betroffener Bewertungen.
@@ -75,6 +79,13 @@ Ablauf:
 4. SHA-256 und Signatur werden asynchron ermittelt. Der Hash wird jedes Mal neu berechnet, das Signaturergebnis je Pfad und Hash zwischengespeichert.
 5. Beendete Prozesse bleiben 5 Minuten im Speicher, damit verspätete Ereignisse zugeordnet werden können.
 
+### Dateien und Registry
+
+- Datei- und Registry-Ereignisse nennen Pfade nur beim Öffnen oder Anlegen. Spätere Zugriffe werden über Objektadressen zugeordnet; für schon offene Objekte liefert `OpenSentinel-Inventory` die Namen.
+- Schreibt Windows im Auftrag eines Programms (PID 4, etwa beim Kopieren), zählt der Prozess, der die Datei geöffnet hat, mit der Qualität `inferred`. Schreibvorgänge des Caches werden nicht doppelt gezählt.
+- Ereignis 30 (`CreateNewFile`) wird nicht ausgewertet: Es wiederholt Ereignis 12, aber ohne eigenes Ergebnis.
+- Löschen beim Schließen (`DELETE_ON_CLOSE`) hat kein eigenes Löschereignis. Gezählt wird es, wenn das letzte Handle schließt (Ereignis 13).
+
 ## 5. Ereignismodell
 
 Gemeinsame Felder: Zeit (UTC), Prozessschlüssel, Kategorie, Aktion, Ziel, Ergebnis, Bytezahl (falls bekannt), Quelle und **Zuordnungsqualität** (`exact`, `inferred`, `unknown`).
@@ -86,9 +97,10 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 ## 6. Datenfluss und Last
 
 - ETW-Rückrufe wandeln nur um und schreiben in begrenzte `Channel<T>`. Hash, Signatur und Datenbank laufen außerhalb.
-- Lese- und Schreibereignisse werden je Prozess, Datei und Zeitfenster zusammengefasst, bevor sie gespeichert werden.
+- Zugriffe werden je Prozess, Pfad und Minute zusammengefasst, bevor sie gespeichert werden.
+- **Einzeln** gespeichert werden alle Änderungen und abgelehnten Zugriffe, jedes Öffnen oder Lesen von Zugangsdaten, das Öffnen und Lesen anderer Dateien außerhalb der Windows- und Programmordner sowie das Lesen überwachter Registry-Bereiche. Alles Übrige und die Zugriffe des Dienstes selbst stehen in einer Sammelzeile je Prozess und Minute.
 - Bei vollem Puffer werden zuerst Datei- und Registry-Leseereignisse verworfen, Prozess- und Netzwerkereignisse zuletzt. Jeder Verwurf wird gezählt und angezeigt.
-- Die TraceEvent-Dokumentation nennt rund 10.000 Ereignisse/s als Schwelle für spürbare Last (etwa 5 %). Die eigene Last wird in Phase 3 gemessen.
+- Die TraceEvent-Dokumentation nennt rund 10.000 Ereignisse/s als Schwelle für spürbare Last (etwa 5 %). Gemessene Werte stehen in [Limitations.md](Limitations.md#5-praktisch-geprüft).
 
 ## 7. Speicher
 
@@ -102,7 +114,7 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Pipe:** nur lokal, Netzwerkanmeldungen abgewiesen, Größenlimit je Nachricht, strikt validierte Befehle. Kein TCP-Port.
 - **Berechtigung über die Benutzer-SID,** nicht über die Administratorengruppe: In einer nicht erhöhten Oberfläche ist diese Gruppe nur zum Ablehnen aktiv (auf dem Entwicklungssystem bestätigt). Der berechtigte Benutzer wird bei der Installation festgelegt.
 - **Echtheit:** Die Oberfläche prüft, ob die Pipe dem Dienst gehört, damit kein anderer Prozess sie vortäuscht.
-- **Registry-Inhalte:** Der Provider kann Wertdaten mitliefern. Gespeichert werden nur Pfad, Name, Typ und Größe.
+- **Registry-Inhalte:** Die Quelle liefert keine Wertdaten. Gespeichert werden nur Schlüssel, Wertname und Art des Zugriffs.
 - **Kommandozeilen** können Passwörter oder Tokens enthalten. Bekannte Muster werden vor dem Speichern geschwärzt; das ist keine vollständige Garantie.
 - **Keine Inhalte:** Dateiinhalte und Paket-Nutzdaten werden standardmäßig nicht gespeichert.
 - **Netzwerkfreiheit:** Kein Code baut ausgehende Verbindungen auf. Die Signaturprüfung muss ohne Online-Sperrprüfung laufen, sonst würde Windows Sperrlisten abrufen. Folge: Widerrufene Zertifikate werden nicht sicher erkannt.

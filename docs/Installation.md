@@ -1,6 +1,6 @@
 # Installation
 
-Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht nur Prozesse (Phase 2).** Dateien, Registry und Netzwerk sind noch nicht überwacht.
+Einen Installer gibt es erst mit Phase 9. Bis dahin lässt sich OpenSentinel nur aus dem Quellcode starten. **Diese Version überwacht Prozesse, Dateien und Registry (Phase 3).** Netzwerk ist noch nicht überwacht.
 
 ## Voraussetzungen
 

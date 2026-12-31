@@ -2,7 +2,7 @@
 
 Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es soll zeigen, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und verdächtige Ereignisketten verständlich melden.
 
-> **Status: frühe Entwicklung (Phase 2).** Die Prozessüberwachung funktioniert und ist auf Windows 11 getestet, auf Windows 10 noch nicht. Dateien, Registry und Netzwerk werden **noch nicht überwacht**. Die Oberfläche zeigt die Daten noch nicht an.
+> **Status: frühe Entwicklung (Phase 3).** Prozesse, Dateien und Registry werden überwacht und sind auf Windows 11 getestet, auf Windows 10 noch nicht. Netzwerk wird **noch nicht überwacht**. Die Oberfläche zeigt die Daten noch nicht an.
 
 ## Grundsätze
 

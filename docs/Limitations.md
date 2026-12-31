@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 2). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2026-12-31 (Phase 3). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -8,10 +8,10 @@ Stand: 2026-12-31 (Phase 2). OpenSentinel macht Aktivitäten sichtbar. Es kann n
 |---|---|---|
 | Prozessstart und -ende | zuverlässig, solange keine Ereignisse verloren gehen | Vor dem Dienststart beendete Prozesse fehlen |
 | Kommandozeile | eingeschränkt | Kann vom Prozess irreführend gewählt sein; für bereits laufende Prozesse separat zu ermitteln |
-| Datei geöffnet, erstellt, gelöscht, umbenannt | weitgehend | Pfade bereits offener Dateien sind evtl. nicht auflösbar |
+| Datei geöffnet, erstellt, gelöscht, umbenannt | weitgehend | Bis der Bestand beim Start geladen ist, können Pfade bereits offener Dateien fehlen |
 | Datei gelesen | **eingeschränkt** | Zeigt Leseanforderungen, keinen Beweis für die Nutzung des Inhalts. Zugriffe über eingeblendete Dateien (Memory Mapping) erscheinen nicht zuverlässig als Lesevorgang des Prozesses |
 | Datei verschoben | abgeleitet | Auf demselben Laufwerk ein Umbenennen, sonst Kopieren und Löschen |
-| Registry | weitgehend | Pfade teils relativ zu einem früher geöffneten Schlüssel |
+| Registry | weitgehend | Nur Schlüssel, Wertname und Art des Zugriffs; Inhalt, Datentyp und Größe liefert die Quelle nicht |
 | Geplante Aufgaben, Dienste | abgeleitet | Oft ändert ein Windows-Dienst im Auftrag eines anderen Programms; der Auslöser ist dann nicht direkt sichtbar |
 | TCP- und UDP-Verbindungen | weitgehend | Proxy, VPN und lokale Vermittler verdecken das echte Ziel oder den Auslöser |
 | Datenmengen | eingeschränkt | Nutzdaten der Transportebene, nicht die Bytes auf der Leitung |
@@ -40,11 +40,24 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.
 - **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads. Ein vorhandener Ordner, auf den weitere Konten Zugriff haben, wird abgelehnt.
 
+### Datei- und Registry-Überwachung (Phase 3)
+
+- **Lesen:** Gezählt werden Leseanforderungen und die gelieferten Bytes. Zugriffe über eingeblendete Dateien (Memory Mapping) fehlen. Ein gezähltes Lesen beweist nicht, dass das Programm den Inhalt verwendet hat.
+- **Schreiben über eingeblendete Dateien** erscheint nicht als Schreibvorgang. Außerhalb der Windows- und Programmordner bleibt das Öffnen der Datei sichtbar, innerhalb steht es nur in der Sammelzeile. Ein Programm kann Änderungen so verbergen.
+- **Attribute:** Änderungen an Attributen und an Zeitstempeln sind nicht unterscheidbar.
+- **Kopieren** erscheint als Lesen und Erstellen, nicht als eigener Vorgang. Harte Verweise zählen als Erstellen.
+- **Zuordnung:** Arbeitet Windows im Auftrag eines Programms, ist sie `inferred`. Das gilt auch für Zugriffe, die der Kernel kurz nach dem Prozessende noch in dessen Namen ausführt. Ändert ein Windows-Dienst etwas für ein anderes Programm, steht dort der Dienst.
+- **Unbekannte Pfade:** In den ersten Sekunden nach dem Start kann bei Registry-Schlüsseln der Anfang fehlen, er wird dann als `?` gespeichert. Ob beim Laden des Bestands Einträge verloren gehen, ist nicht feststellbar.
+- **Sammelzeilen** nennen keine Pfade. Wer nur liest und dabei in den Windows- und Programmordnern bleibt, ist nur an der Anzahl erkennbar, außer bei erkannten Zugangsdaten.
+- **Kategorien** beruhen auf Pfad und Dateiname. Umbenannte, ungewöhnlich abgelegte oder über kurze 8.3-Namen geöffnete Zugangsdaten werden nicht als solche erkannt. Ein Obsidian-Vault wird erst erkannt, nachdem ein Zugriff auf dessen Ordner `.obsidian` gesehen wurde.
+- **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
+- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann werden die ältesten Aktivitäten gelöscht. Feinere Regeln folgen in Phase 7.
+
 ## 3. Projektrisiken
 
 | Risiko | Folge | Gegenmaßnahme |
 |---|---|---|
-| Zu viele Dateiereignisse | Last, Verluste | eigene Sitzung, Zusammenfassung, Messung in Phase 3 |
+| Zu viele Dateiereignisse | Last, Verluste | eigene Sitzung, Zusammenfassung, Last gemessen (Abschnitt 5) |
 | Unvollständige Prozesszuordnung | falsche Verdächtigung | Zuordnungsqualität speichern, bei `unknown` keine hohe Risikostufe |
 | Fehlalarme (Backup, Virenscanner, Indexdienst) | Warnungen werden ignoriert | nur Ereignisketten bewerten, Ausnahmen, Testdatensatz |
 | Sensible Metadaten in der Datenbank | Datenschutzproblem bei Zugriff durch Dritte | Zugriffsrechte, Schwärzung, kurze Aufbewahrung |
@@ -59,11 +72,10 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| V4 | Prozess-ID der Dateiereignisse stimmt, auch bei gepufferten und eingeblendeten Dateien. Eine ältere Microsoft-Quelle stuft sie als unzuverlässig ein | 3 |
-| V5 | Bedeutung von `FilePath` beim Umbenennen (alter oder neuer Name) | 3 |
-| V6 | Ereignisrate und Last bei normaler Nutzung | 3 |
 | V7 | Prozess-ID bei UDP, eingehenden Verbindungen und QUIC; Byte-Reihenfolge der Ports | 4 |
 | V8 | DNS-Ereignis 3008 nennt den anfragenden Prozess statt des DNS-Dienstes | 4 |
+
+**Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Dessen Ereignisse sind fälschbar und dürfen in Phase 4 nicht als alleiniger Beleg dienen.
 
 ## 5. Praktisch geprüft
 
@@ -75,4 +87,18 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 | V2 | Startereignis Version 4 mit Sequenznummern; 400 von 400 Prozessen mit richtigem Start, Ende, Exitcode, Pfad und Elternprozess. Bestand: 262 von 263 laufenden Prozessen |
 | V3 | Nach hartem Abbruch laufen Sitzungen weiter und lassen sich unter gleichem Namen übernehmen. Eine von außen beendete Sitzung wird nach 36 ms bemerkt |
 
-Verloren ging kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
+| V4 | Prozess-ID stimmt bei direkten Zugriffen. Beim Kopieren und bei verzögertem Schreiben steht dort PID 4; dann zählt der öffnende Prozess. Eingeblendete Dateien erzeugen kein Leseereignis |
+| V5 | `FilePath` ist beim Umbenennen der **neue** Name; der alte stammt aus dem Öffnen |
+| V6 | Ruhig: rund 1.000 Datei- und 3.000 bis 4.000 Registry-Ereignisse/s. Vier parallele Builds: rund 40.000 Dateiereignisse/s |
+
+**Eigene Last** des Dienstes nach Phase 3, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
+
+| Abschnitt | CPU | Arbeitsspeicher |
+|---|---|---|
+| Start, 12 s, mit Erstprüfung aller laufenden Programme | 59 % | 125 MB |
+| Ruhe, 10 s | 1 % | 122 MB |
+| fortlaufende Builds, 20 s | 13 % | 279 MB |
+
+In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Längere Läufe über Stunden sind nicht geprüft.
+
+Verloren ging bei V1 bis V3 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.

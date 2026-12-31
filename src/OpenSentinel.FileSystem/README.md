@@ -2,4 +2,4 @@
 
 Dateiereignisse und Auflösung von Dateiobjekten zu Pfaden.
 
-**Stand:** noch nicht implementiert, leeres Projekt. Geplant für Phase 3.
+**Stand:** Phase 3 implementiert. `FileActivityCorrelator` ordnet Dateiereignisse Prozessen zu, auch für vorher offene Dateien (`AddInventory`). `FileClassifier` vergibt Kategorien nach Pfad und Dateiname, `FileAccessRecord` ist der Datensatz.
