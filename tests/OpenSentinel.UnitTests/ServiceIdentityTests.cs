@@ -3,7 +3,7 @@ using OpenSentinel.Network;
 
 namespace OpenSentinel.UnitTests;
 
-public class DnsServiceIdentityTests
+public class ServiceIdentityTests
 {
     private readonly Clock _clock = new();
     private int? _current = 100;
@@ -53,16 +53,16 @@ public class DnsServiceIdentityTests
     [Fact]
     public void Running_service_is_found_without_admin_rights_and_unknown_is_not()
     {
-        var processId = DnsServiceIdentity.QueryProcessId("Dnscache");
+        var processId = ServiceIdentity.QueryProcessId("Dnscache");
 
         Assert.NotNull(processId);
         using var process = Process.GetProcessById(processId.Value);
         Assert.Equal("svchost", process.ProcessName, ignoreCase: true);
-        Assert.True(new DnsServiceIdentity().IsService(processId.Value));
-        Assert.Null(DnsServiceIdentity.QueryProcessId($"OpenSentinel-{Guid.NewGuid():N}"));
+        Assert.True(new ServiceIdentity("Dnscache").IsService(processId.Value));
+        Assert.Null(ServiceIdentity.QueryProcessId($"OpenSentinel-{Guid.NewGuid():N}"));
     }
 
-    private DnsServiceIdentity Create() => new(
+    private ServiceIdentity Create() => new(
         () =>
         {
             _queries++;

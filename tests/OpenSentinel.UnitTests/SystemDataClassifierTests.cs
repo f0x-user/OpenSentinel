@@ -51,6 +51,8 @@ public class SystemDataClassifierTests
     [InlineData(@"Start IWbemServices::ExecQuery - root\cimv2 : SELECT Name FROM win32_bios", "Win32_BIOS")]
     [InlineData(@"IWbemServices::GetObject - root\cimv2 : Win32_Processor.DeviceID=""CPU0""", "Win32_Processor")]
     [InlineData(@"IWbemServices::CreateInstanceEnum - root\SecurityCenter2 : AntiVirusProduct", "AntiVirusProduct")]
+    [InlineData(@"IWbemServices::ExecQuery - root\cimv2 : select * from CIM_Processor", "CIM_Processor")]
+    [InlineData(@"IWbemServices::ExecQuery - root\cimv2 : associators of {Win32_BIOS.Name=1}", "Win32_BIOS")]
     public void Klassen_aus_dem_Abfragetext(string operation, string expected) =>
         Assert.Equal(expected, SystemDataClassifier.QueriedClass(operation));
 

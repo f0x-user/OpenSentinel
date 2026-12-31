@@ -4,6 +4,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.ETW;
+using OpenSentinel.Network;
 
 namespace OpenSentinel.Service;
 
@@ -19,6 +20,7 @@ internal sealed class WmiMonitor(
     : ActivityMonitor(buffer, GapSource.Wmi, logger)
 {
     private readonly ActivityBuffer _buffer = buffer;
+    private readonly ServiceIdentity _service = new("Winmgmt");
 
     /// <summary>Nur die Klasse, wenn sie Computerdaten liefert; der Abfragetext bleibt hier.</summary>
     internal static WmiAccess? Select(WmiOperation operation) =>
@@ -31,7 +33,7 @@ internal sealed class WmiMonitor(
 
     protected override Pipeline CreatePipeline()
     {
-        var session = new WmiTraceSession(sessionNames, operation =>
+        var session = new WmiTraceSession(sessionNames, _service.IsService, operation =>
         {
             if (Select(operation) is { } access)
             {

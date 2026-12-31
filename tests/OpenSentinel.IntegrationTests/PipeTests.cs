@@ -386,7 +386,7 @@ public sealed class PipeTests : IAsyncDisposable
                     status = null!;
                 }
             }
-            while (status is not { RunningProcesses: > 20, Sources.Count: 5 } || status.Sources.Any(source => !source.IsRunning));
+            while (status is not { RunningProcesses: > 20, Sources.Count: 6 } || status.Sources.Any(source => !source.IsRunning));
 
             // Der Startbestand wird stückweise gespeichert; bis er vollständig ist, können Prozesse fehlen.
             // Fehlt dieser hier dauerhaft, bricht die Zeitgrenze den Test ab.

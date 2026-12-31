@@ -17,7 +17,7 @@ public sealed partial class ProcessStore
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan NormalBudget = TimeSpan.FromMilliseconds(100);
 
-    // Nur solange die Grenze überschritten ist, etwa nachdem sie gesenkt wurde.
+    // Nur solange die Grenze fast erreicht oder überschritten ist, etwa nachdem sie gesenkt wurde.
     private static readonly TimeSpan UrgentBudget = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan NoteInterval = TimeSpan.FromHours(1);
@@ -144,8 +144,9 @@ public sealed partial class ProcessStore
     /// </summary>
     private void EnforceSizeLimit(TimeSpan saving)
     {
-        var reserve = Math.Min(_maxBytes * 3 / 20, MaxReserve);
-        var urgent = TotalSize() > _maxBytes;
+        var reserve = Math.Min(_maxBytes / 5, MaxReserve);
+        // Schon kurz vor der Grenze mit vollem Einsatz, denn der nächste Stapel kommt noch dazu.
+        var urgent = TotalSize() > _maxBytes - (reserve / 3);
         // Liest gerade jemand, bleibt das Schreibprotokoll stehen; dann würde Verkleinern es nur vergrößern.
         var canShrink = !urgent || Checkpoint();
         // Verdrängen geht schneller als Einfügen: Mit derselben Zeit hält es auch bei großen Stapeln Schritt.

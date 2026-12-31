@@ -4,10 +4,10 @@ using Microsoft.Win32.SafeHandles;
 namespace OpenSentinel.Network;
 
 /// <summary>
-/// Erkennt den Dienst „Dnscache“ an seiner PID. Sie wird höchstens 5 Sekunden zwischengespeichert und
+/// Erkennt einen Windows-Dienst an seiner PID. Sie wird höchstens 5 Sekunden zwischengespeichert und
 /// bei Abweichung höchstens einmal je Sekunde neu erfragt. Läuft der Dienst nicht, gilt keine PID. Nicht threadsicher.
 /// </summary>
-public sealed partial class DnsServiceIdentity(Func<int?> query, TimeProvider time)
+public sealed partial class ServiceIdentity(Func<int?> query, TimeProvider time)
 {
     private const uint ScManagerConnect = 0x1;
     private const uint ServiceQueryStatus = 0x4;
@@ -19,8 +19,8 @@ public sealed partial class DnsServiceIdentity(Func<int?> query, TimeProvider ti
     private int? _processId;
     private long? _queried;
 
-    public DnsServiceIdentity()
-        : this(() => QueryProcessId("Dnscache"), TimeProvider.System)
+    public ServiceIdentity(string serviceName)
+        : this(() => QueryProcessId(serviceName), TimeProvider.System)
     {
     }
 

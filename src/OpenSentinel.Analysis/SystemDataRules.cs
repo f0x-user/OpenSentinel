@@ -89,7 +89,7 @@ internal static class SystemDataRules
             Attribution = accesses.Min(access => access.Attribution),
         });
 
-        Stored(context, [.. reached.Select(entry => entry.TimeUtc)], accesses.Min(access => access.Attribution));
+        Stored(context, [.. reached.Select(entry => entry.TimeUtc).Distinct()], accesses.Min(access => access.Attribution));
     }
 
     // Zeitpunkte, zu denen in den letzten zwei Minuten genug verschiedene Arten gelesen wurden.
@@ -137,13 +137,21 @@ internal static class SystemDataRules
         ];
     }
 
+    // Ob ein Zeitpunkt höchstens fünf Minuten vor und nicht nach dem Schreiben liegt. Die Zeitpunkte sind geordnet.
+    private static bool IsNear(DateTime[] reached, DataWrite write)
+    {
+        var index = Array.BinarySearch(reached, write.FirstUtc - StoreSpan);
+        index = index < 0 ? ~index : index;
+        return index < reached.Length && reached[index] <= write.LastUtc;
+    }
+
     private static void Stored(RuleContext context, DateTime[] reached, AttributionQuality attribution)
     {
         var written = context.Members
             .SelectMany(member => member.DataFiles.Select(file => (Process: member, Path: file.Key, Write: file.Value)))
             // Die letzte Schreibzeit zählt: Die Datei kann schon vorher angelegt worden sein.
             .Where(file => file.Write.LastUtc >= context.WindowStartUtc
-                && reached.Any(time => file.Write.LastUtc >= time && file.Write.FirstUtc - time <= StoreSpan))
+                && IsNear(reached, file.Write))
             .OrderBy(file => file.Write.FirstUtc)
             .ThenBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
             .ToArray();

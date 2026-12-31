@@ -88,6 +88,21 @@ public static class SystemDataClassifier
         ["Win32_EncryptableVolume"] = SystemDataKind.Security,
         ["Win32_ComputerSystem"] = SystemDataKind.OperatingSystem,
         ["Win32_OperatingSystem"] = SystemDataKind.OperatingSystem,
+
+        // Oberklassen liefern dieselben Angaben.
+        ["CIM_Processor"] = SystemDataKind.Processor,
+        ["CIM_PhysicalMemory"] = SystemDataKind.Memory,
+        ["CIM_Chip"] = SystemDataKind.Memory,
+        ["CIM_BIOSElement"] = SystemDataKind.Firmware,
+        ["CIM_Card"] = SystemDataKind.Firmware,
+        ["CIM_Chassis"] = SystemDataKind.Firmware,
+        ["CIM_DiskDrive"] = SystemDataKind.Firmware,
+        ["CIM_PCVideoController"] = SystemDataKind.Firmware,
+        ["CIM_VideoController"] = SystemDataKind.Firmware,
+        ["CIM_NetworkAdapter"] = SystemDataKind.Network,
+        ["CIM_UnitaryComputerSystem"] = SystemDataKind.OperatingSystem,
+        ["CIM_ComputerSystem"] = SystemDataKind.OperatingSystem,
+        ["CIM_OperatingSystem"] = SystemDataKind.OperatingSystem,
     };
 
     private static readonly Dictionary<string, SystemDataKind[]> Tools = new(StringComparer.OrdinalIgnoreCase)
@@ -173,9 +188,9 @@ public static class SystemDataClassifier
         var text = operation.AsSpan(start + 3);
         if (query)
         {
-            // Nur die Klasse hinter „from“, nicht Namen in der Bedingung.
+            // Die Klasse hinter „from“ oder „associators of {“, nicht Namen in der Bedingung.
             var word = Word(ref text);
-            while (!word.IsEmpty && !word.Equals("from", Ignore))
+            while (!word.IsEmpty && !word.Equals("from", Ignore) && !word.Equals("of", Ignore))
             {
                 word = Word(ref text);
             }

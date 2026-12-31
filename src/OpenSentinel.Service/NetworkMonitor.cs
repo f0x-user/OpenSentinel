@@ -9,7 +9,7 @@ internal sealed class NetworkMonitor(ActivityBuffer buffer, TraceSessionNames se
     : ActivityMonitor(buffer, GapSource.Network, logger)
 {
     private readonly ActivityBuffer _buffer = buffer;
-    private readonly DnsServiceIdentity _dnsService = new();
+    private readonly ServiceIdentity _dnsService = new("Dnscache");
 
     protected override Pipeline CreatePipeline()
     {
