@@ -66,15 +66,22 @@ public sealed class FileInspector : IAsyncDisposable
             }
 
             using var handle = _open(path);
-            var key = new CacheKey(path.ToUpperInvariant(), RandomAccess.GetLength(handle), File.GetLastWriteTimeUtc(handle));
+            // Immer neu berechnen: Größe und Zeiten kann der Besitzer der Datei fälschen.
+            var hash = Hash(handle);
+            var key = new CacheKey(path.ToUpperInvariant(), hash);
             if (FromCache(key) is { } cached)
             {
                 return cached;
             }
 
-            var hash = Hash(handle);
             var signature = _verifier?.Verify(path, handle)
                 ?? new SignatureResult(SignatureStatus.NotChecked, null, "Keine Signaturprüfung verfügbar.");
+            // Sonst ließe sich der Hash der einen Fassung mit der Signatur einer anderen verbinden.
+            if (Hash(handle) != hash)
+            {
+                return Error("Datei wurde während der Prüfung verändert.");
+            }
+
             var result = new FileInspection(hash, signature.Status, signature.Signer, signature.Note);
             ToCache(key, result);
             return result;
@@ -201,5 +208,5 @@ public sealed class FileInspector : IAsyncDisposable
 
     private static FileInspection Error(string note) => new(null, SignatureStatus.Error, null, note);
 
-    private readonly record struct CacheKey(string Path, long Length, DateTime Modified);
+    private readonly record struct CacheKey(string Path, string Sha256);
 }

@@ -34,7 +34,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 
 - **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`).
 - **Hash und Signatur** beschreiben die Datei zum Prüfzeitpunkt kurz nach dem Start. Wird sie dazwischen ausgetauscht, passt das Ergebnis nicht zum laufenden Programm.
-- **Zwischenspeicher:** Ergebnisse gelten je Pfad, Größe und Änderungszeit. Wer eine Datei bei gleicher Größe ersetzt und die Zeit zurücksetzt, erhält das alte Ergebnis. Vor Phase 5 zu verbessern, bevor Bewertungen darauf aufbauen.
+- **Zwischenspeicher:** Der Hash wird bei jedem Start neu berechnet, nur das Signaturergebnis wird je Pfad und Hash wiederverwendet. Das kostet bei großen Programmen mehr Lesezugriffe.
 - **Signatur:** Prüfung nur offline, widerrufene Zertifikate werden nicht erkannt. „Gültig“ heißt vertrauenswürdige Kette, nicht harmlos. Eine veränderte Windows-Datei ohne eigene Signatur erscheint als „nicht signiert“, nicht als „verändert“.
 - **Nicht geprüfte Dateien:** Netzwerkpfade, Cloud-Platzhalter und Pfade mit Verknüpfungen werden nie geöffnet, weil das eine Netzwerkverbindung auslösen könnte.
 - **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.

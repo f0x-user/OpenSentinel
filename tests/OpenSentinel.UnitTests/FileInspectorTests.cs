@@ -42,6 +42,36 @@ public sealed class FileInspectorTests : IDisposable
     }
 
     [Fact]
+    public async Task Replaced_file_with_same_size_and_restored_time_is_checked_again()
+    {
+        var path = Write("a.exe", "abc");
+        var modified = File.GetLastWriteTimeUtc(path);
+        await using var inspector = new FileInspector(_verifier);
+        inspector.Inspect(path);
+
+        File.WriteAllText(path, "xyz");
+        File.SetLastWriteTimeUtc(path, modified);
+
+        Assert.NotEqual(AbcHash, inspector.Inspect(path).Sha256);
+        Assert.Equal(2, _verifier.Calls);
+    }
+
+    [Fact]
+    public async Task File_changed_during_the_check_is_an_error_and_not_cached()
+    {
+        var path = Write("a.exe", "abc");
+        await using var inspector = new FileInspector(_verifier);
+        _verifier.OnVerify = () => File.WriteAllText(path, "xyz");
+
+        Assert.Equal(SignatureStatus.Error, inspector.Inspect(path).SignatureStatus);
+
+        _verifier.OnVerify = null;
+        File.WriteAllText(path, "abc");
+        Assert.Equal(SignatureStatus.Valid, inspector.Inspect(path).SignatureStatus);
+        Assert.Equal(2, _verifier.Calls);
+    }
+
+    [Fact]
     public async Task Without_verifier_the_signature_is_not_checked()
     {
         await using var inspector = new FileInspector();
@@ -118,9 +148,12 @@ public sealed class FileInspectorTests : IDisposable
     {
         public int Calls { get; private set; }
 
+        public Action? OnVerify { get; set; }
+
         public SignatureResult Verify(string path, SafeFileHandle handle)
         {
             Calls++;
+            OnVerify?.Invoke();
             return new SignatureResult(SignatureStatus.Valid, "Test", null);
         }
     }

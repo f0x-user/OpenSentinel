@@ -72,7 +72,7 @@ Ablauf:
 1. Sitzungen starten, danach über `CaptureState` den Bestand laufender Prozesse anfordern (Ereignis 15) und anhand des Schlüssels zusammenführen. Diese Reihenfolge vermeidet eine Lücke.
 2. Startereignis legt den Prozess an; die Kommandozeile kommt aus der Systemsitzung und wird über PID und Zeit zugeordnet (Toleranz 50 ms, gemessener Abstand höchstens 0,053 ms).
 3. Das Startereignis wird mit einem eigenen Leser ausgewertet, weil TraceEvent 4.0.2 alle Felder hinter `MandatoryLabel` auslässt, auch den Pfad.
-4. SHA-256 und Signatur werden asynchron ermittelt und je Datei (Pfad, Größe, Änderungszeit) zwischengespeichert.
+4. SHA-256 und Signatur werden asynchron ermittelt. Der Hash wird jedes Mal neu berechnet, das Signaturergebnis je Pfad und Hash zwischengespeichert.
 5. Beendete Prozesse bleiben 5 Minuten im Speicher, damit verspätete Ereignisse zugeordnet werden können.
 
 ## 5. Ereignismodell
