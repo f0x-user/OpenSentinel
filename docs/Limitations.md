@@ -91,7 +91,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 
 - **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.
 - **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
-- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows kann Hinweise im Infobereich unterdrücken, etwa bei „Nicht stören“. Das Popup hängt davon nicht ab.
+- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows zeigt Hinweise im Infobereich nicht an, wenn Benachrichtigungen ausgeschaltet sind oder „Nicht stören“ aktiv ist. Warnungen der Stufe Mittel stehen dann nur in der Oberfläche, und sie weist darauf nicht hin. Das Popup ab Hoch hängt davon nicht ab.
 - **Verzögerung:** Die Oberfläche fragt alle 3 Sekunden ab. Das kommt zur Verzögerung von ETW hinzu.
 - **Nach dem Start des Dienstes** ist die Prozessliste einige Sekunden unvollständig, bis alle laufenden Prozesse erfasst sind.
 - **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
@@ -119,7 +119,7 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| P1 | Hinweis im Infobereich: ob Windows ihn sichtbar anzeigt | 6 |
+| P1 | Hinweis im Infobereich bei eingeschalteten Windows-Benachrichtigungen | 6 |
 | P2 | Popup bei einer echten Warnung ab Hoch am laufenden Dienst | 6 |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
@@ -185,6 +185,7 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 | Verbindung über die geschützte Pipe | im ersten Lauf abgewiesen: Der Dienst musste unter der Identität des Clients eine Bibliothek nachladen und durfte es nicht. Behoben, im zweiten Lauf in Ordnung |
 | Übersicht, Warnungen, Prozesse, Zeitleiste | echte Daten, 268 Prozesse |
 | Harmlose Testwarnung: 30 Beispieldokumente lesen und packen | angezeigt, bestätigt, nach dem Anstieg von Niedrig auf Mittel wieder offen |
+| Hinweis im Infobereich bei der Testwarnung | nicht erschienen. Windows-Benachrichtigungen sind auf dem Entwicklungssystem für das Konto ausgeschaltet (`ToastEnabled = 0`), vermutlich die Ursache |
 | Last des Dienstes | höchstens 221 MB, rund 11 Sekunden Rechenzeit in 2 Minuten, davon 8 beim Start; keine Lücken, keine Netzendpunkte |
 
 Beide Läufe dauerten nur rund zwei bis drei Minuten.

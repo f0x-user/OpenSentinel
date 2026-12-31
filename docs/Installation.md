@@ -40,7 +40,7 @@ Ohne Eintrag legt der Dienst keinen Zugang an, und die Oberfläche meldet „Kei
 
 - **Schließen** blendet das Fenster nur aus. **Beenden** geht über das Menü im Infobereich.
 - `OpenSentinel.UI.exe --tray` startet ausgeblendet. Der Autostart lässt sich in den Einstellungen einschalten und ist anfangs aus.
-- **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. „Nicht stören“ von Windows kann die Hinweise unterdrücken.
+- **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. Die Hinweise erscheinen nur, wenn Benachrichtigungen in Windows eingeschaltet sind (Einstellungen → System → Benachrichtigungen) und „Nicht stören“ aus ist.
 - **Als gesehen bestätigen** löscht nichts. Steigt die Stufe später, gilt die Warnung wieder als offen.
 - Einstellungen des Dienstes zeigt die Oberfläche nur an.
 
