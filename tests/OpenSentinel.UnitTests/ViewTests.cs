@@ -131,6 +131,27 @@ public class ViewTests
         Assert.False(popup.HasItems);
     });
 
+    [Theory]
+    [InlineData(WindowState.Normal)]
+    [InlineData(WindowState.Maximized)]
+    public void Minimieren_blendet_aus_und_Oeffnen_stellt_die_Groesse_wieder_her(WindowState state) => UiThread.Run(() =>
+    {
+        var window = new MainWindow { ShowActivated = false };
+        window.Show();
+        window.WindowState = state;
+        UiThread.Pump();
+
+        window.WindowState = WindowState.Minimized;
+        UiThread.Pump();
+        Assert.False(window.IsVisible);
+
+        window.Restore();
+        UiThread.Pump();
+        Assert.True(window.IsVisible);
+        Assert.Equal(state, window.WindowState);
+        window.Close();
+    });
+
     private static IEnumerable<T> Descendants<T>(DependencyObject parent)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

@@ -113,11 +113,7 @@ public partial class App : Application, IDisposable
             };
         }
 
-        _window.Show();
-        if (_window.WindowState == WindowState.Minimized)
-        {
-            _window.WindowState = WindowState.Normal;
-        }
+        _window.Restore();
 
         // Kurz im Vordergrund halten: Windows erlaubt Activate allein nicht immer.
         _window.Topmost = true;
