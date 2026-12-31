@@ -133,7 +133,7 @@ public sealed class NetworkStoreTests : IDisposable
         }
         else
         {
-            // Version 2 ist Version 3 ohne die beiden neuen Tabellen.
+            // Version 2 ist Version 3 ohne die neuen Tabellen.
             using (var current = Open())
             {
                 current.Save(
@@ -142,7 +142,8 @@ public sealed class NetworkStoreTests : IDisposable
                     [new FileActivity(Key(7), FileCategory.Document, new FileCounters { Writes = 1 })]);
             }
 
-            Execute("DROP TABLE connections; DROP TABLE dns_queries; PRAGMA user_version = 2;");
+            Execute(
+                "DROP TABLE connections; DROP TABLE dns_queries; DROP TABLE packets; DROP TABLE packet_flows; PRAGMA user_version = 2;");
         }
 
         using var store = new ProcessStore(_temp.Path, 100 * 1024 * 1024, 100_000, TimeProvider.System);
@@ -152,6 +153,8 @@ public sealed class NetworkStoreTests : IDisposable
         store.Save([], [], connections: [Connection(1, Now)], dns: [Query(1, Now)]);
         Assert.Single(store.ReadConnections());
         Assert.Single(store.ReadDnsQueries());
+        Assert.Empty(store.ReadPackets());
+        Assert.Empty(store.ReadPacketFlows());
         Assert.Equal(3L, Execute("PRAGMA user_version"));
     }
 

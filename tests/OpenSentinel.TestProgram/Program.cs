@@ -9,6 +9,7 @@ using OpenSentinel.TestProgram;
 // Aufruf: root <Marker> <Anzahl>. Exitcodes: Wurzel 0, Kind 7, Enkel 9.
 // Außerdem bekannte Zugriffe: activity <Ordner> <Registry-Testschlüssel> und write <Ordner>.
 // Netzwerk nur über Loopback: net-server und net-client <TCPv4> <TCPv6> <UDPv4> <UDPv6> <DNS-Name>.
+// Verkehr für den Paketmitschnitt: traffic <TCPv4> <UDPv4>.
 // Gefälschte DNS-Antwort: fake-dns <Name> <PID des angeblich Anfragenden>.
 switch (args[0])
 {
@@ -23,6 +24,10 @@ switch (args[0])
         return 0;
     case "net-client":
         NetClient([.. args[1..5].Select(port => int.Parse(port, CultureInfo.InvariantCulture))], args[5]);
+        return 0;
+    case "traffic":
+        Exchange(Connect(IPAddress.Loopback, int.Parse(args[1], CultureInfo.InvariantCulture)));
+        Datagrams(IPAddress.Loopback, int.Parse(args[2], CultureInfo.InvariantCulture));
         return 0;
     case "fake-dns":
         return FakeDnsEvent.Write(args[1], uint.Parse(args[2], CultureInfo.InvariantCulture));
@@ -180,35 +185,35 @@ static void NetClient(int[] ports, string dnsName)
     }
 
     Console.ReadLine();
+}
 
-    static Socket Connect(IPAddress address, int port)
+static Socket Connect(IPAddress address, int port)
+{
+    var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+    socket.Connect(address, port);
+    return socket;
+}
+
+static void Exchange(Socket socket)
+{
+    using (socket)
     {
-        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-        socket.Connect(address, port);
-        return socket;
+        socket.Send(new byte[12345]);
+        ReceiveExactly(socket, 54321);
+        socket.Shutdown(SocketShutdown.Send);
+        socket.Receive(new byte[1]);
     }
+}
 
-    static void Exchange(Socket socket)
+static void Datagrams(IPAddress address, int port)
+{
+    using var socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+    socket.Connect(address, port);
+    var buffer = new byte[2000];
+    for (var i = 0; i < 5; i++)
     {
-        using (socket)
-        {
-            socket.Send(new byte[12345]);
-            ReceiveExactly(socket, 54321);
-            socket.Shutdown(SocketShutdown.Send);
-            socket.Receive(new byte[1]);
-        }
-    }
-
-    static void Datagrams(IPAddress address, int port)
-    {
-        using var socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
-        socket.Connect(address, port);
-        var buffer = new byte[2000];
-        for (var i = 0; i < 5; i++)
-        {
-            socket.Send(new byte[777]);
-            socket.Receive(buffer);
-        }
+        socket.Send(new byte[777]);
+        socket.Receive(buffer);
     }
 }
 

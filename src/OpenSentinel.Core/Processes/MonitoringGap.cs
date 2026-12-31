@@ -19,6 +19,7 @@ public enum GapSource
     File,
     Registry,
     Network,
+    Packets,
 }
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>

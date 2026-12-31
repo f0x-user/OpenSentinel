@@ -78,7 +78,7 @@ public sealed partial class ProcessStore
             """,
             DnsKeyColumns,
             "minute");
-        using var command = Command($"{connections}\n{dns}\nPRAGMA user_version = 3;", transaction);
+        using var command = Command($"{connections}\n{dns}\n{PacketTables()}\nPRAGMA user_version = 3;", transaction);
         command.ExecuteNonQuery();
     }
 
@@ -87,11 +87,11 @@ public sealed partial class ProcessStore
     {
         if (connections.Count > 0)
         {
-            _connectionUpsert ??= NetworkUpsert(
+            _connectionUpsert ??= Prepared(
                 "connections",
                 ConnectionColumns,
-                ConnectionKeyColumns,
-                """
+                $"""
+                ON CONFLICT ({ConnectionKeyColumns}) DO UPDATE SET
                 attribution = excluded.attribution,
                 direction = excluded.direction,
                 started = COALESCE(excluded.started, started),
@@ -117,11 +117,10 @@ public sealed partial class ProcessStore
 
         if (dns.Count > 0)
         {
-            _dnsUpsert ??= NetworkUpsert(
+            _dnsUpsert ??= Prepared(
                 "dns_queries",
                 DnsColumns,
-                DnsKeyColumns,
-                "attribution = MIN(attribution, excluded.attribution), results = excluded.results, count = count + excluded.count");
+                $"ON CONFLICT ({DnsKeyColumns}) DO UPDATE SET attribution = MIN(attribution, excluded.attribution), results = excluded.results, count = count + excluded.count");
             _dnsUpsert.Transaction = transaction;
             foreach (var q in dns)
             {
@@ -130,34 +129,6 @@ public sealed partial class ProcessStore
                     (long)q.Type, (long)q.Status, (int)q.Attribution, q.Results, q.Count);
             }
         }
-
-        static void Run(SqliteCommand command, params ReadOnlySpan<object?> values)
-        {
-            for (var i = 0; i < values.Length; i++)
-            {
-                command.Parameters[i].Value = values[i] ?? DBNull.Value;
-            }
-
-            command.ExecuteNonQuery();
-        }
-    }
-
-    private SqliteCommand NetworkUpsert(string table, string columns, string key, string update)
-    {
-        var names = columns.Split(", ");
-        var command = _connection.CreateCommand();
-        command.CommandText =
-            $"""
-            INSERT INTO {table} ({columns}) VALUES ({string.Join(", ", names.Select(column => "$" + column))})
-            ON CONFLICT ({key}) DO UPDATE SET
-                {update}
-            """;
-        foreach (var column in names)
-        {
-            command.Parameters.Add(new SqliteParameter { ParameterName = "$" + column });
-        }
-
-        return command;
     }
 
     private List<NetworkConnection> ReadConnections(string filter, params (string Name, object? Value)[] parameters)

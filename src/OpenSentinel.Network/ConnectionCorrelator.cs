@@ -25,8 +25,6 @@ public sealed class ConnectionCorrelator(
     public const int MaxResultsLength = 1024;
 
     private const uint NotInCache = 9701;
-    private const uint TimedOut = 1460;
-    private const uint Cancelled = 1223;
     private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(1);
 
     private readonly BoundedMap<ConnectionKey, Connection> _connections = new(maxConnections);
@@ -266,8 +264,9 @@ public sealed class ConnectionCorrelator(
             return;
         }
 
-        // Zwischenschritte: nicht im Cache, Netz ohne Antwort, anderes Netz war schneller.
-        if (answer.Status is NotInCache or TimedOut or Cancelled)
+        // Nur ein Zwischenschritt. Unbeantwortete und abgebrochene Anfragen zählen dagegen mit: Auch sie
+        // verlassen den Rechner, und im Namen selbst können Daten stecken.
+        if (answer.Status == NotInCache)
         {
             return;
         }

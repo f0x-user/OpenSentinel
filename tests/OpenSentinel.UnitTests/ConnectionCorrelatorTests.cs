@@ -257,16 +257,26 @@ public class ConnectionCorrelatorTests
         Assert.Null(Assert.Single(_connections).HostName);
     }
 
-    [Theory]
-    [InlineData(9701u)]
-    [InlineData(1460u)]
-    [InlineData(1223u)]
-    public void Intermediate_states_are_ignored(uint status)
+    [Fact]
+    public void Cache_miss_is_ignored()
     {
-        Dns(0, Client, "a.example", "", status: status);
+        Dns(0, Client, "a.example", "", status: 9701);
 
         Assert.Empty(_dns);
         Assert.Equal(0, _correlator.Untrusted);
+    }
+
+    [Theory]
+    [InlineData(1460u)]
+    [InlineData(1223u)]
+    public void Unanswered_and_cancelled_queries_are_recorded_without_a_host_name(uint status)
+    {
+        Dns(0, Client, "geheim.example", "104.20.23.154;", status: status);
+        Tcp(1, NetworkOperation.Connect);
+        Tcp(2, NetworkOperation.Disconnect);
+
+        Assert.Equal(("geheim.example", status), (Assert.Single(_dns).Name, _dns[0].Status));
+        Assert.Null(Assert.Single(_connections).HostName);
     }
 
     [Fact]

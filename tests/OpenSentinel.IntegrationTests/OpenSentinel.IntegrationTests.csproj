@@ -7,6 +7,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\OpenSentinel.UnitTests\PacketBytes.cs" Link="PacketBytes.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSentinel.Service\OpenSentinel.Service.csproj" />
     <ProjectReference Include="..\OpenSentinel.TestProgram\OpenSentinel.TestProgram.csproj" />
   </ItemGroup>

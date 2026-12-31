@@ -31,6 +31,8 @@ internal sealed class ProcessRecorder(
     private List<RegistryActivity> _unsavedRegistry = [];
     private List<NetworkConnection> _unsavedConnections = [];
     private List<DnsQuery> _unsavedDns = [];
+    private List<PacketRecord> _unsavedPackets = [];
+    private List<PacketFlow> _unsavedFlows = [];
     private DateTime _nextFlush;
     private DateTime? _rundownRequested;
     private bool _openRecordsClosed;
@@ -97,6 +99,10 @@ internal sealed class ProcessRecorder(
             record.ProcessId, key?.CreatedUtc, record.TimeUtc, record.Name, record.Type, record.Status, quality, record.Results, 1));
     }
 
+    public void Handle(PacketRecord packet) => _unsavedPackets.Add(packet);
+
+    public void Handle(PacketFlow flow) => _unsavedFlows.Add(flow);
+
     public void AddGap(MonitoringGap gap)
     {
         ServiceLog.MonitoringGap(logger, gap.Kind, gap.Count, gap.Text);
@@ -135,7 +141,8 @@ internal sealed class ProcessRecorder(
     /// <summary>Speichert, wenn es Zeit ist oder viel ansteht; ohne den Prozessstand zu verändern.</summary>
     public void FlushIfDue(DateTime nowUtc)
     {
-        if (nowUtc >= _nextFlush || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch)
+        if (nowUtc >= _nextFlush || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch
+            || _unsavedPackets.Count + _unsavedFlows.Count >= ActivityBatch)
         {
             Flush();
             _nextFlush = nowUtc + FlushInterval;
@@ -150,14 +157,16 @@ internal sealed class ProcessRecorder(
         var (connections, dns) = _activities.TakeNetwork();
         _unsavedConnections.AddRange(connections);
         _unsavedDns.AddRange(dns);
-        var activities = _unsavedFiles.Count + _unsavedRegistry.Count + _unsavedConnections.Count + _unsavedDns.Count;
+        var activities = _unsavedFiles.Count + _unsavedRegistry.Count + _unsavedConnections.Count + _unsavedDns.Count
+            + _unsavedPackets.Count + _unsavedFlows.Count;
         if (_unsaved.Count == 0 && _gaps.Count == 0 && activities == 0)
         {
             return true;
         }
 
         var saved = Guard(() => store.Save(
-            _unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns));
+            _unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns,
+            _unsavedPackets, _unsavedFlows));
         // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt.
         if (saved || _unsaved.Count + _gaps.Count > MaxUnsaved || activities > MaxUnsavedActivities)
         {
@@ -172,6 +181,8 @@ internal sealed class ProcessRecorder(
             _unsavedRegistry = [];
             _unsavedConnections = [];
             _unsavedDns = [];
+            _unsavedPackets = [];
+            _unsavedFlows = [];
         }
 
         return saved;

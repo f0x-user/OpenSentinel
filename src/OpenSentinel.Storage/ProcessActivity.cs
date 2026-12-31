@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Processes;
 
 namespace OpenSentinel.Storage;
 
@@ -8,3 +9,6 @@ public sealed record ProcessActivity(
     IReadOnlyList<RegistryActivity> Registry,
     IReadOnlyList<NetworkConnection> Connections,
     IReadOnlyList<DnsQuery> DnsQueries);
+
+/// <summary>Ein Eintrag samt Güte seiner Zuordnung zum Prozess.</summary>
+public sealed record Attributed<T>(T Item, AttributionQuality Attribution);

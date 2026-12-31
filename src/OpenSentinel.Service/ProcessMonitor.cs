@@ -9,7 +9,7 @@ namespace OpenSentinel.Service;
 
 /// <summary>
 /// Prozessüberwachung: hält die ETW-Sitzungen am Laufen und reicht die Ereignisse weiter. Ihre Schleife
-/// verarbeitet auch die Datei-, Registry- und Netzwerkzugriffe, damit alles in einem Thread bleibt.
+/// verarbeitet auch die Datei-, Registry- und Netzwerkzugriffe und die Pakete, damit alles in einem Thread bleibt.
 /// </summary>
 internal sealed class ProcessMonitor(
     IOptions<StorageOptions> options,
@@ -151,7 +151,7 @@ internal sealed class ProcessMonitor(
             recorder.AddGap(new MonitoringGap(open, GapKind.SessionEnded, 1, gapReason, Now));
         }
 
-        // Datei-, Registry- und Netzwerküberwachung sind schon beendet; jetzt auch das Zurückgehaltene verarbeiten.
+        // Datei-, Registry-, Netzwerküberwachung und Mitschnitt sind schon beendet; jetzt auch das Zurückgehaltene verarbeiten.
         while (PumpActivities(recorder, DateTime.MaxValue))
         {
             recorder.Flush();
@@ -212,8 +212,24 @@ internal sealed class ProcessMonitor(
             dns++;
         }
 
+        // Pakete werden erst beim Lesen zugeordnet und müssen nicht auf Prozessstarts warten.
+        var packets = 0;
+        while (packets < MaxActivitiesPerRound && activities.Packets.Reader.TryRead(out var packet))
+        {
+            recorder.Handle(packet);
+            packets++;
+        }
+
+        var flows = 0;
+        while (flows < MaxActivitiesPerRound && activities.PacketFlows.Reader.TryRead(out var flow))
+        {
+            recorder.Handle(flow);
+            flows++;
+        }
+
         return files == MaxActivitiesPerRound || registry == MaxActivitiesPerRound
-            || connections == MaxActivitiesPerRound || dns == MaxActivitiesPerRound;
+            || connections == MaxActivitiesPerRound || dns == MaxActivitiesPerRound
+            || packets == MaxActivitiesPerRound || flows == MaxActivitiesPerRound;
     }
 
     private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)

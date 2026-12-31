@@ -4,6 +4,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="PacketDotNet" />
+    <PackageReference Include="SharpPcap" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenSentinel.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />
     <ProjectReference Include="..\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
   </ItemGroup>

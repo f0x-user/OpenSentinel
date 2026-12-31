@@ -31,6 +31,9 @@ public static class ServiceHost
             // Schreibfehler in Schlüsselnamen sollen auffallen statt still den Standardwert zu verwenden.
             .Bind(builder.Configuration.GetSection(StorageOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
+        builder.Services.AddOptions<PacketCaptureOptions>()
+            .Bind(builder.Configuration.GetSection(PacketCaptureOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
         builder.Services.AddHostedService<SentinelWorker>();
         builder.Services.AddSingleton(new TraceSessionNames());
         builder.Services.AddSingleton<ISignatureVerifier, WinTrustSignatureVerifier>();
@@ -40,6 +43,8 @@ public static class ServiceHost
         builder.Services.AddHostedService<FileMonitor>();
         builder.Services.AddHostedService<RegistryMonitor>();
         builder.Services.AddHostedService<NetworkMonitor>();
+        builder.Services.AddSingleton(new PacketCaptureSources());
+        builder.Services.AddHostedService<PacketMonitor>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();

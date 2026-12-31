@@ -17,16 +17,26 @@ public sealed partial class ProcessStore : IDisposable
     private readonly string _path;
     private readonly long _maxBytes;
     private readonly TimeSpan _retention;
+    private readonly TimeSpan _packetRetention;
+    private readonly int _maxPacketRows;
     private readonly TimeProvider _time;
     private DateTime _nextRetention;
 
     public ProcessStore(string directory, StorageOptions options, TimeProvider time)
-        : this(directory, options.MaxTotalSizeMB * 1024L * 1024L, options.RetentionDays, time)
+        : this(directory, options.MaxTotalSizeMB * 1024L * 1024L, options.RetentionDays, time, options.PacketCaptureRetentionHours)
     {
     }
 
-    internal ProcessStore(string directory, long maxBytes, int retentionDays, TimeProvider time)
+    internal ProcessStore(
+        string directory,
+        long maxBytes,
+        int retentionDays,
+        TimeProvider time,
+        int packetRetentionHours = 24,
+        int maxPacketRows = MaxPacketRows)
     {
+        _packetRetention = TimeSpan.FromHours(packetRetentionHours);
+        _maxPacketRows = maxPacketRows;
         _path = Path.Combine(directory, FileName);
         _maxBytes = maxBytes;
         _retention = TimeSpan.FromDays(retentionDays);
@@ -60,7 +70,9 @@ public sealed partial class ProcessStore : IDisposable
         IReadOnlyCollection<FileActivity>? files = null,
         IReadOnlyCollection<RegistryActivity>? registry = null,
         IReadOnlyCollection<NetworkConnection>? connections = null,
-        IReadOnlyCollection<DnsQuery>? dns = null)
+        IReadOnlyCollection<DnsQuery>? dns = null,
+        IReadOnlyCollection<PacketRecord>? packets = null,
+        IReadOnlyCollection<PacketFlow>? packetFlows = null)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(gaps);
@@ -84,6 +96,7 @@ public sealed partial class ProcessStore : IDisposable
 
             SaveActivities(files ?? [], registry ?? [], transaction);
             SaveNetwork(connections ?? [], dns ?? [], transaction);
+            SavePackets(packets ?? [], packetFlows ?? [], transaction);
             transaction.Commit();
         }
 
@@ -91,6 +104,10 @@ public sealed partial class ProcessStore : IDisposable
         if (now >= _nextRetention)
         {
             ApplyRetention(now);
+        }
+        else if (now >= _nextPacketRetention)
+        {
+            DeleteExpiredPackets(now);
         }
 
         EnforceSizeLimit();
@@ -140,6 +157,7 @@ public sealed partial class ProcessStore : IDisposable
         Execute("DELETE FROM dns_queries WHERE minute < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM processes WHERE ended IS NOT NULL AND ended < $cutoff", ("$cutoff", cutoff));
         Execute("DELETE FROM monitoring_gaps WHERE time < $cutoff", ("$cutoff", cutoff));
+        DeleteExpiredPackets(nowUtc);
         _nextRetention = nowUtc + RetentionInterval;
     }
 
@@ -206,6 +224,8 @@ public sealed partial class ProcessStore : IDisposable
         _registryUpsert?.Dispose();
         _connectionUpsert?.Dispose();
         _dnsUpsert?.Dispose();
+        _packetInsert?.Dispose();
+        _flowUpsert?.Dispose();
         _connection.Dispose();
     }
 
@@ -354,7 +374,13 @@ public sealed partial class ProcessStore : IDisposable
         var target = _maxBytes / 10 * 9;
         while ((Scalar("PRAGMA page_count") - Scalar("PRAGMA freelist_count")) * Scalar("PRAGMA page_size") > target)
         {
-            // Zuerst die ältesten Aktivitäten. Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein
+            // Vor allem anderen der Paketmitschnitt.
+            if (DeleteOldestPackets() > 0)
+            {
+                continue;
+            }
+
+            // Dann die ältesten Aktivitäten. Laufende Prozesse bleiben erhalten; Lücken erst, wenn kein
             // beendeter Prozess mehr übrig ist.
             if (DeleteOldestActivities() > 0)
             {

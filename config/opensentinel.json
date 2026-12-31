@@ -19,6 +19,9 @@
       "PacketCaptureRetentionHours": 24,
       "MaxTotalSizeMB": 1024,
       "MaxLogFileSizeMB": 50
+    },
+    "PacketCapture": {
+      "Enabled": false
     }
   }
 }
