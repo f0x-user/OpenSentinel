@@ -1,0 +1,34 @@
+using Microsoft.Extensions.Options;
+using OpenSentinel.Core.Configuration;
+
+namespace OpenSentinel.Service;
+
+/// <summary>Setzt den Dienst aus Konfiguration, Protokollierung und Komponenten zusammen.</summary>
+public static class ServiceHost
+{
+    public const string ServiceName = "OpenSentinel";
+    public const string ConfigurationFileName = "opensentinel.json";
+
+    public static IHost Build(string[] args)
+    {
+        // Das Programmverzeichnis ist fest vorgegeben: Sonst würde beim Konsolenstart
+        // eine Konfiguration aus dem gerade aktuellen Ordner geladen.
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+
+        builder.Configuration.AddJsonFile(ConfigurationFileName, optional: false, reloadOnChange: false);
+        builder.Configuration.AddCommandLine(args);
+
+        builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
+        builder.Services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
+        builder.Services.AddOptions<StorageOptions>()
+            // Schreibfehler in Schlüsselnamen sollen auffallen statt still den Standardwert zu verwenden.
+            .Bind(builder.Configuration.GetSection(StorageOptions.SectionName), binder => binder.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
+        builder.Services.AddHostedService<SentinelWorker>();
+
+        return builder.Build();
+    }
+}

@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 0). Beschreibt das geplante System; implementiert ist noch nichts.
+Stand: 2026-12-31 (Phase 1). Beschreibt das geplante System. Umgesetzt sind bisher Projektstruktur, Konfiguration und Dienst-Host; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -36,7 +36,7 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 |---|---|---|
 | `OpenSentinel.Core` | Ereignismodell, Prozessidentität, Konfiguration, Schnittstellen, Pipe-Nachrichten | – |
 | `OpenSentinel.ETW` | ETW-Sitzungen starten, beenden, überwachen; Verlustzähler | Core |
-| `OpenSentinel.Process` (neu vorgeschlagen) | Prozessbaum, Hash, Signatur, Module | Core, ETW |
+| `OpenSentinel.Process` | Prozessbaum, Hash, Signatur, Module | Core, ETW |
 | `OpenSentinel.FileSystem` | Dateiereignisse, Auflösung Dateiobjekt → Pfad | Core, ETW |
 | `OpenSentinel.Registry` | Registry-Ereignisse | Core, ETW |
 | `OpenSentinel.Network` | Verbindungen, DNS, optional Paketmitschnitt | Core, ETW |
@@ -46,7 +46,7 @@ Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberf
 | `OpenSentinel.Service` | Host, verbindet alle Dienstkomponenten | alle außer UI, Notifications |
 | `OpenSentinel.UI` | WPF, Tray | Core, Notifications |
 
-`OpenSentinel.Process` fehlt in der Strukturvorgabe, obwohl jede Überwachungsfunktion eine eigene Komponente sein soll. Deshalb der Vorschlag.
+`OpenSentinel.Process` fehlt in der Strukturvorgabe, obwohl jede Überwachungsfunktion eine eigene Komponente sein soll. Deshalb wurde es ergänzt.
 
 ## 3. ETW-Sitzungen
 

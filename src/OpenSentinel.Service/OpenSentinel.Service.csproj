@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />
+    <ProjectReference Include="..\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
+    <ProjectReference Include="..\OpenSentinel.Process\OpenSentinel.Process.csproj" />
+    <ProjectReference Include="..\OpenSentinel.FileSystem\OpenSentinel.FileSystem.csproj" />
+    <ProjectReference Include="..\OpenSentinel.Registry\OpenSentinel.Registry.csproj" />
+    <ProjectReference Include="..\OpenSentinel.Network\OpenSentinel.Network.csproj" />
+    <ProjectReference Include="..\OpenSentinel.Analysis\OpenSentinel.Analysis.csproj" />
+    <ProjectReference Include="..\OpenSentinel.Storage\OpenSentinel.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\config\opensentinel.json" Link="opensentinel.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

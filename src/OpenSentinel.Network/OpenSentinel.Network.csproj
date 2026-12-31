@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />
+    <ProjectReference Include="..\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
+  </ItemGroup>
+</Project>

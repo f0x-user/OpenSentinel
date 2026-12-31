@@ -1,0 +1,23 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft": "Warning",
+      "Microsoft.Hosting.Lifetime": "Information"
+    },
+    "EventLog": {
+      "LogLevel": {
+        "Default": "Information",
+        "Microsoft": "Warning"
+      }
+    }
+  },
+  "OpenSentinel": {
+    "Storage": {
+      "RetentionDays": 7,
+      "PacketCaptureRetentionHours": 24,
+      "MaxTotalSizeMB": 1024,
+      "MaxLogFileSizeMB": 50
+    }
+  }
+}
