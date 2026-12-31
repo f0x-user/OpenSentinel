@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Collections;
@@ -181,7 +184,8 @@ public sealed partial class ProcessStore
         private readonly SqliteConnection _connection;
         private readonly SqliteCommand _insert;
         private readonly SqliteCommand _update;
-        private BoundedMap<ActivityKey, long> _recent = new(MaxRecent, KeyComparer.Instance);
+        // Nur Prüfsummen: Mit den Pfaden selbst könnte ein Programm den Speicher des Dienstes füllen.
+        private BoundedMap<UInt128, long> _recent = new(MaxRecent);
 
         public ActivityWriter(SqliteConnection connection, string table, string[] counters)
         {
@@ -190,7 +194,7 @@ public sealed partial class ProcessStore
             _insert = Create(
                 $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", columns.Select(column => "$" + column))})",
                 columns);
-            // Der Vergleich über die Nummer hinaus schützt davor, dass sie nach dem Löschen neu vergeben wurde.
+            // Der Vergleich über die Nummer hinaus schützt vor neu vergebenen Nummern und gleichen Prüfsummen.
             _update = Create(
                 $"""
                 UPDATE {table} SET category = MAX(category, $category),
@@ -201,11 +205,12 @@ public sealed partial class ProcessStore
         }
 
         /// <summary>Nach einer zurückgenommenen Transaktion stimmen die gemerkten Nummern nicht mehr.</summary>
-        public void Forget() => _recent = new(MaxRecent, KeyComparer.Instance);
+        public void Forget() => _recent = new(MaxRecent);
 
         public void Add(SqliteTransaction transaction, ActivityKey key, int category, ReadOnlySpan<long> counters)
         {
-            if (_recent.TryGetValue(key, out var id))
+            var digest = Digest(key);
+            if (_recent.TryGetValue(digest, out var id))
             {
                 Bind(_update, key, category, counters);
                 _update.Parameters[^1].Value = id;
@@ -219,7 +224,7 @@ public sealed partial class ProcessStore
             Bind(_insert, key, category, counters);
             _insert.Transaction = transaction;
             _insert.ExecuteNonQuery();
-            _recent.Set(key, raw.sqlite3_last_insert_rowid(_connection.Handle), out _);
+            _recent.Set(digest, raw.sqlite3_last_insert_rowid(_connection.Handle), out _);
         }
 
         public void Dispose()
@@ -240,6 +245,15 @@ public sealed partial class ProcessStore
             return command;
         }
 
+        // Wie die Spalten: Groß- und Kleinschreibung zählt nicht.
+        private static UInt128 Digest(ActivityKey key)
+        {
+            var text = $"{key.ProcessId}|{key.ProcessCreatedUtc?.Ticks}|{key.MinuteUtc.Ticks}|{(int)key.Attribution}|{key.IsSummary}|{key.Path}|{key.NewPath}|{key.ValueName}";
+            Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+            SHA256.HashData(MemoryMarshal.AsBytes(text.ToUpperInvariant().AsSpan()), hash);
+            return BinaryPrimitives.ReadUInt128LittleEndian(hash);
+        }
+
         private static void Bind(SqliteCommand command, ActivityKey key, int category, ReadOnlySpan<long> counters)
         {
             var parameters = command.Parameters;
@@ -257,25 +271,6 @@ public sealed partial class ProcessStore
                 parameters[9 + i].Value = counters[i];
             }
         }
-    }
-
-    // Wie die Spalten: Groß- und Kleinschreibung zählt nicht.
-    private sealed class KeyComparer : IEqualityComparer<ActivityKey>
-    {
-        public static readonly KeyComparer Instance = new();
-
-        public bool Equals(ActivityKey? x, ActivityKey? y) =>
-            x is null || y is null ? ReferenceEquals(x, y) : Normalize(x) == Normalize(y)
-                && Same(x.Path, y.Path) && Same(x.NewPath, y.NewPath) && Same(x.ValueName, y.ValueName);
-
-        public int GetHashCode(ActivityKey key) => HashCode.Combine(
-            key.ProcessId, key.MinuteUtc, key.Attribution, key.IsSummary, Hash(key.Path), Hash(key.NewPath), Hash(key.ValueName));
-
-        private static ActivityKey Normalize(ActivityKey key) => key with { Path = "", NewPath = "", ValueName = "" };
-
-        private static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
-
-        private static int Hash(string text) => StringComparer.OrdinalIgnoreCase.GetHashCode(text);
     }
 
     private static List<T> Read<T>(
