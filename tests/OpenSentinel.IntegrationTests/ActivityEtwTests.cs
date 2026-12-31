@@ -75,6 +75,10 @@ public sealed class ActivityEtwTests : IDisposable
         }
 
         using var store = _environment.OpenStore();
+        var unnamed = string.Join(
+            "; ",
+            store.ReadFileActivity().Where(row => row.Key.ProcessId == child.ProcessId && row.Key.Path.Length == 0));
+        TestContext.Current.TestOutputHelper?.WriteLine($"Lücken: {string.Join("; ", store.ReadGaps())}. Ohne Pfad: {unnamed}");
         AssertFiles([.. store.ReadFileActivity().Where(row => row.Key.ProcessId == child.ProcessId)], child);
         AssertRegistry([.. store.ReadRegistryActivity().Where(row => row.Key.ProcessId == child.ProcessId)], child);
     }

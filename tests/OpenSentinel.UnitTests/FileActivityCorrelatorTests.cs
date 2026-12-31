@@ -90,6 +90,16 @@ public class FileActivityCorrelatorTests
     }
 
     [Fact]
+    public void Inventory_loaded_after_the_first_access_still_yields_the_path()
+    {
+        Transfer(10, 1, write: false, bytes: 1000, key: 77);
+        _correlator.AddInventory(77, Path);
+        _correlator.Flush();
+
+        Assert.Equal((Path, 1000L), (Assert.Single(_records).Path, _records[0].Counters.BytesRead));
+    }
+
+    [Fact]
     public void Delete_on_close_is_reported_at_close()
     {
         Create(10, 1, information: 2, options: 0x1000);

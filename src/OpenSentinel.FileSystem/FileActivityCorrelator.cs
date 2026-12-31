@@ -296,7 +296,7 @@ public sealed class FileActivityCorrelator(
             return state;
         }
 
-        state = new FileState(_names.TryGetValue(fileKey, out var name) ? name : "");
+        state = new FileState(_names.TryGetValue(fileKey, out var name) ? name : "") { FileKey = fileKey };
         Store(fileObject, state);
         return state;
     }
@@ -357,6 +357,12 @@ public sealed class FileActivityCorrelator(
         }
 
         state.Segment = null;
+        // Beim ersten Zugriff war der Bestand vielleicht noch nicht geladen.
+        if (state.Path.Length == 0 && _names.TryGetValue(state.FileKey, out var name))
+        {
+            state.Path = name;
+        }
+
         if (state.IsNotFound)
         {
             _notFound.Remove(segment.ProcessId);
@@ -369,6 +375,9 @@ public sealed class FileActivityCorrelator(
     private sealed class FileState(string path)
     {
         public string Path { get; set; } = path;
+
+        /// <summary>Nur bei Objekten, deren Öffnen nicht gesehen wurde.</summary>
+        public ulong FileKey { get; init; }
 
         public int? OpenerId { get; init; }
 
