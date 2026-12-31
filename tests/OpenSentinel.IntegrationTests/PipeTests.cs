@@ -202,6 +202,32 @@ public sealed class PipeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Connecting_and_leaving_at_once_does_not_stop_the_server()
+    {
+        await StartAsync();
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(
+            () =>
+            {
+                for (var i = 0; i < 1000; i++)
+                {
+                    try
+                    {
+                        Connect(_endpoint.Name).Dispose();
+                    }
+                    catch (TimeoutException)
+                    {
+                    }
+                }
+            },
+            Token)));
+
+        using var client = Client();
+        await client.SendAsync<StatusResponse>(new StatusRequest(), Token);
+        Assert.DoesNotContain(_log.Entries, entry => entry.Message.Contains("kann nicht geöffnet werden", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Client_reconnects_after_the_server_closed()
     {
         await StartAsync();

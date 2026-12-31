@@ -39,18 +39,18 @@ internal sealed class PipeServer(
         var user = new SecurityIdentifier(options.Value.AllowedUserSid);
         while (!stoppingToken.IsCancellationRequested)
         {
-            var pipes = new List<NamedPipeServerStream>();
+            var pipes = new NamedPipeServerStream[PipeEndpoint.MaxConnections];
             try
             {
                 // Alle Instanzen bleiben bestehen und werden wiederverwendet, damit der Name nie frei wird.
-                while (pipes.Count < PipeEndpoint.MaxConnections)
+                for (var i = 0; i < pipes.Length; i++)
                 {
-                    pipes.Add(endpoint.Create(user, first: pipes.Count == 0));
+                    pipes[i] = endpoint.Create(user, first: i == 0);
                 }
 
                 ServiceLog.InterfaceStarted(logger);
                 using var failure = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                await Task.WhenAll(pipes.Select(pipe => ServeAsync(pipe, user, failure))).ConfigureAwait(false);
+                await Task.WhenAll(Enumerable.Range(0, pipes.Length).Select(index => ServeAsync(pipes, index, user, failure))).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -63,7 +63,8 @@ internal sealed class PipeServer(
             }
             finally
             {
-                foreach (var pipe in pipes)
+                // Bei einem Fehler beim Anlegen sind nicht alle Plätze belegt.
+                foreach (var pipe in pipes.OfType<NamedPipeServerStream>())
                 {
                     await pipe.DisposeAsync().ConfigureAwait(false);
                 }
@@ -74,12 +75,13 @@ internal sealed class PipeServer(
     }
 
     // Ein unerwarteter Fehler einer Instanz beendet auch die anderen, danach werden alle neu angelegt.
-    private async Task ServeAsync(NamedPipeServerStream pipe, SecurityIdentifier user, CancellationTokenSource failure)
+    private async Task ServeAsync(NamedPipeServerStream[] pipes, int index, SecurityIdentifier user, CancellationTokenSource failure)
     {
         try
         {
             while (true)
             {
+                var pipe = pipes[index];
                 try
                 {
                     await pipe.WaitForConnectionAsync(failure.Token).ConfigureAwait(false);
@@ -95,7 +97,17 @@ internal sealed class PipeServer(
                 {
                 }
 
-                pipe.Disconnect();
+                try
+                {
+                    pipe.Disconnect();
+                }
+                // War der Client vor der Annahme schon wieder weg, lässt sich die Instanz nicht weiter verwenden.
+                // Die übrigen belegen den Namen, während sie ersetzt wird.
+                catch (Exception exception) when (exception is InvalidOperationException or IOException)
+                {
+                    await pipe.DisposeAsync().ConfigureAwait(false);
+                    pipes[index] = endpoint.Create(user, first: false);
+                }
             }
         }
         catch
