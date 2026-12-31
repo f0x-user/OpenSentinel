@@ -29,7 +29,19 @@ public sealed class AnalysisEtwTests : IDisposable
     public void Dispose()
     {
         _environment.Dispose();
-        Directory.Delete(_folder, recursive: true);
+        // Windows gibt eine geladene Bibliothek erst kurz nach dem Prozessende zum Löschen frei.
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_folder, recursive: true);
+                return;
+            }
+            catch (UnauthorizedAccessException) when (attempt < 50)
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 
     [Fact]
@@ -95,7 +107,6 @@ public sealed class AnalysisEtwTests : IDisposable
         {
             await monitor.StopAsync(Token);
             program.Kill();
-            // Erst danach gibt Windows die Bibliothek zum Löschen frei.
             await program.WaitForExitAsync(CancellationToken.None);
         }
     }

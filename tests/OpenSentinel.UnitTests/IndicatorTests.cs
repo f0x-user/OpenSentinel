@@ -332,6 +332,7 @@ public class IndicatorTests
     [InlineData("powershell -w normal -c DownloadString", false)]
     [InlineData("powershell -e\"nc\" SQBFAFgA", true)]
     [InlineData("powershell \"-enc\" SQBFAFgA", true)]
+    [InlineData("powershell \"\"\" -enc SQBFAFgA", true)]
     [InlineData("\"C:\\a -c b\\powershell.exe\" -enc SQBFAFgA", true)]
     [InlineData("\"C:\\a -enc b\\powershell.exe\" -File x.ps1", false)]
     [InlineData("powershell -w hidden -c DownloadString", true)]
@@ -356,8 +357,18 @@ public class IndicatorTests
     [InlineData("a \\\"b", new[] { "\"b" })]
     [InlineData("a c:\\x\\", new[] { "c:\\x\\" })]
     [InlineData("a \"b", new[] { "b" })]
-    public void Zerlegung_wie_das_Zielprogramm(string commandLine, string[] expected) =>
-        Assert.Equal(expected, CommandPatterns.Arguments(commandLine));
+    public void Zerlegung_wie_das_Zielprogramm(string commandLine, string[] expected)
+    {
+        Assert.Equal(expected, CommandPatterns.Arguments(commandLine, staysQuoted: false));
+        Assert.Equal(expected, CommandPatterns.Arguments(commandLine, staysQuoted: true));
+    }
+
+    [Fact]
+    public void Doppelte_Anfuehrungszeichen_werden_in_beiden_Lesarten_zerlegt()
+    {
+        Assert.Equal(["b\" c", "d"], CommandPatterns.Arguments("a \"b\"\" c\" d", staysQuoted: true));
+        Assert.Equal(["b\"", "c d"], CommandPatterns.Arguments("a \"b\"\" c\" d", staysQuoted: false));
+    }
 
     [Fact]
     public void Verschleierter_Befehl_zaehlt_nur_zusammen_mit_einem_anderen_Verhalten()
@@ -423,6 +434,8 @@ public class IndicatorTests
     [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\x\Parameters", "ServiceDll", RegistryCategory.Service, true)]
     [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\bam\State\UserSettings\S-1-5-21", @"\Device\x.exe", RegistryCategory.Service, false)]
     [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\Tcpip\Parameters", "", RegistryCategory.Service, false)]
+    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\x\Performance", "Library", RegistryCategory.Service, true)]
+    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\WinSock2\Parameters", "AutodialDLL", RegistryCategory.Service, true)]
     [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\x", "Id", RegistryCategory.ScheduledTask, true)]
     [InlineData(@"HKU\x\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "x", RegistryCategory.Autostart, false)]
     [InlineData(@"HKU\x\Software\x", "x", RegistryCategory.Other, false)]

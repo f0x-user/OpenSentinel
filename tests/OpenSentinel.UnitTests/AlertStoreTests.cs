@@ -30,12 +30,12 @@ public sealed class AlertStoreTests : IDisposable
     public void Long_texts_are_shortened_and_low_alerts_are_limited_by_size()
     {
         using var store = Open();
-        var path = new string('x', 30_000);
+        var path = new string('ü', 30_000);
         var step = new AlertStep(
             Now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 15, null, path, path, [.. Enumerable.Repeat(path, 20)], 20,
             path, null, AttributionQuality.Exact);
         var high = Alert(RiskLevel.High) with { LastUtc = Now.AddHours(-1) };
-        var low = Enumerable.Range(0, 10)
+        var low = Enumerable.Range(0, 120)
             .Select(i => Alert(RiskLevel.Low) with { LastUtc = Now.AddSeconds(i), Program = path, Steps = [.. Enumerable.Repeat(step, 80)] })
             .ToArray();
 
@@ -46,7 +46,12 @@ public sealed class AlertStoreTests : IDisposable
         Assert.InRange(kept.Count, 2, low.Length);
         Assert.Contains(kept, alert => alert.Id == low[^1].Id);
         Assert.DoesNotContain(kept, alert => alert.Id == low[0].Id);
-        Assert.All(kept.SelectMany(alert => alert.Steps).SelectMany(s => s.Files), file => Assert.True(file.Length <= ProcessStore.MaxAlertText));
+        Assert.All(kept, alert => Assert.True(alert.Program.Length <= ProcessStore.MaxAlertText));
+        Assert.All(kept.Where(alert => alert.Level == RiskLevel.Low), alert => Assert.Equal(80, alert.Steps.Count));
+        // 5 MiB sind der Anteil bei 100 MiB: Keine einzelne Warnung belegt mehr als einen kleinen Teil davon.
+        Assert.True(kept.Count > 50, $"Nur {kept.Count} Warnungen behalten.");
+        var gap = Assert.Single(store.ReadGaps(), gap => gap.Kind == GapKind.StateEvicted);
+        Assert.Equal(low.Length + 1 - kept.Count, gap.Count);
     }
 
     [Fact]

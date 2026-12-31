@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
@@ -22,6 +24,13 @@ public sealed partial class ProcessStore
 
     // Pfade können 32.767 Zeichen lang sein; damit ließe sich der Platz aller anderen Daten belegen.
     internal const int MaxAlertText = 1024;
+
+    // Übergroße Zeitleisten werden stufenweise gekürzt, damit wenige Warnungen nicht alle älteren verdrängen.
+    internal const int MaxDetailBytes = 64 * 1024;
+    private static readonly (int Text, int Files)[] DetailLimits = [(MaxAlertText, 20), (256, 5), (60, 1)];
+
+    // Ohne Maskierung der Umlaute; das JSON bleibt in der Datenbank.
+    private static readonly AlertJson Json = new(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     // Anteile der Größengrenze für Warnungen unter und ab „hoch“.
     private const int LowAlertShare = 20;
@@ -128,11 +137,10 @@ public sealed partial class ProcessStore
                 ("$title", alert.Title),
                 ("$pid", alert.Process.ProcessId),
                 ("$processCreated", alert.Process.CreatedUtc.ToFileTimeUtc()),
-                ("$program", Shorten(alert.Program)),
+                ("$program", Shorten(alert.Program, MaxAlertText)),
                 ("$reason", alert.Reason),
                 ("$occurrences", alert.Occurrences),
-                ("$details", JsonSerializer.Serialize(
-                    new AlertDetails([.. alert.Steps.Select(Shorten)], alert.Caveats), AlertJson.Default.AlertDetails)));
+                ("$details", Serialize(alert)));
             command.ExecuteNonQuery();
         }
 
@@ -162,6 +170,7 @@ public sealed partial class ProcessStore
     // Älteste zuerst, getrennt nach unter „hoch“ und ab „hoch“: Viele kleine verdrängen keine schweren.
     private void LimitAlerts(SqliteTransaction? transaction)
     {
+        var deleted = 0;
         foreach (var (condition, limit, share) in new[]
         {
             ("level < $high", MaxLowAlerts, LowAlertShare),
@@ -181,19 +190,48 @@ public sealed partial class ProcessStore
                 ("$high", (int)RiskLevel.High),
                 ("$limit", limit),
                 ("$bytes", Math.Max(_maxBytes / share, MinAlertBytes)));
-            command.ExecuteNonQuery();
+            deleted += command.ExecuteNonQuery();
+        }
+
+        if (deleted > 0)
+        {
+            using var gap = Command(
+                "INSERT INTO monitoring_gaps (time, kind, count, text, source) VALUES ($time, $kind, $count, $text, $source)",
+                transaction,
+                ("$time", _time.GetUtcNow().UtcDateTime.ToFileTimeUtc()),
+                ("$kind", (int)GapKind.StateEvicted),
+                ("$count", deleted),
+                ("$text", "Ältere Warnungen wurden wegen der Obergrenze gelöscht."),
+                ("$source", (int)GapSource.Process));
+            gap.ExecuteNonQuery();
         }
     }
 
-    private static AlertStep Shorten(AlertStep step) => step with
+    private static string Serialize(Alert alert)
     {
-        Program = Shorten(step.Program),
-        Text = Shorten(step.Text),
-        Target = step.Target is null ? null : Shorten(step.Target),
-        Files = [.. step.Files.Select(Shorten)],
+        var json = "";
+        foreach (var (text, files) in DetailLimits)
+        {
+            var steps = alert.Steps.Select(step => Shorten(step, text, files)).ToArray();
+            json = JsonSerializer.Serialize(new AlertDetails(steps, alert.Caveats), Json.AlertDetails);
+            if (Encoding.UTF8.GetByteCount(json) <= MaxDetailBytes)
+            {
+                break;
+            }
+        }
+
+        return json;
+    }
+
+    private static AlertStep Shorten(AlertStep step, int text, int files) => step with
+    {
+        Program = Shorten(step.Program, text),
+        Text = Shorten(step.Text, Math.Max(text, 256)),
+        Target = step.Target is null ? null : Shorten(step.Target, text),
+        Files = [.. step.Files.Take(files).Select(file => Shorten(file, text))],
     };
 
-    private static string Shorten(string text) => text.Length <= MaxAlertText ? text : text[..(MaxAlertText - 1)] + "…";
+    private static string Shorten(string text, int length) => text.Length <= length ? text : text[..(length - 1)] + "…";
 
     private void ApplyAlertRetention(DateTime nowUtc)
     {

@@ -16,7 +16,13 @@ internal static partial class CommandPatterns
             return null;
         }
 
-        var arguments = Arguments(commandLine);
+        // Laufzeitbibliotheken deuten doppelte Anführungszeichen verschieden; es genügt, wenn eine Lesart auffällt.
+        return Find(programName, commandLine, Arguments(commandLine, staysQuoted: false))
+            ?? Find(programName, commandLine, Arguments(commandLine, staysQuoted: true));
+    }
+
+    private static string? Find(string programName, string commandLine, List<string> arguments)
+    {
         if (programName == "certutil")
         {
             return arguments.Any(argument => Option(argument) == "urlcache") ? "certutil mit -urlcache" : null;
@@ -66,7 +72,8 @@ internal static partial class CommandPatterns
     /// Zerlegt wie CommandLineToArgvW, ohne den Programmnamen: Anführungszeichen mitten im Argument verschwinden,
     /// und Leerzeichen im Programmpfad ergeben keine Optionen.
     /// </summary>
-    internal static List<string> Arguments(string commandLine)
+    /// <param name="staysQuoted">Ob ein doppeltes Anführungszeichen den Bereich offen lässt, wie bei neueren Laufzeitbibliotheken.</param>
+    internal static List<string> Arguments(string commandLine, bool staysQuoted)
     {
         var position = 0;
         var quoted = false;
@@ -121,6 +128,7 @@ internal static partial class CommandPatterns
                 {
                     argument.Append('"');
                     position++;
+                    quoted = staysQuoted;
                 }
                 else
                 {

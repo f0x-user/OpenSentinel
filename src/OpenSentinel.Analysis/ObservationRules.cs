@@ -21,9 +21,14 @@ internal static class ObservationRules
         "ConsentPromptBehaviorAdmin", "RunAsPPL", "LimitBlankPasswordUse",
     };
 
-    // Welche Datei ein Dienst ausführt und ob er von selbst startet.
+    // Welche Datei ein Dienst ausführt oder nachlädt und ob er von selbst startet.
     private static readonly HashSet<string> ServiceStartValues =
-        new(["ImagePath", "ServiceDll", "FailureCommand", "Start"], StringComparer.OrdinalIgnoreCase);
+        new(
+            [
+                "ImagePath", "ServiceDll", "FailureCommand", "Start", "Library", "LibraryPath", "DllName", "DllPath", "ProviderPath",
+                "AutodialDLL", "ServerLevelPluginDll",
+            ],
+            StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] SecurityServices = ["WinDefend", "WdFilter", "mpssvc"];
 
