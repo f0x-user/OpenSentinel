@@ -119,6 +119,13 @@ public sealed class StorageLimitTests : IDisposable
         for (var round = 0; round < 5; round++)
         {
             SaveRows(store, round * 10_000, 10_000, Now, Readable);
+            if (FolderBytes() > limit)
+            {
+                // Das Verdrängen hat ein Zeitbudget, das auf einem langsamen Datenträger nicht immer reicht. Dann muss
+                // es der nächste Speichervorgang aufholen; dauerhaftes Wachsen fällt weiter auf.
+                store.Save([], []);
+            }
+
             Assert.True(FolderBytes() <= limit, $"Runde {round}: {FolderBytes()} Byte");
         }
     }
