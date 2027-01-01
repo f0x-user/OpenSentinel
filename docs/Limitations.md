@@ -324,4 +324,4 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Ruhezustand, knapp vier Minuten | Mitschnitt und Überwachung liefen von selbst weiter |
 | Mitschnitt an der Größengrenze, 1024 MB, vor der Korrektur | **kein Paket blieb gespeichert**, rund 1,3 Millionen Einträge in elf Minuten sofort gelöscht |
 | Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
-| Rechner ohne Npcap | **nicht geprüft**, nur durch automatische Tests mit leerem Npcap-Ordner belegt |
+| Rechner ohne Npcap | in der CI (Windows Server) startet und endet der Dienst mit eingeschaltetem Mitschnitt sauber; längerer Betrieb mit Oberfläche **nicht geprüft** |
