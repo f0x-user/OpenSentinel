@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2027-01-01 (Phase 8b). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2027-01-01 (Phase 9). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -154,6 +154,15 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
 - **Ruhezustand:** Nach dem Aufwachen läuft die Überwachung weiter. Die Zeit dazwischen erscheint nicht als Lücke, weil in ihr nichts laufen konnte.
 - **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen. In Phase 8b meldete der Dienst bei rund 45 Minuten Nutzung durch fremde Programme nur Information, auch nach künstlich beendeter Lernzeit; das ist zu kurz für eine Aussage.
+
+### Installation (Phase 9)
+
+- **Nicht signiert:** SmartScreen und die Abfrage nach Administratorrechten nennen einen unbekannten Herausgeber. Die SHA-256-Prüfsumme zeigt nur, dass die Datei die aus dem Release ist.
+- **.NET ist enthalten:** Windows Update aktualisiert es nicht. Sicherheitsupdates kommen erst mit einer neuen Version von OpenSentinel, und die sucht OpenSentinel nicht selbst.
+- **Ein Konto:** Nur das bei der Installation angemeldete Konto kann die Daten ansehen. Andere Konten desselben Rechners werden überwacht, sehen aber keine Warnungen.
+- **Autostart anderer Konten:** Die Deinstallation entfernt den Autostart nur bei Konten, die gerade angemeldet sind. Ein übrig gebliebener Eintrag zeigt ins Leere. Ebenso löscht sie `ui.json` nur beim eingetragenen Konto.
+- **Spuren, die Windows selbst anlegt**, bleiben nach der Deinstallation: etwa Einträge in `HKCU\…\Start\TileProperties`, im Benachrichtigungscenter, im Kompatibilitätsspeicher und im Ereignisprotokoll. OpenSentinel ändert diese Verwaltungsdaten von Windows nicht.
+- **Abbruch beim Update:** Ab dem Kopieren lässt sich ein Update nicht mehr abbrechen. Wird der Installer hart beendet, steht die Überwachung, bis er erneut gelaufen ist.
 
 ## 3. Projektrisiken
 
@@ -325,3 +334,19 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Mitschnitt an der Größengrenze, 1024 MB, vor der Korrektur | **kein Paket blieb gespeichert**, rund 1,3 Millionen Einträge in elf Minuten sofort gelöscht |
 | Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
 | Rechner ohne Npcap | in der CI (Windows Server) startet und endet der Dienst mit eingeschaltetem Mitschnitt sauber; längerer Betrieb mit Oberfläche **nicht geprüft** |
+
+**Installer (Phase 9)**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Neuinstallation | 7 s; Dienst läuft automatisch als LocalSystem, alle sieben Sitzungen aktiv, Zugang und Autostart für das angemeldete Konto |
+| Programmordner | keine Datei und kein Ordner für normale Benutzer änderbar; ein anderer Ort wird abgelehnt |
+| Dienst hart beendet | Windows startet ihn neu, Sitzungen übernommen |
+| Update bei laufender Oberfläche | 9 s; Einstellungen Zeichen für Zeichen gleich, Datenbank erhalten, ausgeschalteter Autostart bleibt aus, keine alten Dateien |
+| Ältere Version | abgelehnt, Dienst läuft weiter |
+| Installer beim Kopieren hart beendet und Dienst gelöscht, danach Reparatur | vollständig wiederhergestellt, Daten erhalten |
+| Deinstallation mit behaltenen Daten, mit verwaisten Sitzungen und laufender Oberfläche | nur Einstellungen und Daten bleiben, eine neue Installation übernimmt sie |
+| Deinstallation mit Daten | keine Dateien, kein Dienst, keine Sitzungen, keine eigenen Einträge in der Registry |
+| Ein anderes Administratorkonto führt den Installer aus | Zugang und Autostart erhält das angemeldete Konto, nicht das des Installers |
+| Neustart von Windows | Dienst läuft 7 s nach dem Systemstart, alle Sitzungen aktiv, Oberfläche im Infobereich; Deinstallation danach ohne Reste |
+| Netzendpunkte des Dienstes | 0 |

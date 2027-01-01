@@ -1,8 +1,14 @@
 # OpenSentinel
 
-Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es soll zeigen, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und verdächtige Ereignisketten verständlich melden.
+Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es zeigt, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und meldet verdächtige Ereignisketten verständlich.
 
-> **Status: frühe Entwicklung (Phase 8b).** Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen werden überwacht und zu Verhaltensketten bewertet. Die Oberfläche zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen. Der Speicherbedarf ist begrenzt, ältere Einträge wandern in komprimierte Archive. Getestet ist nur Windows 11. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen sind nicht umgesetzt.
+Ein Windows-Dienst zeichnet Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen auf und bewertet sie im Zusammenhang. Die Oberfläche, deutsch oder englisch, zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen.
+
+> **Version 1.0.0.** Getestet ist nur Windows 11. Der Installer ist nicht signiert, Windows warnt deshalb vor einem unbekannten Herausgeber. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen werden nicht erfasst. OpenSentinel ersetzt keinen Virenschutz.
+
+## Installieren
+
+Installer und Prüfsumme gibt es auf der [Release-Seite](https://github.com/f0x-user/OpenSentinel/releases). Schritte, Update und Deinstallation beschreibt [Installation.md](docs/Installation.md).
 
 ## Grundsätze
 
@@ -18,13 +24,10 @@ Voraussetzung: Windows und .NET SDK 10.0.400 oder neuer (10.0.x).
 ```powershell
 dotnet build
 dotnet test
-dotnet run --project src/OpenSentinel.Service   # Dienst in der Konsole, Ende mit Strg+C
-dotnet run --project src/OpenSentinel.UI        # Oberfläche, ohne Administratorrechte
+./scripts/Build-Installer.ps1   # Installer nach artifacts/installer
 ```
 
-Die Oberfläche zeigt erst Daten, wenn Ihr Konto beim Dienst eingetragen ist, siehe [Oberfläche einrichten](docs/Installation.md#oberfläche-einrichten).
-
-Mehr dazu in [Installation.md](docs/Installation.md).
+Dienst und Oberfläche ohne Installer starten: [Aus dem Quellcode](docs/Installation.md#aus-dem-quellcode).
 
 ## Dokumentation
 
@@ -41,4 +44,4 @@ Jede Komponente unter `src/` hat eine eigene `README.md` mit ihrem Stand.
 
 ## Lizenz
 
-[MIT](LICENSE)
+[MIT](LICENSE). Die mitgelieferten Pakete und ihre Lizenzen stehen in [licenses/](licenses/THIRD-PARTY-NOTICES.txt).

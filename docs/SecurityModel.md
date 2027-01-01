@@ -42,7 +42,11 @@ Stand: Phase 8b. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedro
 | Oberfläche liest nur und bestätigt Warnungen, kann nichts abschalten oder löschen | umgesetzt |
 | Protokoll geänderter Einstellungen: Vergleich beim Start, Name im Ereignisprotokoll (1800), alter und neuer Wert in der Datenbank | umgesetzt |
 | Netzwerkfreiheit zur Laufzeit nachgewiesen | umgesetzt, zwei Stunden gemessen ([Limitations.md](Limitations.md#5-praktisch-geprüft)) |
-| Installation in einen vor Benutzern geschützten Ordner | Phase 9 |
+| Installation nur nach `C:\Program Files\OpenSentinel`; keine Datei dort ist für normale Benutzer änderbar | umgesetzt, der Installer wird darauf geprüft |
+| Zugang für das angemeldete Konto, nicht für das Konto, das die Administratorrechte bestätigt | umgesetzt, mit zwei Konten geprüft |
+| Installer lädt nichts nach; Npcap wird nur erwähnt | umgesetzt |
+| Löschen von Benutzerdateien bei der Deinstallation folgt keinen Verknüpfungen | umgesetzt, durch Tests gesichert |
+| Installer signiert | **nein**, nur SHA-256-Prüfsumme ([Decisions.md](Decisions.md#14-konzept-für-phase-9)) |
 
 ## Pipe zwischen Dienst und Oberfläche
 

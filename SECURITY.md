@@ -6,7 +6,7 @@ Bitte nicht als öffentliches Issue, sondern auf GitHub unter **Security → Rep
 
 ## Unterstützte Versionen
 
-Es gibt noch keine veröffentlichte Version. Korrekturen erfolgen nur auf `main`.
+Korrekturen gibt es nur für die neueste veröffentlichte Version, als neue Version.
 
 ## Einordnung
 
