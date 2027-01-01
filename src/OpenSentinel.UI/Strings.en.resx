@@ -291,10 +291,10 @@
   <data name="Settings.AutostartWriteError"><value>The autostart entry cannot be changed.</value></data>
   <data name="Settings.SaveError"><value>The setting cannot be saved.</value></data>
   <data name="Export.Title"><value>Export</value></data>
-  <data name="Export.Hint"><value>Saves the collected data as a ZIP file. Windows asks for administrator rights each time. A single program can be exported from the details of a warning or a process.</value></data>
+  <data name="Export.Hint"><value>Saves the collected data as a ZIP file. Windows asks for administrator rights each time. A single program can be exported from the details of an alert or a process.</value></data>
   <data name="Export.All"><value>Export all data…</value></data>
   <data name="Export.Program"><value>Export program…</value></data>
-  <data name="Export.Warning"><value>The file contains the usage profile of this computer: programs, files, network destinations and warnings.&#10;&#10;All programs of this user can read it. Neither the retention period nor the size limit applies to it.&#10;&#10;After you choose where to save it, Windows asks for administrator rights.</value></data>
+  <data name="Export.Warning"><value>The file contains the usage profile of this computer: programs, files, network destinations and alerts.&#10;&#10;All programs of this user can read it. Neither the retention period nor the size limit applies to it.&#10;&#10;After you choose where to save it, Windows asks for administrator rights.</value></data>
   <data name="Export.OneDrive"><value>The chosen folder is synchronised with OneDrive: the file with the usage profile would be uploaded. Save it there anyway?</value></data>
   <data name="Export.NameAll"><value>all</value></data>
   <data name="Export.NameProgram"><value>program</value></data>
