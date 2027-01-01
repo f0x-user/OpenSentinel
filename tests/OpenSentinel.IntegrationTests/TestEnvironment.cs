@@ -78,6 +78,23 @@ internal sealed class TestEnvironment : IDisposable
             }
         }
 
-        Directory.Delete(_root, recursive: true);
+        DeleteRoot();
+    }
+
+    // Nach dem harten Ende eines Dienstes bleibt seine Datenbank kurz gesperrt. Dauerhafte Sperren sollen auffallen.
+    private void DeleteRoot()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 50)
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 }
