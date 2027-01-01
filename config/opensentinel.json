@@ -28,7 +28,8 @@
     },
     "Analysis": {
       "Enabled": true,
-      "AllowedSha256": []
+      "AllowedSha256": [],
+      "ReportSignedSystemProfiling": false
     }
   }
 }

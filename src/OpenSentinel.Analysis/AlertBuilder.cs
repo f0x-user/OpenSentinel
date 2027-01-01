@@ -31,7 +31,8 @@ internal static class AlertBuilder
         var facts = findings.Select(finding => new IndicatorFact(
             finding.Indicator, finding.TimeUtc, finding.LastUtc, finding.Attribution, finding.Process.IsCheckPending)).ToArray();
         var traits = new OperationTraits(
-            context.OnlyProtected, context.OnlyTrusted, context.Members.Any(member => member.Role == ProgramRole.Unfamiliar), gap);
+            context.OnlyProtected, context.OnlyTrusted, context.Members.Any(member => member.Role == ProgramRole.Unfamiliar), gap,
+            context.Settings.ReportSignedSystemProfiling);
         var assessment = RiskAssessment.Assess(facts, traits);
 
         var chain = ChainPriority.Where(assessment.Chains.Contains).Cast<AttackChain?>().FirstOrDefault();

@@ -26,7 +26,7 @@ public static class PipeProtocol
     /// <summary>Unter diesem Präfix können nur Administratoren und SYSTEM eine Pipe anlegen.</summary>
     public const string PipeName = @"ProtectedPrefix\Administrators\OpenSentinel";
 
-    public const int Version = 1;
+    public const int Version = 2;
     public const int MaxRequestBytes = 16 * 1024;
     public const int MaxResponseBytes = 8 * 1024 * 1024;
     private const int HeaderBytes = 4;

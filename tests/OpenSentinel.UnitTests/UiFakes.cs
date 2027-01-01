@@ -41,6 +41,15 @@ internal sealed class FixedTime : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
+internal sealed class FakeWindowsNotifications : IWindowsNotifications
+{
+    public bool Disabled { get; set; }
+
+    public Exception? Failure { get; set; }
+
+    public bool AreDisabled => Failure is null ? Disabled : throw Failure;
+}
+
 internal sealed class FakeAutostart : IAutostart
 {
     public bool IsEnabled { get; private set; }

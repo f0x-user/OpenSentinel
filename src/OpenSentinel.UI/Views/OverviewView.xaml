@@ -17,6 +17,11 @@
         </TextBlock.Style>
       </TextBlock>
 
+      <Border Style="{StaticResource Notice}" Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
+        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
+                   Text="Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht." />
+      </Border>
+
       <StackPanel Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
         <WrapPanel>
           <Border Style="{StaticResource Card}" Width="220">

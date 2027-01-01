@@ -22,6 +22,10 @@ public sealed partial class OverviewViewModel(TimeProvider time) : ObservableObj
     [ObservableProperty]
     public partial bool HasStatus { get; private set; }
 
+    /// <summary>Gilt auch ohne Verbindung zum Dienst.</summary>
+    [ObservableProperty]
+    public partial bool NotificationsDisabled { get; set; }
+
     [ObservableProperty]
     public partial IReadOnlyList<SourceRow> Sources { get; private set; } = [];
 

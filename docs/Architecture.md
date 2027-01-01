@@ -162,6 +162,7 @@ Ohne mindestens ein Verhaltensmerkmal bleibt die Stufe Information. Verhaltensme
 Begrenzungen senken die Stufe:
 - Nur geschützte Programme: Information.
 - Nur geschützte oder signierte Programme: höchstens Mittel. Ohne Zugangsdaten, Start aus einer Dokumentanwendung, Windows-Name am falschen Ort oder neues oder geändertes Programm: Information.
+- Option `ReportSignedSystemProfiling` (Standard aus): Bei „Computerdaten ausgelesen“ gilt die Begrenzung auf Information für signierte Programme nicht, und die Stufe ist mindestens Niedrig. Höchstens Mittel bleibt; nur geschützte Programme bleiben bei Information.
 - Ohne unbekanntes Programm, Zugriff auf Zugangsdaten, Start aus einer Dokumentanwendung und versteckten Befehl: höchstens Mittel.
 - Ein wesentlicher Schritt ohne sichere Zuordnung zu einem Prozess oder mit ausstehender Programmprüfung: höchstens Mittel.
 - Ein wesentlicher Schritt ohne exakte Zuordnung oder eine Lücke im Zeitraum: höchstens Hoch.

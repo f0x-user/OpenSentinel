@@ -87,6 +87,7 @@ public sealed partial class MainViewModel : ObservableObject
             _alertsRevision = null;
             _ = RefreshAsync();
         };
+        ShowNotificationState();
     }
 
     /// <summary>Neuer Stand aller Warnungen.</summary>
@@ -197,6 +198,8 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task PollAsync()
     {
         NextDelay = PollInterval;
+        Settings.ReadWindowsNotifications();
+        ShowNotificationState();
         try
         {
             var status = await _poll.SendAsync<StatusResponse>(new StatusRequest());
@@ -260,13 +263,17 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         Overview.Update(status);
+        Settings.SetServiceStatus(status);
         _openSevere = status.Alerts.Where(count => count.Level >= RiskLevel.High).Sum(count => count.Open);
         TrayState = Health == Health.Down ? TrayState.NoMonitoring : _openSevere > 0 ? TrayState.Alert : TrayState.Ok;
         OnPropertyChanged(nameof(ToolTip));
     }
 
+    private void ShowNotificationState() => Overview.NotificationsDisabled = Settings.NotificationsDisabled;
+
     private void Fail(string title, string detail)
     {
+        Settings.SetServiceStatus(null);
         Health = Health.Down;
         StatusTitle = title;
         StatusDetail = detail;

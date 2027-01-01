@@ -9,4 +9,10 @@ public sealed class AnalysisOptions
 
     /// <summary>SHA-256 von Programmdateien, denen der Benutzer vertraut.</summary>
     public string[] AllowedSha256 { get; set; } = [];
+
+    /// <summary>
+    /// Ausgelesene Computerdaten auch dann als Warnung ab Niedrig melden, wenn nur signierte Programme beteiligt
+    /// sind.
+    /// </summary>
+    public bool ReportSignedSystemProfiling { get; set; }
 }

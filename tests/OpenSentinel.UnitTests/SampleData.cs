@@ -19,14 +19,15 @@ internal static class SampleData
         MonitoringState monitoring = MonitoringState.Running,
         string revision = "1",
         int openHigh = 1,
-        IReadOnlyList<SourceStatus>? sources = null) => new(
+        IReadOnlyList<SourceStatus>? sources = null,
+        bool reportSigned = false) => new(
             PipeProtocol.Version, "0.1.0", Now.AddHours(-26), monitoring,
             sources ??
             [
                 new(GapSource.Process, true), new(GapSource.File, true), new(GapSource.Registry, true),
                 new(GapSource.Network, true), new(GapSource.Modules, true), new(GapSource.Wmi, true),
             ],
-            true, 2, false, 14, 312L * 1024 * 1024, 2048L * 1024 * 1024, 214, 3,
+            true, 2, reportSigned, false, 14, 312L * 1024 * 1024, 2048L * 1024 * 1024, 214, 3,
             [
                 new(RiskLevel.Information, 4, 9), new(RiskLevel.Low, 2, 5), new(RiskLevel.Medium, 1, 3),
                 new(RiskLevel.High, openHigh, 2), new(RiskLevel.Critical, openHigh, 1),

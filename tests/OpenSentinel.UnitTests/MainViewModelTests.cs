@@ -13,10 +13,12 @@ public sealed class MainViewModelTests : IDisposable
     private readonly FixedTime _time = new();
     private readonly FakeClient _poll = new();
     private readonly FakeClient _action = new();
+    private readonly FakeWindowsNotifications _notifications = new();
     private readonly MainViewModel _main;
 
     public MainViewModelTests() => _main = new MainViewModel(
-        _poll, _action, _time, new SettingsViewModel(new UiSettingsStore(_directory.File("ui.json")), new FakeAutostart()));
+        _poll, _action, _time,
+        new SettingsViewModel(new UiSettingsStore(_directory.File("ui.json")), new FakeAutostart(), _notifications));
 
     public void Dispose() => _directory.Dispose();
 
@@ -238,6 +240,43 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("Unerwarteter Fehler", _main.StatusTitle);
         await stop.CancelAsync();
         await loop;
+    }
+
+    [Fact]
+    public async Task Ausgeschaltete_Benachrichtigungen_werden_auch_ohne_Verbindung_nachgelesen()
+    {
+        Fail(new ConnectionException(ConnectionFailure.NotRunning));
+        await _main.RefreshAsync();
+        Assert.False(_main.Overview.NotificationsDisabled);
+
+        _notifications.Disabled = true;
+        await _main.RefreshAsync();
+
+        Assert.False(_main.Overview.HasStatus);
+        Assert.True(_main.Overview.NotificationsDisabled);
+        Assert.True(_main.Settings.NotificationsDisabled);
+
+        _notifications.Disabled = false;
+        await _main.RefreshAsync();
+
+        Assert.False(_main.Overview.NotificationsDisabled);
+        Assert.False(_main.Settings.NotificationsDisabled);
+    }
+
+    [Theory]
+    [InlineData(false, "aus")]
+    [InlineData(true, "an")]
+    public async Task Option_des_Dienstes_wird_angezeigt_und_ohne_Verbindung_unbekannt(bool value, string expected)
+    {
+        Assert.Equal("unbekannt", _main.Settings.ReportSignedSystemProfiling);
+        Answer(SampleData.Status(reportSigned: value));
+
+        await _main.RefreshAsync();
+        Assert.Equal(expected, _main.Settings.ReportSignedSystemProfiling);
+
+        Fail(new ConnectionException(ConnectionFailure.Broken));
+        await _main.RefreshAsync();
+        Assert.Equal("unbekannt", _main.Settings.ReportSignedSystemProfiling);
     }
 
     [Fact]

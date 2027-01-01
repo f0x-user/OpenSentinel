@@ -12,6 +12,11 @@
                      Text="Startet die Oberfläche nach der Anmeldung ausgeblendet im Infobereich." />
           <CheckBox Content="Benachrichtigungen ab Stufe Mittel" IsChecked="{Binding NotifyMedium}" />
           <TextBlock Style="{StaticResource Secondary}" Text="Warnungen ab Stufe Hoch werden immer als Popup gemeldet." />
+          <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
+                  Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
+                       Text="Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht. Das Popup ab Hoch ist davon unabhängig. Einschalten lassen sie sich in Windows unter Einstellungen → System → Benachrichtigungen." />
+          </Border>
           <TextBlock Style="{StaticResource Body}" Margin="0,10,0,0" Text="{Binding Message}" />
         </StackPanel>
       </Border>
@@ -20,6 +25,12 @@
           <TextBlock Style="{StaticResource Heading}" Text="Dienst" />
           <TextBlock Style="{StaticResource Body}"
                      Text="Einstellungen des Dienstes, etwa Aufbewahrung, Analyse und Paketmitschnitt, kann nur ein Administrator in der Datei opensentinel.json ändern. Die Oberfläche kann die Überwachung weder ändern noch anhalten." />
+          <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,10,0,0">
+            <Run Text="Signierte Programme beim Auslesen von Computerdaten melden:" />
+            <Run Text="{Binding ReportSignedSystemProfiling, Mode=OneWay}" />
+          </TextBlock>
+          <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
+                     Text="Ändern kann das ein Administrator mit dem Schlüssel OpenSentinel:Analysis:ReportSignedSystemProfiling in der Datei opensentinel.json; er gilt nach einem Neustart des Dienstes." />
         </StackPanel>
       </Border>
     </StackPanel>

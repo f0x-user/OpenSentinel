@@ -4,6 +4,7 @@ using System.Security.Principal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
@@ -249,6 +250,33 @@ public sealed class AnalysisRecorderTests : IDisposable
         await host.StopAsync(Token);
 
         Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Option_for_signed_programs_reaches_settings_and_snapshot(bool value)
+    {
+        var options = new AnalysisOptions { ReportSignedSystemProfiling = value };
+
+        var settings = AnalysisPipeline.CreateSettings(options, new AnalysisSources());
+        var snapshot = ConfigurationSnapshot.Create(new StorageOptions(), new PacketCaptureOptions(), options, new InterfaceOptions());
+
+        Assert.Equal(value, settings.ReportSignedSystemProfiling);
+        Assert.Equal(value ? "true" : "false", snapshot["OpenSentinel:Analysis:ReportSignedSystemProfiling"]);
+    }
+
+    [Fact]
+    public async Task Option_for_signed_programs_is_accepted_at_start()
+    {
+        using var host = _environment.BuildHost("--OpenSentinel:Analysis:ReportSignedSystemProfiling=true");
+        // Ohne Rechte überwacht nichts.
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "Würde die Überwachung starten.");
+
+        await host.StartAsync(Token);
+        await host.StopAsync(Token);
+
+        Assert.True(host.Services.GetRequiredService<IOptions<AnalysisOptions>>().Value.ReportSignedSystemProfiling);
     }
 
     [Fact]

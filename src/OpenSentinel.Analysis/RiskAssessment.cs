@@ -21,7 +21,9 @@ public sealed record IndicatorFact(
     bool CheckPending = false);
 
 /// <param name="HasLossGap">Im Zeitraum fehlen Ereignisse.</param>
-public sealed record OperationTraits(bool OnlyProtected, bool OnlyTrusted, bool HasUnfamiliar, bool HasLossGap);
+/// <param name="ReportSignedSystemProfiling">Ausgelesene Computerdaten auch bei signierten Programmen melden.</param>
+public sealed record OperationTraits(
+    bool OnlyProtected, bool OnlyTrusted, bool HasUnfamiliar, bool HasLossGap, bool ReportSignedSystemProfiling = false);
 
 /// <param name="Essential">Merkmale, auf denen die Ketten beruhen.</param>
 /// <param name="Limits">Obergrenzen, die die Stufe tatsächlich gesenkt haben.</param>
@@ -103,7 +105,14 @@ public static class RiskAssessment
         Limit(traits.OnlyProtected, RiskLevel.Information, "Nur Programme aus geschützten Ordnern sind beteiligt.");
         if (traits.OnlyTrusted)
         {
-            var notable = Has(IndicatorKind.CredentialAccess) || Has(IndicatorKind.InterpreterFromDocumentApp)
+            // Die Option hebt nur die Begrenzung auf Information auf; allein ergäbe das Merkmal zu wenig Punkte.
+            var profiling = traits.ReportSignedSystemProfiling && !traits.OnlyProtected && Has(IndicatorKind.SystemProfiling);
+            if (profiling && level < RiskLevel.Low)
+            {
+                level = RiskLevel.Low;
+            }
+
+            var notable = profiling || Has(IndicatorKind.CredentialAccess) || Has(IndicatorKind.InterpreterFromDocumentApp)
                 || Has(IndicatorKind.SystemNameElsewhere) || Has(IndicatorKind.NewProgram) || Has(IndicatorKind.ChangedProgram);
             Limit(!notable, RiskLevel.Information, "Nur signierte oder geschützte Programme sind beteiligt.");
             Limit(true, RiskLevel.Medium, "Nur signierte oder geschützte Programme sind beteiligt.");

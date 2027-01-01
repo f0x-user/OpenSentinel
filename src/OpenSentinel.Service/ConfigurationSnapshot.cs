@@ -20,6 +20,8 @@ internal static class ConfigurationSnapshot
             // Die Reihenfolge in der Datei ist ohne Bedeutung.
             [$"{AnalysisOptions.SectionName}:{nameof(analysis.AllowedSha256)}"] =
                 string.Join(", ", analysis.AllowedSha256.Select(hash => hash.ToUpperInvariant()).Order(StringComparer.Ordinal)),
+            [$"{AnalysisOptions.SectionName}:{nameof(analysis.ReportSignedSystemProfiling)}"] =
+                Text(analysis.ReportSignedSystemProfiling),
             [$"{InterfaceOptions.SectionName}:{nameof(access.AllowedUserSid)}"] = access.AllowedUserSid,
         };
 

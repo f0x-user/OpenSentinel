@@ -82,6 +82,7 @@ internal sealed class RequestHandler(
             [.. buffer.Running.OrderBy(source => source.Key).Select(source => new SourceStatus(source.Key, source.Value))],
             analysis.Value.Enabled,
             analysis.Value.AllowedSha256.Length,
+            analysis.Value.ReportSignedSystemProfiling,
             capture.Value.Enabled,
             storage.Value.RetentionDays,
             summary.Bytes,

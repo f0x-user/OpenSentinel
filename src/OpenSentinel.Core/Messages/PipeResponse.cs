@@ -51,6 +51,7 @@ public sealed record AlertCount(RiskLevel Level, int Open, int Total);
 
 /// <param name="AlertsRevision">Ändert sich, sobald sich eine Warnung ändert.</param>
 /// <param name="AllowedPrograms">Anzahl der per Prüfsumme als vertraut eingetragenen Programme.</param>
+/// <param name="ReportSignedSystemProfiling">Ausgelesene Computerdaten werden auch bei signierten Programmen gemeldet.</param>
 public sealed record StatusResponse(
     int ProtocolVersion,
     string ServiceVersion,
@@ -59,6 +60,7 @@ public sealed record StatusResponse(
     IReadOnlyList<SourceStatus> Sources,
     bool AnalysisEnabled,
     int AllowedPrograms,
+    bool ReportSignedSystemProfiling,
     bool PacketCaptureEnabled,
     int RetentionDays,
     long StorageBytes,

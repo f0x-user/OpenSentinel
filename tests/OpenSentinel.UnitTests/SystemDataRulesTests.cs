@@ -177,6 +177,71 @@ public class SystemDataRulesTests
         Assert.All(scenario.Alerts.Values, alert => Assert.Equal(RiskLevel.Information, alert.Level));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Signiertes_Programm_meldet_nur_mit_der_Option_niedrig(bool reportSigned)
+    {
+        var scenario = new Scenario(reportSigned: reportSigned);
+        var app = scenario.Process(1, App, Sig.Valid);
+        scenario.Profile(app, 0);
+        scenario.Evaluate(30);
+
+        if (reportSigned)
+        {
+            var alert = Assert.Single(scenario.Alerts.Values);
+            Assert.Equal(RiskLevel.Low, alert.Level);
+            Assert.Equal("Computerdaten ausgelesen", alert.Title);
+        }
+        else
+        {
+            Assert.Empty(scenario.Alerts);
+        }
+    }
+
+    [Fact]
+    public void Mit_der_Option_bleibt_signiert_mit_Datei_niedrig()
+    {
+        var scenario = new Scenario(reportSigned: true);
+        var app = scenario.Process(1, App, Sig.Valid);
+        scenario.Profile(app, 0);
+        Store(scenario, app, 20);
+
+        Assert.Equal(RiskLevel.Low, scenario.Single(30).Level);
+    }
+
+    // Erst offen und deshalb gemeldet; die bestandene Prüfung nimmt die Meldung mit der Option nicht zurück.
+    [Theory]
+    [InlineData(false, RiskLevel.Information)]
+    [InlineData(true, RiskLevel.Low)]
+    public void Nach_der_Pruefung_bleibt_die_Warnung_nur_mit_der_Option(bool reportSigned, RiskLevel expected)
+    {
+        var scenario = new Scenario(reportSigned: reportSigned);
+        var app = scenario.Process(1, App, Sig.Pending);
+        scenario.Profile(app, 0);
+        Store(scenario, app, 5);
+        Assert.Equal(RiskLevel.Low, scenario.Single(10).Level);
+
+        scenario.Process(1, App, Sig.Valid);
+        scenario.Evaluate(20);
+
+        Assert.Equal(expected, Assert.Single(scenario.Alerts.Values).Level);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nur_geschuetzte_Programme_bleiben_auch_mit_der_Option_ohne_Warnung(bool reportSigned)
+    {
+        var scenario = new Scenario(reportSigned: reportSigned);
+        var app = scenario.Process(1, @"C:\Program Files\app\werkzeug.exe", Sig.Valid);
+        scenario.Profile(app, 0);
+        Store(scenario, app, 20);
+        scenario.Evaluate(30);
+
+        Assert.Empty(scenario.Alerts);
+    }
+
     [Fact]
     public void Geschuetzte_Programme_zaehlen_nicht()
     {

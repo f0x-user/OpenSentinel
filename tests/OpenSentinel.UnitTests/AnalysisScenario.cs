@@ -28,10 +28,10 @@ internal sealed class Scenario
 
     private int _port = 50_000;
 
-    public Scenario(DateTime? startUtc = null, IEnumerable<BaselineEntry>? baseline = null)
+    public Scenario(DateTime? startUtc = null, IEnumerable<BaselineEntry>? baseline = null, bool reportSigned = false)
     {
         StartUtc = startUtc ?? T0.AddMinutes(-10);
-        Analyzer = new BehaviorAnalyzer(Settings, baseline ?? [], StartUtc);
+        Analyzer = new BehaviorAnalyzer(Settings with { ReportSignedSystemProfiling = reportSigned }, baseline ?? [], StartUtc);
     }
 
     public static AnalysisSettings Settings { get; } = new(

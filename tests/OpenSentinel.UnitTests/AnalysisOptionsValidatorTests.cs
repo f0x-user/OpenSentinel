@@ -16,6 +16,7 @@ public class AnalysisOptionsValidatorTests
 
         Assert.True(options.Enabled);
         Assert.Empty(options.AllowedSha256);
+        Assert.False(options.ReportSignedSystemProfiling);
         Assert.True(IsValid());
     }
 

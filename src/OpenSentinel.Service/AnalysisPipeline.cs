@@ -77,7 +77,8 @@ internal sealed class AnalysisPipeline
             ProgramDirectories(),
             options.AllowedSha256.ToHashSet(StringComparer.OrdinalIgnoreCase),
             systemLibraries.Contains,
-            sources.IsExternal);
+            sources.IsExternal,
+            options.ReportSignedSystemProfiling);
     }
 
     public void Observe(ProcessInfo process)

@@ -70,6 +70,25 @@ public class RiskAssessmentTests
     }
 
     [Fact]
+    public void Option_meldet_ausgelesene_Computerdaten_signierter_Programme_ab_niedrig()
+    {
+        var off = new OperationTraits(false, true, false, false);
+        var on = off with { ReportSignedSystemProfiling = true };
+
+        Assert.Equal(RiskLevel.Information, Assess(off, K.SystemProfiling).Level);
+        Assert.Equal(RiskLevel.Information, Assess(off, K.SystemProfiling, K.SystemDataStored).Level);
+        var alone = Assess(on, K.SystemProfiling);
+        Assert.Equal((RiskLevel.Low, 20), (alone.Level, alone.Score));
+        Assert.Empty(alone.Limits);
+        Assert.Equal(RiskLevel.Low, Assess(on, K.SystemProfiling, K.SystemDataStored).Level);
+        // Die Obergrenze für signierte Programme bleibt.
+        Assert.Equal(RiskLevel.Medium, Assess(on, K.SystemProfiling, K.ManyPersonalFiles, K.ArchiveAfterRead, K.UploadAfterRead).Level);
+        // Ohne das Merkmal ändert die Option nichts.
+        Assert.Equal(RiskLevel.Information, Assess(on, K.ManyPersonalFiles, K.UploadAfterRead).Level);
+        Assert.Equal(RiskLevel.Information, Assess(on with { OnlyProtected = true }, K.SystemProfiling, K.SystemDataStored).Level);
+    }
+
+    [Fact]
     public void Ohne_unbekanntes_Programm_hoechstens_mittel()
     {
         var known = Plain with { HasUnfamiliar = false };

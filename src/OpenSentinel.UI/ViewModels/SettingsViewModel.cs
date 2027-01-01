@@ -1,15 +1,20 @@
 using System.IO;
 using System.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
+using OpenSentinel.Core.Messages;
 using OpenSentinel.UI.Settings;
 
 namespace OpenSentinel.UI.ViewModels;
 
-/// <summary>Seite „Einstellungen“: nur das, was die Oberfläche selbst betrifft.</summary>
+/// <summary>
+/// Seite „Einstellungen“: Änderbar ist nur, was die Oberfläche selbst betrifft. Vom Dienst und von Windows wird
+/// nur angezeigt.
+/// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly UiSettingsStore _store;
     private readonly IAutostart _autostart;
+    private readonly IWindowsNotifications _notifications;
 
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
@@ -20,10 +25,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string Message { get; private set; } = "";
 
-    public SettingsViewModel(UiSettingsStore store, IAutostart autostart)
+    [ObservableProperty]
+    public partial bool NotificationsDisabled { get; private set; }
+
+    /// <summary>„an“, „aus“ oder ohne Verbindung zum Dienst „unbekannt“.</summary>
+    [ObservableProperty]
+    public partial string ReportSignedSystemProfiling { get; private set; } = Unknown;
+
+    private const string Unknown = "unbekannt";
+
+    public SettingsViewModel(UiSettingsStore store, IAutostart autostart, IWindowsNotifications notifications)
     {
         _store = store;
         _autostart = autostart;
+        _notifications = notifications;
+        ReadWindowsNotifications();
         NotifyMedium = store.Load().NotifyMedium;
         try
         {
@@ -34,6 +50,23 @@ public sealed partial class SettingsViewModel : ObservableObject
             Message = "Der Autostart-Eintrag kann nicht gelesen werden.";
         }
     }
+
+    /// <summary>Liest den Stand von Windows neu; bei einem Lesefehler erscheint kein Hinweis.</summary>
+    public void ReadWindowsNotifications()
+    {
+        try
+        {
+            NotificationsDisabled = _notifications.AreDisabled;
+        }
+        catch (Exception exception) when (IsAccessError(exception))
+        {
+            NotificationsDisabled = false;
+        }
+    }
+
+    /// <summary>Übernimmt die Angaben des Dienstes; ohne Angabe sind sie unbekannt.</summary>
+    public void SetServiceStatus(StatusResponse? status) =>
+        ReportSignedSystemProfiling = status is null ? Unknown : status.ReportSignedSystemProfiling ? "an" : "aus";
 
     partial void OnStartWithWindowsChanged(bool value)
     {

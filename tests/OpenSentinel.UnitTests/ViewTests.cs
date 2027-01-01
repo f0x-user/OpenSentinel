@@ -39,7 +39,7 @@ public class ViewTests
         var client = new FakeClient();
         var main = new MainViewModel(
             client, client, new FixedTime(),
-            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart()));
+            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
         var window = new MainWindow { DataContext = main };
 
         // Erst leer anzeigen, dann füllen, wie beim echten Start.
@@ -84,7 +84,7 @@ public class ViewTests
         var client = new FakeClient();
         var main = new MainViewModel(
             client, client, new FixedTime(),
-            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart()));
+            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
         var window = new MainWindow { DataContext = main };
         var root = Show(window, 900, 600);
         foreach (var page in Enum.GetValues<PageKind>().Reverse())

@@ -8,6 +8,7 @@ public sealed class UiSettingsTests : IDisposable
 {
     private readonly TempDirectory _directory = new();
     private readonly FakeAutostart _autostart = new();
+    private readonly FakeWindowsNotifications _notifications = new();
 
     public void Dispose() => _directory.Dispose();
 
@@ -38,7 +39,7 @@ public sealed class UiSettingsTests : IDisposable
     [Fact]
     public void Einstellungsseite_speichert_und_schaltet_den_Autostart()
     {
-        var view = new SettingsViewModel(Store, _autostart);
+        var view = new SettingsViewModel(Store, _autostart, _notifications);
         Assert.Equal((false, true), (view.StartWithWindows, view.NotifyMedium));
 
         view.StartWithWindows = true;
@@ -46,7 +47,7 @@ public sealed class UiSettingsTests : IDisposable
 
         Assert.True(_autostart.IsEnabled);
         Assert.False(Store.Load().NotifyMedium);
-        Assert.False(new SettingsViewModel(Store, _autostart).NotifyMedium);
+        Assert.False(new SettingsViewModel(Store, _autostart, _notifications).NotifyMedium);
     }
 
     [Fact]
@@ -54,13 +55,62 @@ public sealed class UiSettingsTests : IDisposable
     {
         _autostart.Failure = new UnauthorizedAccessException();
         File.WriteAllText(_directory.File("datei"), "");
-        var view = new SettingsViewModel(new UiSettingsStore(_directory.File(@"datei\ui.json")), _autostart);
+        var view = new SettingsViewModel(
+            new UiSettingsStore(_directory.File(@"datei\ui.json")), _autostart, _notifications);
 
         view.StartWithWindows = true;
         Assert.Contains("Autostart", view.Message, StringComparison.Ordinal);
 
         view.NotifyMedium = false;
         Assert.Contains("gespeichert", view.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Einstellungsseite_zeigt_ausgeschaltete_Benachrichtigungen()
+    {
+        _notifications.Disabled = true;
+
+        Assert.True(new SettingsViewModel(Store, _autostart, _notifications).NotificationsDisabled);
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(System.Security.SecurityException))]
+    public void Lesefehler_ergibt_keinen_Hinweis(Type failure)
+    {
+        _notifications.Disabled = true;
+        var view = new SettingsViewModel(Store, _autostart, _notifications);
+
+        _notifications.Failure = (Exception)Activator.CreateInstance(failure)!;
+        view.ReadWindowsNotifications();
+
+        Assert.False(view.NotificationsDisabled);
+    }
+
+    // Ein eigener Schlüssel nur für den Test, nie der echte von Windows.
+    [Fact]
+    public void Benachrichtigungen_sind_nur_bei_Null_aus()
+    {
+        var subKey = $@"Software\OpenSentinel-Test-{Guid.NewGuid():N}";
+        var notifications = new RegistryWindowsNotifications(subKey);
+        try
+        {
+            Assert.False(notifications.AreDisabled);
+            using (var key = Registry.CurrentUser.CreateSubKey(subKey))
+            {
+                Assert.False(notifications.AreDisabled);
+                foreach (var (value, disabled) in new (object, bool)[] { (0, true), (1, false), (2, false), ("0", false) })
+                {
+                    key.SetValue(RegistryWindowsNotifications.ValueName, value);
+                    Assert.Equal(disabled, notifications.AreDisabled);
+                }
+            }
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
+        }
     }
 
     // Ein eigener Schlüssel nur für den Test, nie „Run“.

@@ -93,7 +93,8 @@ public sealed class PipeTests : IAsyncDisposable
         using var poll = Client();
         using var action = Client();
         var settings = new SettingsViewModel(
-            new UiSettingsStore(Path.Combine(_environment.DataDirectory, "ui.json")), new RegistryAutostart("unbenutzt", @"Software\OpenSentinel-Test-Fehlt"));
+            new UiSettingsStore(Path.Combine(_environment.DataDirectory, "ui.json")), new RegistryAutostart("unbenutzt", @"Software\OpenSentinel-Test-Fehlt"),
+            new RegistryWindowsNotifications(@"Software\OpenSentinel-Test-Fehlt"));
         var main = new MainViewModel(poll, action, TimeProvider.System, settings) { IsWindowVisible = true };
         var updates = 0;
         main.AlertsUpdated += _ => updates++;

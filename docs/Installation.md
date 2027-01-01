@@ -40,7 +40,7 @@ Ohne Eintrag legt der Dienst keinen Zugang an, und die Oberfläche meldet „Kei
 
 - **Minimieren** und **Schließen** blenden das Fenster aus, es bleibt das Symbol im Infobereich. Windows 11 zeigt es eventuell erst hinter dem Pfeil „Ausgeblendete Symbole“. **Beenden** geht über das Menü im Infobereich.
 - `OpenSentinel.UI.exe --tray` startet ausgeblendet. Der Autostart lässt sich in den Einstellungen einschalten und ist anfangs aus.
-- **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. Die Hinweise erscheinen nur, wenn Benachrichtigungen in Windows eingeschaltet sind (Einstellungen → System → Benachrichtigungen) und „Nicht stören“ aus ist.
+- **Hinweise** erscheinen für neue Warnungen ab Mittel; für Mittel lassen sie sich abschalten. Ab Hoch erscheint zusätzlich ein Popup. Die Hinweise erscheinen nur, wenn Benachrichtigungen in Windows eingeschaltet sind (Einstellungen → System → Benachrichtigungen) und „Nicht stören“ aus ist. Sind sie für das Konto ausgeschaltet, weist die Oberfläche in Übersicht und Einstellungen darauf hin; ändern kann man das nur in Windows.
 - **Als gesehen bestätigen** löscht nichts. Steigt die Stufe später, gilt die Warnung wieder als offen.
 - Einstellungen des Dienstes zeigt die Oberfläche nur an.
 
@@ -69,6 +69,7 @@ Die Werte werden geprüft. Bei ungültigen Werten, falschen Datentypen oder unbe
 |---|---|---|
 | `Enabled` | true | true/false; false schaltet die Verhaltensanalyse und die Modulsitzung aus |
 | `AllowedSha256` | `[]` | Liste vollständiger SHA-256-Werte, je Eintrag genau 64 Hexzeichen |
+| `ReportSignedSystemProfiling` | false | true/false; true meldet ausgelesene Computerdaten auch bei signierten Programmen als Warnung ab Niedrig (höchstens Mittel). Die Oberfläche zeigt den Stand nur an |
 
 | Schlüssel unter `OpenSentinel:Interface` | Standard | Erlaubt |
 |---|---|---|

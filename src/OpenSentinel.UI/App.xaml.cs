@@ -45,7 +45,8 @@ public partial class App : Application, IDisposable
         _poll = new SentinelClient();
         _action = new SentinelClient();
         var settings = new SettingsViewModel(
-            new UiSettingsStore(UiSettingsStore.DefaultPath), new RegistryAutostart(Environment.ProcessPath!));
+            new UiSettingsStore(UiSettingsStore.DefaultPath), new RegistryAutostart(Environment.ProcessPath!),
+            new RegistryWindowsNotifications());
         _viewModel = new MainViewModel(_poll, _action, TimeProvider.System, settings);
         _popup = new PopupViewModel(_poll, TimeProvider.System);
         _tray = new TrayController(ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
