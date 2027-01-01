@@ -137,7 +137,7 @@ Ohne `--language` sind die Warnungen deutsch; vorhanden sind `de` und `en`. Eine
 
 Der Befehl braucht Administratorrechte, weil der Datenordner nur für SYSTEM und Administratoren zugänglich ist. Er gibt alle gespeicherten Warnungen aus, die älteste zuerst. Jede beginnt mit ihrer Kennung, dann folgen Titel, Stufe, Sicherheit der Einschätzung, Programm, Zeitraum, Begründung, Zeitleiste und Einschränkungen. Er startet weder Dienst noch Überwachung und legt keine Datenbank an. Ohne Daten endet er mit Exit-Code 0 und meldet „Keine Daten vorhanden.“. Bei einem Fehler, etwa fehlenden Rechten, endet er mit Exit-Code 1.
 
-Das Lesen legt neben der Datenbank Dateien mit den Endungen `-shm` und `-wal` an, siehe [Limitations.md](Limitations.md#verhaltensanalyse-phase-5).
+Das Lesen legt neben der Datenbank Dateien mit den Endungen `-shm` und `-wal` an, siehe [Limitations.md](Limitations.md#verhaltensanalyse).
 
 ## Befehl `export`
 

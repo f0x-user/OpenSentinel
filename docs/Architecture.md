@@ -1,7 +1,7 @@
 # Architekturkonzept
 
-Stand: 2027-01-01 (Phase 8). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, die Ablage mit Archiven und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
-Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
+Beschreibt den Aufbau von OpenSentinel 1.0.0. Einzelheiten je Komponente nennt ihre `README.md` unter `src/`.
+Grenzen stehen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
 
@@ -122,7 +122,7 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Archive:** `archive-JJJJ-MM-TT-NNNNNN.jsonl.gz`, je Datei ein UTC-Tag, zusammen höchstens ein Viertel der Grenze. Darüber wird die älteste Datei gelöscht. Pakete werden nicht archiviert, sondern gelöscht, an der Größengrenze aber erst oberhalb von einem Zehntel der Grenze.
 - **Vermerke:** Verdrängtes und Gelöschtes steht als Überwachungslücke in der Zeitleiste, mit Anzahl und Zeitraum.
 - Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
-- Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht. Begründungen in [Decisions.md](Decisions.md#11-ergänzungen-aus-phase-7).
+- Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht.
 - **Störungen:** `StoreOpener` öffnet die Ablage und ersetzt eine beschädigte Datenbank. Bei voller Festplatte hält der Dienst Daten zurück, höchstens 20.000 Prozesse und 100.000 Aktivitäten; was darüber verworfen wird, steht danach als Lücke. Eine Sperrdatei lässt je Datenordner nur einen Dienst zu.
 
 ## 8. Sicherheit und Datenschutz
@@ -155,7 +155,7 @@ Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusa
 
 **Computerdaten:** Erkannt werden das Lesen gezielter Registry-Werte, WMI-Abfragen bestimmter Klassen und vom Vorgang gestartete Auskunftsprogramme (`systeminfo`, `ipconfig`, `whoami`, `net user` und andere), eingeteilt in Prozessor, Arbeitsspeicher, Firmware und Hardware, TPM, Benutzerkonten, Standort, Netzwerk, Sicherheitsstatus, virtuelle Maschine und Betriebssystem (`SystemDataClassifier`). Lesezugriffe geschützter Programme zählen nur als gestartete Auskunftsprogramme. Geschriebene Datendateien außerhalb geschützter Orte werden je Prozess begrenzt gemerkt.
 
-**Vergleich nach Updates:** Für installierte und gültig signierte Programme außerhalb von `C:\Windows` merkt sich der Lernstand, welche Computerdaten, Ziele, Zugangsdaten und Dokumente sie nutzen und wann sie aktualisiert wurden. Kommt nach einem Update Verhalten erstmals hinzu, wird es als Niedrig oder Mittel gemeldet, bekanntes bleibt Information. Regeln in [Decisions.md](Decisions.md#vergleich-vor-und-nach-einem-update).
+**Vergleich nach Updates:** Für installierte und gültig signierte Programme außerhalb von `C:\Windows` merkt sich der Lernstand, welche Computerdaten, Ziele, Zugangsdaten und Dokumente sie nutzen und wann sie aktualisiert wurden. Kommt nach einem Update Verhalten erstmals hinzu, wird es als Niedrig oder Mittel gemeldet, bekanntes bleibt Information.
 
 **Bewertung:** Merkmale zählen in einem Fenster von 10 Minuten; Fakten bleiben 15 Minuten gemerkt. Die Punkte je Merkmal sind unten aufgeführt.
 

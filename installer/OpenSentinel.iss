@@ -1,5 +1,4 @@
 ﻿; Installer für OpenSentinel. Gebaut wird er mit scripts/Build-Installer.ps1, das Version und Quellordner übergibt.
-; Begründungen: docs/Decisions.md, Abschnitt 14.
 
 #ifndef AppVersion
   #error AppVersion fehlt, bitte scripts/Build-Installer.ps1 verwenden

@@ -117,7 +117,7 @@ public sealed class NetworkStoreTests : IDisposable
     {
         if (version == 1)
         {
-            // Das Schema der Version 1, wie es Phase 2 angelegt hat.
+            // Das Schema der Version 1.
             Execute(
                 $"""
                 CREATE TABLE processes (pid INTEGER NOT NULL, created INTEGER NOT NULL, sequence INTEGER, parent_pid INTEGER,

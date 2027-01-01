@@ -34,13 +34,11 @@ Dienst und Oberfläche ohne Installer starten: [Aus dem Quellcode](docs/Installa
 | Dokument | Inhalt |
 |---|---|
 | [Architecture.md](docs/Architecture.md) | Aufbau und Komponenten |
-| [Decisions.md](docs/Decisions.md) | Technische Entscheidungen, Abhängigkeiten und Lizenzen |
 | [SecurityModel.md](docs/SecurityModel.md) | Rechte, Schutz der Daten |
 | [ThreatModel.md](docs/ThreatModel.md) | Angreifer, Bedrohungen, Gegenmaßnahmen |
 | [Limitations.md](docs/Limitations.md) | Grenzen und offene Prüfungen |
-| [Roadmap.md](docs/Roadmap.md) | Entwicklungsphasen |
 
-Jede Komponente unter `src/` hat eine eigene `README.md` mit ihrem Stand.
+Jede Komponente unter `src/` hat eine eigene `README.md`.
 
 ## Lizenz
 

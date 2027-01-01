@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2027-01-01 (Phase 9). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: Version 1.0.0. OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -30,7 +30,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - Innerhalb eines Browsers ist nicht erkennbar, welche Website oder Erweiterung eine Aktivität ausgelöst hat. Das betrifft auch KI-Dienste im Browser.
 - Aktivitäten in WSL 2 oder virtuellen Maschinen sind nur von außen sichtbar.
 
-### Prozessüberwachung (Phase 2)
+### Prozessüberwachung
 
 - **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`) sowie Werte ohne Anführungszeichen, die mit `-` beginnen.
 - **Hash und Signatur** beschreiben die Datei zum Prüfzeitpunkt kurz nach dem Start. Wird sie dazwischen ausgetauscht, passt das Ergebnis nicht zum laufenden Programm.
@@ -40,7 +40,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.
 - **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads. Ein vorhandener Ordner, auf den weitere Konten Zugriff haben, wird abgelehnt.
 
-### Datei- und Registry-Überwachung (Phase 3)
+### Datei- und Registry-Überwachung
 
 - **Lesen:** Gezählt werden Leseanforderungen und die gelieferten Bytes. Zugriffe über eingeblendete Dateien (Memory Mapping) fehlen. Ein gezähltes Lesen beweist nicht, dass das Programm den Inhalt verwendet hat.
 - **Schreiben über eingeblendete Dateien** erscheint nicht als Schreibvorgang. Außerhalb der Windows- und Programmordner bleibt das Öffnen der Datei sichtbar, innerhalb steht es nur in der Sammelzeile. Ein Programm kann Änderungen so verbergen.
@@ -51,16 +51,16 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Sammelzeilen** nennen keine Pfade. Wer nur liest und dabei in den Windows- und Programmordnern bleibt, ist nur an der Anzahl erkennbar, außer bei erkannten Zugangsdaten.
 - **Kategorien** beruhen auf Pfad und Dateiname. Umbenannte, ungewöhnlich abgelegte oder über kurze 8.3-Namen geöffnete Zugangsdaten werden nicht als solche erkannt. Ein Obsidian-Vault wird erst erkannt, nachdem ein Zugriff auf dessen Ordner `.obsidian` gesehen wurde.
 - **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
-- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung-phase-7). Bei normaler Nutzung waren es rund 33 MB je Stunde; der Standard von 1024 MB reicht dann für etwa 30 Betriebsstunden.
+- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung). Bei normaler Nutzung waren es rund 33 MB je Stunde; der Standard von 1024 MB reicht dann für etwa 30 Betriebsstunden.
 
-### Netzwerküberwachung (Phase 4)
+### Netzwerküberwachung
 
 - **Blockierte Verbindungen:** Von der Firewall verworfene Versuche werden nicht eigens ausgewiesen. Die dafür vorgesehene WFP-Quelle ist nicht umgesetzt.
 - **UDP** kennt keinen Verbindungsaufbau. Erstes und letztes Paket begrenzen den Zeitraum, die Richtung bleibt unbekannt.
 - **Hostnamen** sind abgeleitet. Teilen sich mehrere Domains eine Adresse, kann der falsche Name erscheinen.
 - **DNS:** Programme mit eigenem DNS umgehen die Quelle; ihre Verbindungen bleiben ohne Hostname. Bei mehreren Netzen kann dieselbe Anfrage mit zwei Ergebnissen erscheinen, zum Beispiel als erfolgreich und als abgebrochen (1223) oder unbeantwortet (1460).
 
-### Paketmitschnitt (Phase 4, optional)
+### Paketmitschnitt (optional)
 
 - **Umfang:** Nur IPv4 und IPv6 auf Ethernet-, Loopback- und IP-Adaptern. Loopback wird im normalen Betrieb nicht mitgeschnitten, Pakete mit VLAN-Kennung ebenfalls nicht.
 - **Einzelne Pakete:** höchstens 2000 je Sekunde, zuzüglich höchstens 2000 mit DNS- oder TLS-Namen. Darüber zählen Pakete nur in den Flüssen. Gespeichert werden höchstens 500.000; bei voller Rate reicht das nur für rund vier Minuten.
@@ -72,7 +72,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Größengrenze:** Ist sie erreicht, behält der Mitschnitt rund ein Zehntel von `MaxTotalSizeMB`, geschätzt nach Zeilenzahl und Namenslänge. Bei vielen IPv6-Adressen kann es etwas mehr sein. Darüber werden die ältesten Pakete und Flüsse gelöscht.
 - **Npcap** verarbeitet fremde Daten in einem Treiber eines Drittanbieters. Fehler darin kann OpenSentinel nicht abfangen.
 
-### Verhaltensanalyse (Phase 5)
+### Verhaltensanalyse
 
 - **Flüchtiger Zustand:** Prozesse, Fakten und offene Vorgänge gehen bei einem Neustart verloren. Der Lernstand (24 Stunden) bleibt erhalten.
 - **Zeitfenster:** Eine Archivübergabe verbindet Prozesse nur innerhalb von 10 Minuten. Ein Ablauf über mehr Zeit bildet keinen Vorgang. Bewertet werden 10 Minuten, Fakten bleiben 15 Minuten gemerkt.
@@ -85,7 +85,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Befehlsmuster:** Erkannt werden nur `certutil` mit `-urlcache`, PowerShell mit kodiertem Befehl und PowerShell mit verstecktem Fenster und Download. Andere Befehle bleiben unbewertet.
 - **Defender:** Änderungen an Windows Defender über WMI erscheinen als Änderung durch `MsMpEng`.
 - **Größe:** Ein Vorgang umfasst höchstens 5000 Prozesse; darüber hinausgehende fehlen in der Bewertung.
-- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen, siehe [Speicherverwaltung](#speicherverwaltung-phase-7).
+- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen, siehe [Speicherverwaltung](#speicherverwaltung).
 - **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
 - **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
 - **Computerdaten über Windows-Funktionen:** Wer direkt Funktionen wie `GlobalMemoryStatusEx`, `GetAdaptersAddresses`, `NetUserEnum`, `GetSystemFirmwareTable` oder die CPU-Anweisung `CPUID` nutzt, ist **nicht** sichtbar. Erkannt werden nur ausgewählte Registry-Werte, WMI-Klassen und Auskunftsprogramme. Schlüssel, die fast jedes Programm liest, fehlen absichtlich.
@@ -93,7 +93,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Computerdaten, Zuordnung:** WMI-Abfragen ohne passende Startzeit des Prozesses und Abfragen von anderen Rechnern werden verworfen. Abfragen, die ein Dienst für ein Programm stellt, gehören dem Dienst. Auskunftsprogramme zählen nur, wenn ein nicht geschütztes und nicht signiertes Programm oder ein Werkzeug wie `cmd` sie startet; direkt aus dem Explorer oder von einem signierten Programm gestartet zählen sie nicht.
 - **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Programme unter `C:\Windows` und in den Programmordnern melden allein nie eine Warnung, auch nicht mit `ReportSignedSystemProfiling`. In zwei Stunden normaler Nutzung erreichten sechs Programme die Schwelle von vier Arten, darunter ein Browser und ein Mailprogramm; alle lagen in diesen Ordnern. Signierte Programme an anderen Orten bleiben bei Information, außer die Option ist eingeschaltet; dann erscheinen sie als Niedrig oder Mittel, auch wenn derselbe Vorgang weitere Merkmale zeigt. Auskunftsprogramme, die ein signiertes Programm direkt startet, zählen auch dann nicht. `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
 
-### Vergleich nach Updates (Phase 8b)
+### Vergleich nach Updates
 
 - **Erste 24 Stunden:** Ohne Vorgeschichte ist kein Vergleich möglich. Jedes installierte Programm, das vier Arten Computerdaten liest, bekommt deshalb anfangs einmal eine Warnung Niedrig.
 - **Dienst war aus:** Ein Update in dieser Zeit erkennt der Dienst nur an einem neuen Hash der Programmdatei. Wurde nur eine Bibliothek ausgetauscht, bleibt es unbemerkt.
@@ -103,7 +103,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Ziele ohne Namen** zählen zusammen als ein Ziel: Hat ein Programm schon früher Adressen ohne Domain angesprochen, fällt eine weitere nicht auf. Bei Anbietern, die viele Kunden unter einer Domain führen, unterscheidet der Vergleich nur bekannte wie `github.io`. Ab 20 Zielen merkt sich der Dienst keine weiteren; die Warnung zeigt höchstens 20 und nennt die Gesamtzahl. Kommt danach ein weiteres Ziel mit kleiner Übertragung hinzu, öffnet das eine bestätigte Warnung nicht wieder.
 - **Verdrängung:** Außerhalb der Programmordner merkt sich der Dienst höchstens 500 Programme. Wer viele signierte Programme nacheinander startet, kann dort die Vorgeschichte anderer verdrängen. In der Datenbank gilt ab 100.000 Einträgen nur das Alter.
 
-### Export (Phase 8b)
+### Export
 
 - **Kein Schutz nach dem Export:** Die ZIP-Datei können alle Programme des Benutzers lesen. Aufbewahrung und Größengrenze gelten für sie nicht.
 - **Auswahl eines Programms:** Ereignisse ohne bekannten Prozess fehlen dann; `summary.txt` nennt ihre Anzahl. Die Auswahl gilt für alle Versionen eines Programms.
@@ -113,7 +113,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Ohne laufenden Dienst** kann SQLite beim Lesen `-wal` und `-shm` neben der Datenbank anlegen.
 - **Gleiche Version nötig:** Dienst und Oberfläche müssen gemeinsam aktualisiert werden, sonst verbinden sie sich nicht.
 
-### Oberfläche (Phase 6)
+### Oberfläche
 
 - **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.
 - **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
@@ -123,29 +123,29 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
 - **Zeitleiste:** Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess.
 - **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
-- **Suche nach Sätzen:** Begründungen und Lücken werden seit Phase 8b als Kennung mit Werten gespeichert. Die Suche der Zeitleiste findet sie in jeder Sprache, aber nur innerhalb des festen Satzes oder eines eingesetzten Wertes, nicht über die Grenze hinweg (gefunden wird „umbenanntes Werkzeug“, nicht „Werkzeug powershell“).
-- **Sprache:** Warnungen und Lücken aus der Zeit vor Phase 8b bleiben deutsch. Fehlertexte von Windows und .NET, das Ereignisprotokoll und die Konsolenmeldungen der Befehle werden nicht übersetzt.
+- **Suche nach Sätzen:** Begründungen und Lücken werden als Kennung mit Werten gespeichert. Die Suche der Zeitleiste findet sie in jeder Sprache, aber nur innerhalb des festen Satzes oder eines eingesetzten Wertes, nicht über die Grenze hinweg (gefunden wird „umbenanntes Werkzeug“, nicht „Werkzeug powershell“).
+- **Sprache:** Warnungen und Lücken aus Versionen vor 1.0.0 bleiben deutsch. Fehlertexte von Windows und .NET, das Ereignisprotokoll und die Konsolenmeldungen der Befehle werden nicht übersetzt.
 - **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
-- **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre ([Decisions.md](Decisions.md#10-ergänzungen-aus-phase-6)). Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
+- **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre. Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
 
-### Designs (Phase 8b)
+### Designs
 
 - Beim Wechsel des Designs bleiben Seite und Auswahl, aber nicht die Scrollposition und der gewählte Reiter innerhalb einer Seite.
 - Der Wechsel zwischen hell, dunkel und hohem Kontrast in Windows ist in der laufenden Anwendung nur mit „Modern“ in der Übersicht geprüft. „Klassisch“ und das Popup sind dafür nur an Bildern mit Beispieldaten geprüft.
 
-### Speicherverwaltung (Phase 7)
+### Speicherverwaltung
 
 - **Archive sind nicht in der Oberfläche durchsuchbar.** Sie zeigt nur die Lücke mit Zeitraum. Lesen lassen sie sich als Administrator, siehe [Installation.md](Installation.md#archive-lesen). Windows PowerShell 5.1 liest ohne Meldung nur den ersten Block einer Datei.
 - **Bei anhaltend hoher Last** reicht der Verlauf kürzer zurück als `RetentionDays`. Ist auch das Archiv voll, wird das älteste Archiv gelöscht.
 - **Aufbewahrung in Archiven** gilt tageweise: Einträge können bis zu einen Tag länger liegen.
 - **Doppelte Einträge:** Nach einem Absturz im falschen Augenblick steht ein Block in Archiv und Datenbank. Eine lange ruhende Verbindung kann archiviert sein und mit ihren Gesamtzahlen erneut erscheinen. Bytes aus beiden Quellen daher nicht einfach addieren.
 - **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
-- **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen nach der Verbesserung in Phase 8 in 45 s keine Ereignisse mehr verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
+- **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen im Versuch in 45 s keine Ereignisse verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
 - **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
 - **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie. Von Schema 7 auf 9 stellte der Dienst eine Datenbank mit 524 MB ohne merkliche Verzögerung um.
 - **Kurzes Überschreiten** ist bei großen Schreibmengen auf langsamen Rechnern oder Datenträgern möglich, in einem Test in der CI waren es rund 10 %; der nächste Speichervorgang holt es auf. Länger dauern kann es, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
 
-### Stabilität (Phase 8)
+### Stabilität
 
 - **Beschädigte Datenbank:** Der Dienst beginnt eine neue. Frühere Einträge und Warnungen stehen dann nur noch in der beiseitegestellten Datei, die Lernzeit von 24 Stunden beginnt neu. Ein Schaden fällt erst auf, wenn die betroffene Stelle gelesen wird. Beiseitestellen scheitert, solange jemand liest; der Dienst versucht es weiter.
 - **Volle Festplatte:** Zurückgehaltene Daten liegen nur im Arbeitsspeicher. Was nicht hineinpasst, wird verworfen und gezählt.
@@ -153,9 +153,9 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Priorität:** Der Dienst läuft eine Stufe über normal. Auf Rechnern mit wenigen Kernen kann das andere Programme unter Volllast spürbar bremsen; gemessen ist nur ein Rechner mit 8 logischen Kernen.
 - **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
 - **Ruhezustand:** Nach dem Aufwachen läuft die Überwachung weiter. Die Zeit dazwischen erscheint nicht als Lücke, weil in ihr nichts laufen konnte.
-- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen. In Phase 8b meldete der Dienst bei rund 45 Minuten Nutzung durch fremde Programme nur Information, auch nach künstlich beendeter Lernzeit; das ist zu kurz für eine Aussage.
+- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen. Später meldete der Dienst bei rund 45 Minuten Nutzung durch fremde Programme nur Information, auch nach künstlich beendeter Lernzeit; das ist zu kurz für eine Aussage.
 
-### Installation (Phase 9)
+### Installation
 
 - **Nicht signiert:** SmartScreen und die Abfrage nach Administratorrechten nennen einen unbekannten Herausgeber. Die SHA-256-Prüfsumme zeigt nur, dass die Datei die aus dem Release ist.
 - **.NET ist enthalten:** Windows Update aktualisiert es nicht. Sicherheitsupdates kommen erst mit einer neuen Version von OpenSentinel, und die sucht OpenSentinel nicht selbst.
@@ -172,18 +172,18 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 | Unvollständige Prozesszuordnung | falsche Verdächtigung | Zuordnungsqualität speichern, bei `unknown` keine hohe Risikostufe |
 | Fehlalarme (Backup, Virenscanner, Indexdienst) | Warnungen werden ignoriert | nur Ereignisketten bewerten, Ausnahmen, Testdatensatz |
 | Sensible Metadaten in der Datenbank | Datenschutzproblem bei Zugriff durch Dritte | Zugriffsrechte, Schwärzung, kurze Aufbewahrung |
-| Dienst mit hohen Rechten | Angriffsziel | kleine Pipe-Schnittstelle, strikte Prüfung, Sicherheitsprüfung in Phase 8 |
+| Dienst mit hohen Rechten | Angriffsziel | kleine Pipe-Schnittstelle, strikte Prüfung, Sicherheitsprüfung |
 | Provider ändern sich je Windows-Version | fehlende Felder | Ereignisversion prüfen, Ausweichweg, Test auf Windows 10 und 11 |
 | Npcap für alle Benutzer offen | jedes Programm kann mitschneiden | Hinweis anzeigen, wenn die Beschränkung auf Administratoren aus ist; nie selbst ändern |
 
 ## 4. Noch nicht praktisch geprüft
 
-Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevor darauf aufgebaut wird:
+Noch offen:
 
-| Nr. | Prüfung | Phase |
-|---|---|---|
-| V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| W2 | Computerdaten in virtuellen Maschinen: Schlüssel von VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation | 7 |
+| Nr. | Prüfung |
+|---|---|
+| V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` |
+| W2 | Computerdaten in virtuellen Maschinen: Schlüssel von VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
@@ -202,7 +202,7 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 | V7 | TCP, UDP und QUIC, ein- und ausgehend: richtige Prozess-ID in den Nutzdaten, nicht im Ereigniskopf. Ports in Netzwerk-Reihenfolge, Bytezahlen bei TCP und UDP exakt. Rund 2.200 Ereignisse/s Grundlast |
 | V8 | Die Ereignisse 3018 und 3020 kommen vom DNS-Dienst und nennen den anfragenden Prozess. 3006 und 3008 kommen vom Programm selbst |
 
-**Eigene Last** des Dienstes nach Phase 4 mit eingeschaltetem Paketmitschnitt, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
+**Eigene Last** des Dienstes mit eingeschaltetem Paketmitschnitt, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
 
 | Abschnitt | CPU | Arbeitsspeicher |
 |---|---|---|
@@ -210,11 +210,11 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 | Ruhe, 10 s | 1 % | 126 MB |
 | fortlaufende Builds, 20 s | 13 % | 322 MB |
 
-Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Ein Lauf über zwei Stunden steht unter Phase 8.
+Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Ein Lauf über zwei Stunden steht unter „Stabilität“.
 
 Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
 
-**Verhaltensanalyse (Phase 5)**, mit Adminrechten auf Windows 11:
+**Verhaltensanalyse**, mit Adminrechten auf Windows 11:
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -223,9 +223,9 @@ Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im M
 | Bewertung eines Prozessbaums mit 5000 Prozessen | rund 0,2 s je Auswertung |
 | Dienst unter normaler Nutzung (Builds, Git, Archiv packen, Webabruf, PowerShell, Python), zwei Läufe, beim zweiten die Lernzeit künstlich beendet | kein Hoch, kein Kritisch, keine Lücken, keine eigenen Netzendpunkte. Zwei Warnungen Mittel (45 und 55 Punkte) nach dem Packen von Dokumenten, danach sendete `dotnet` rund 11 KB |
 
-Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s, Ruhe 1,4 %, Nutzung 8,6 bis 10,6 %; Arbeitsspeicher 145 bis 240 MB. Der Probelauf lief mit dem Stand `bb77739`, vor drei kleinen Korrekturen in `52336a3`.
+Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s, Ruhe 1,4 %, Nutzung 8,6 bis 10,6 %; Arbeitsspeicher 145 bis 240 MB.
 
-**Oberfläche und Pipe (Phase 6)**, ohne Adminrechte auf Windows 11. Der Pipe-Server lief dabei im Test unter einem Namen ohne geschütztes Präfix, denn dieses verlangt Adminrechte:
+**Oberfläche und Pipe**, ohne Adminrechte auf Windows 11. Der Pipe-Server lief dabei im Test unter einem Namen ohne geschütztes Präfix, denn dieses verlangt Adminrechte:
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -240,7 +240,7 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 | Popup auf dem Bildschirm | im Vordergrund, nimmt den Tastaturfokus nicht |
 | Prozessbaum mit einer Kette von 20.000 Prozessen | wird angezeigt, kein Absturz |
 
-**Dienst und Oberfläche zusammen (Phase 6)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne:
+**Dienst und Oberfläche zusammen**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne:
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -253,13 +253,13 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 
 Beide Läufe dauerten nur rund zwei bis drei Minuten.
 
-**Speicherverwaltung und Computerdaten (Phase 7)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, `MaxTotalSizeMB` 100, Oberfläche und laufende Abfragen gleichzeitig. Last: vier Schreiber mit vielen kleinen Dateien und fortlaufende Builds:
+**Speicherverwaltung und Computerdaten**, auf Windows 11, Dienst mit Adminrechten in der Konsole, `MaxTotalSizeMB` 100, Oberfläche und laufende Abfragen gleichzeitig. Last: vier Schreiber mit vielen kleinen Dateien und fortlaufende Builds:
 
 | Lauf | Dateien je Sekunde | Größte Summe | Verlorene Dateiereignisse |
 |---|---|---|---|
 | 1, vor dem Umbau, 290 s | 6650 | **285 MB, Grenze nicht eingehalten** | je 5 s rund 70.000 bis 140.000 |
 | 2, Schema 7, 150 s | 6100 | 102 MB, an 16 von 773 Messpunkten über der Grenze | mehrere Hunderttausend |
-| 3, endgültiger Stand `72fa6f2`, 100 s | 7400 | **93,3 MB** | 3956 |
+| 3, endgültiger Stand, 100 s | 7400 | **93,3 MB** | 3956 |
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -271,16 +271,16 @@ Beide Läufe dauerten nur rund zwei bis drei Minuten.
 | WMI-Sitzung im Test: Prozess-ID und Startzeit | stimmen |
 | Netzendpunkte des Dienstes | keine |
 
-**Stabilität (Phase 8)**, auf Windows 11 mit 8 logischen Kernen, Dienst mit Adminrechten in der Konsole.
+**Stabilität**, auf Windows 11 mit 8 logischen Kernen, Dienst mit Adminrechten in der Konsole.
 
 Dieselbe Last mit altem und neuem Stand, 45 s, `MaxTotalSizeMB` 100:
 
 | Stand | Dateien je Sekunde | Höchster Pufferstand (von 300.000) | Verlorene Dateiereignisse | Arbeitsspeicher | Größte Summe |
 |---|---|---|---|---|---|
-| vor Phase 8 (`867e535`) | 6226 | 300.000 | 76.197 | 791 MB | 66,0 MB |
-| `2623634` | 6092 | 89.659 | 0 | 625 MB | 86,9 MB |
+| vor der Verbesserung | 6226 | 300.000 | 76.197 | 791 MB | 66,0 MB |
+| danach | 6092 | 89.659 | 0 | 625 MB | 86,9 MB |
 
-Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen einem Prozessorkern:
+Zwei Stunden normale Nutzung mit Oberfläche, 100 % entsprechen einem Prozessorkern:
 
 | Messwert | Dienst | Oberfläche |
 |---|---|---|
@@ -305,7 +305,7 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Zweiter Dienst mit demselben Datenordner | wartet, übernimmt nach dem Ende des ersten |
 | Start bei ganz voller Festplatte | **nicht geprüft**: Im Versuch reichten die freien 300 KB. Derselbe Ablauf ist nur mit gesperrtem Datenordner belegt |
 
-**Ausbau (Phase 8b)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne. 100 % entsprechen einem Prozessorkern.
+**Ausbau**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne. 100 % entsprechen einem Prozessorkern.
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -316,14 +316,14 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Installiertes Testprogramm liest nach einem Update erstmals Computerdaten, auch wenn nur die Bibliothek ausgetauscht ist (Lernstand künstlich um drei Tage vorverlegt) | Mittel, auf der Standardstufe gemeldet |
 | Dasselbe bei einem Programm, das die Daten schon vorher las | Information, kein Hinweis |
 | Umstellung einer echten Datenbank von Schema 7 auf 9, 524 MB | ohne merkliche Verzögerung, unbeschädigt, alte Warnung erhalten |
-| CPU unter hoher Dateilast, vor und nach Phase 8b | beide rund 31 %; mit gleichzeitigem Archivieren rund 45 % |
+| CPU unter hoher Dateilast, vor und nach diesem Ausbau | beide rund 31 %; mit gleichzeitigem Archivieren rund 45 % |
 | Größengrenze 1024 MB unter Last | höchstens 1003 MB, keine Verlustlücken |
 | Export aller Daten samt Archiv | 30 s über den Befehl, 54 s über die Oberfläche, 26 MB |
 | Export eines Programms | 26 bis 28 s, enthält nur dieses Programm, auch aus dem Archiv |
 | Export mit Strg+C abgebrochen (dreimal), UAC-Abfrage abgelehnt | keine Datei bleibt zurück, die Oberfläche meldet den Abbruch |
 | Netzendpunkte des Dienstes in allen Messungen | 0 |
 
-**Paketmitschnitt (Phase 8b)**, mehrere Adapter:
+**Paketmitschnitt**, mehrere Adapter:
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -335,7 +335,7 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
 | Rechner ohne Npcap | in der CI (Windows Server) startet und endet der Dienst mit eingeschaltetem Mitschnitt sauber; längerer Betrieb mit Oberfläche **nicht geprüft** |
 
-**Installer (Phase 9)**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler:
+**Installer**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler:
 
 | Prüfung | Ergebnis |
 |---|---|

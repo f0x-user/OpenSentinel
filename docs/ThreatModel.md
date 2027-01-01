@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 8. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 

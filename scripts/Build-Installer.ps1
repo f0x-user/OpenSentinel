@@ -77,7 +77,7 @@ try {
             '--output', (Join-Path $staging $part), "-p:Version=$Version", '--nologo', '--verbosity', 'quiet')
     }
 
-    # Proprietär und hier nicht gebraucht, siehe docs/Decisions.md, Abschnitt 14.
+    # Proprietär und hier nicht gebraucht.
     Remove-Item (Join-Path $staging 'Service\amd64') -Recurse
     Get-ChildItem $staging -Recurse -Filter *.pdb | Remove-Item
 

@@ -7,7 +7,7 @@ namespace OpenSentinel.SecurityTests;
 
 /// <summary>
 /// OpenSentinel darf selbst keine Daten versenden. Dieser Test verhindert, dass eigener Code
-/// Netzwerkbibliotheken einbindet. Er prüft keine Fremdpakete und ersetzt keine Messung zur Laufzeit (Phase 8).
+/// Netzwerkbibliotheken einbindet. Er prüft keine Fremdpakete und ersetzt keine Messung zur Laufzeit.
 /// </summary>
 public class NetworkFreedomTests
 {

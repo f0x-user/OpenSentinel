@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 8b. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -46,7 +46,7 @@ Stand: Phase 8b. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedro
 | Zugang für das angemeldete Konto, nicht für das Konto, das die Administratorrechte bestätigt | umgesetzt, mit zwei Konten geprüft |
 | Installer lädt nichts nach; Npcap wird nur erwähnt | umgesetzt |
 | Löschen von Benutzerdateien bei der Deinstallation folgt keinen Verknüpfungen | umgesetzt, durch Tests gesichert |
-| Installer signiert | **nein**, nur SHA-256-Prüfsumme ([Decisions.md](Decisions.md#14-konzept-für-phase-9)) |
+| Installer signiert | **nein**, nur SHA-256-Prüfsumme |
 
 ## Pipe zwischen Dienst und Oberfläche
 
