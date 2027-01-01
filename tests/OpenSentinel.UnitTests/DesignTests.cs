@@ -32,11 +32,11 @@ public sealed class DesignTests : IDisposable
     [Theory]
     [InlineData("classic", "classic")]
     [InlineData("modern", "modern")]
-    [InlineData("Modern", "classic")]
-    [InlineData("anders", "classic")]
-    [InlineData("", "classic")]
-    [InlineData(null, "classic")]
-    public void Unbekannt_oder_fehlend_ergibt_Klassisch(string? id, string expected) => Assert.Equal(expected, Design.Find(id).Id);
+    [InlineData("Classic", "modern")]
+    [InlineData("anders", "modern")]
+    [InlineData("", "modern")]
+    [InlineData(null, "modern")]
+    public void Unbekannt_oder_fehlend_ergibt_Modern(string? id, string expected) => Assert.Equal(expected, Design.Find(id).Id);
 
     [Fact]
     public void Wechsel_hin_und_zurueck_hinterlaesst_nichts_Doppeltes() => UiThread.Run(() =>
@@ -303,14 +303,14 @@ public sealed class DesignTests : IDisposable
         var view = new SettingsViewModel(new UiSettingsStore(file), new FakeAutostart(), new FakeWindowsNotifications());
         var chosen = new List<string>();
         view.DesignChanged += chosen.Add;
-        Assert.Equal(["Klassisch", "Modern"], view.Designs.Select(option => option.Name));
-        Assert.Equal("classic", view.SelectedDesign.Id);
+        Assert.Equal(["Modern", "Klassisch"], view.Designs.Select(option => option.Name));
+        Assert.Equal("modern", view.SelectedDesign.Id);
         Assert.False(File.Exists(file));
 
         view.SelectedDesign = view.Designs[1];
 
-        Assert.Equal(["modern"], chosen);
-        Assert.Equal("modern", new UiSettingsStore(file).Load().Design);
+        Assert.Equal(["classic"], chosen);
+        Assert.Equal("classic", new UiSettingsStore(file).Load().Design);
 
         view.SelectedDesign = null!;
         Assert.Same(view.Designs[1], view.SelectedDesign);
@@ -319,17 +319,23 @@ public sealed class DesignTests : IDisposable
         view.Relocalize();
 
         Assert.Same(selected, view.SelectedDesign);
-        Assert.Equal(["Classic", "Modern"], view.Designs.Select(option => option.Name));
-        Assert.Equal("Modern", selected.ToString());
-        Assert.Equal(["modern"], chosen);
+        Assert.Equal(["Modern", "Classic"], view.Designs.Select(option => option.Name));
+        Assert.Equal("Classic", selected.ToString());
+        Assert.Equal(["classic"], chosen);
         Assert.Equal(
-            "modern",
+            "classic",
             new SettingsViewModel(new UiSettingsStore(file), new FakeAutostart(), new FakeWindowsNotifications()).SelectedDesign.Id);
     }
 
-    private MainViewModel CreateMain() => new(
-        _client, _client, new FixedTime(),
-        new SettingsViewModel(new UiSettingsStore(_directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications()));
+    // Gespeichert ist „Klassisch“, wie das Fenster, mit dem die Tests beginnen.
+    private MainViewModel CreateMain()
+    {
+        var store = new UiSettingsStore(_directory.File("ui.json"));
+        store.Save(new UiSettings(Design: "classic"));
+        return new(
+            _client, _client, new FixedTime(),
+            new SettingsViewModel(store, new FakeAutostart(), new FakeWindowsNotifications()));
+    }
 
     // Ein Wechsel darf auch beim Abbau der alten Fenster keine Bindungsfehler hinterlassen.
     private static void Switching(Action test) => UiThread.Run(() =>

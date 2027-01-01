@@ -21,10 +21,10 @@ public sealed record Design(
     /// <summary>Alle Designs; das erste gilt ohne Wahl.</summary>
     public static IReadOnlyList<Design> All { get; } =
     [
-        new("classic", "Settings.DesignClassic", "Classic", false,
-            () => new Classic.MainWindow(), () => new Classic.PopupWindow()),
         new("modern", "Settings.DesignModern", "Modern", true,
             () => new Modern.MainWindow(), () => new Modern.PopupWindow()),
+        new("classic", "Settings.DesignClassic", "Classic", false,
+            () => new Classic.MainWindow(), () => new Classic.PopupWindow()),
     ];
 
     public static Design Find(string? id) => All.FirstOrDefault(design => design.Id == id) ?? All[0];

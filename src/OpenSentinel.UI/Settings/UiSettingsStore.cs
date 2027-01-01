@@ -5,7 +5,7 @@ namespace OpenSentinel.UI.Settings;
 
 /// <param name="NotifyLevel">Meldestufe: 1 meldet nur Kritisch, 5 auch Information.</param>
 /// <param name="Language">Kürzel der gewählten Sprache; ohne Wahl gilt die Anzeigesprache von Windows.</param>
-/// <param name="Design">Kennung des gewählten Designs; ohne Wahl gilt das klassische.</param>
+/// <param name="Design">Kennung des gewählten Designs; ohne Wahl gilt das erste aus <c>Design.All</c>.</param>
 public sealed record UiSettings(int NotifyLevel = UiSettings.DefaultNotifyLevel, string? Language = null, string? Design = null)
 {
     /// <summary>Ab Mittel.</summary>
