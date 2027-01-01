@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2027-01-01 (Phase 8). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2027-01-01 (Phase 8b). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -67,7 +67,9 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **TLS-Namen** fehlen bei ECH und QUIC, bei stark zerteiltem Verbindungsaufbau und wenn das ClientHello mehr als 2048 Byte in einem Segment belegt.
 - **Zuordnung** zu Prozessen gelingt nur, wenn ETW dieselbe Verbindung gesehen hat. Im Versuch war das bei 94 von 118 TCP- und UDP-Flüssen der Fall.
 - **Unbekannte Richtung:** Gehört keine der Adressen zum Adapter, steht die Quelle als „lokal“.
-- **Neue Adapter** werden bis zu 30 s später erfasst.
+- **Neue Adapter** werden bis zu 30 s später erfasst. Kommt ein Adapter nach einem Ausfall zurück, fehlen so lange auch seine Adressen: Die Richtung seiner Pakete bleibt unbekannt, und als eigene Adresse kann die der Gegenstelle erscheinen.
+- **Ausfall eines Adapters** startet den ganzen Mitschnitt neu, auch auf den übrigen. Gemessen wurden Lücken von 1 bis 2 s. Der Fehlertext von Npcap darin ist englisch.
+- **Größengrenze:** Ist sie erreicht, behält der Mitschnitt rund ein Zehntel von `MaxTotalSizeMB`, geschätzt nach Zeilenzahl und Namenslänge. Bei vielen IPv6-Adressen kann es etwas mehr sein. Darüber werden die ältesten Pakete und Flüsse gelöscht.
 - **Npcap** verarbeitet fremde Daten in einem Treiber eines Drittanbieters. Fehler darin kann OpenSentinel nicht abfangen.
 
 ### Verhaltensanalyse (Phase 5)
@@ -115,7 +117,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 
 - **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.
 - **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
-- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows zeigt Hinweise im Infobereich nicht an, wenn Benachrichtigungen ausgeschaltet sind oder „Nicht stören“ aktiv ist. Warnungen der Stufe Mittel stehen dann nur in der Oberfläche. Sie weist auf ausgeschaltete Benachrichtigungen hin (`ToastEnabled = 0` des Benutzers), nicht aber auf „Nicht stören“ oder andere Einstellungen, die Hinweise unterdrücken. Das Popup ab Hoch hängt davon nicht ab.
+- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows zeigt Hinweise im Infobereich nicht an, wenn Benachrichtigungen ausgeschaltet sind oder „Nicht stören“ aktiv ist. Warnungen der Stufe Mittel stehen dann nur in der Oberfläche. Sie weist auf ausgeschaltete Benachrichtigungen hin (`ToastEnabled = 0` des Benutzers), nicht aber auf „Nicht stören“ oder andere Einstellungen, die Hinweise unterdrücken. Das Popup ab Hoch hängt davon nicht ab. Als Absender zeigt Windows „OpenSentinel.UI“ mit einem Standardsymbol.
 - **Verzögerung:** Die Oberfläche fragt alle 3 Sekunden ab. Das kommt zur Verzögerung von ETW hinzu.
 - **Nach dem Start des Dienstes** ist die Prozessliste einige Sekunden unvollständig, bis alle laufenden Prozesse erfasst sind.
 - **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
@@ -129,7 +131,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 ### Designs (Phase 8b)
 
 - Beim Wechsel des Designs bleiben Seite und Auswahl, aber nicht die Scrollposition und der gewählte Reiter innerhalb einer Seite.
-- Geprüft sind beide Designs in Tests und an Bildern mit Beispieldaten. Noch nicht in der laufenden Anwendung geprüft: der Wechsel selbst und das Umschalten von Windows zwischen hell, dunkel und hohem Kontrast.
+- Der Wechsel zwischen hell, dunkel und hohem Kontrast in Windows ist in der laufenden Anwendung nur mit „Modern“ in der Übersicht geprüft. „Klassisch“ und das Popup sind dafür nur an Bildern mit Beispieldaten geprüft.
 
 ### Speicherverwaltung (Phase 7)
 
@@ -140,7 +142,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
 - **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen nach der Verbesserung in Phase 8 in 45 s keine Ereignisse mehr verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
 - **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
-- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie.
+- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie. Von Schema 7 auf 9 stellte der Dienst eine Datenbank mit 524 MB ohne merkliche Verzögerung um.
 - **Kurzes Überschreiten** ist möglich, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
 
 ### Stabilität (Phase 8)
@@ -151,7 +153,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Priorität:** Der Dienst läuft eine Stufe über normal. Auf Rechnern mit wenigen Kernen kann das andere Programme unter Volllast spürbar bremsen; gemessen ist nur ein Rechner mit 8 logischen Kernen.
 - **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
 - **Ruhezustand:** Nach dem Aufwachen läuft die Überwachung weiter. Die Zeit dazwischen erscheint nicht als Lücke, weil in ihr nichts laufen konnte.
-- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen.
+- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen. In Phase 8b meldete der Dienst bei rund 45 Minuten Nutzung durch fremde Programme nur Information, auch nach künstlich beendeter Lernzeit; das ist zu kurz für eine Aussage.
 
 ## 3. Projektrisiken
 
@@ -172,7 +174,6 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 | Nr. | Prüfung | Phase |
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
-| P1 | Hinweis im Infobereich bei eingeschalteten Windows-Benachrichtigungen | 6 |
 | W2 | Computerdaten in virtuellen Maschinen: Schlüssel von VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation | 7 |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
@@ -294,3 +295,33 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Festplatte im Betrieb voll (virtuelles Laufwerk, 300 MB) | Dienst läuft weiter; nach dem Freigeben gespeichert, Datenbank unbeschädigt |
 | Zweiter Dienst mit demselben Datenordner | wartet, übernimmt nach dem Ende des ersten |
 | Start bei ganz voller Festplatte | **nicht geprüft**: Im Versuch reichten die freien 300 KB. Derselbe Ablauf ist nur mit gesperrtem Datenordner belegt |
+
+**Ausbau (Phase 8b)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne. 100 % entsprechen einem Prozessorkern.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Design und Sprache wechseln, bei offenem Fenster, im Infobereich und mit offenem Popup | ohne Neustart, Seite und Warnung bleiben |
+| Windows auf hell, dunkel und hohen Kontrast umstellen („Modern“, Übersicht) | Farben sofort übernommen, lesbar |
+| Hinweis von Windows bei einer Testwarnung Mittel (P1) | erschienen, rund 14 s nach dem Programmstart |
+| Jede der fünf Meldestufen mit Testwarnungen | 1 nur Kritisch, 2 ab Hoch, 3 ab Mittel, 4 ab Niedrig, 5 auch Information. Popup ab Hoch, auf Stufe 1 nur bei Kritisch |
+| Installiertes Testprogramm liest nach einem Update erstmals Computerdaten, auch wenn nur die Bibliothek ausgetauscht ist (Lernstand künstlich um drei Tage vorverlegt) | Mittel, auf der Standardstufe gemeldet |
+| Dasselbe bei einem Programm, das die Daten schon vorher las | Information, kein Hinweis |
+| Umstellung einer echten Datenbank von Schema 7 auf 9, 524 MB | ohne merkliche Verzögerung, unbeschädigt, alte Warnung erhalten |
+| CPU unter hoher Dateilast, vor und nach Phase 8b | beide rund 31 %; mit gleichzeitigem Archivieren rund 45 % |
+| Größengrenze 1024 MB unter Last | höchstens 1003 MB, keine Verlustlücken |
+| Export aller Daten samt Archiv | 30 s über den Befehl, 54 s über die Oberfläche, 26 MB |
+| Export eines Programms | 26 bis 28 s, enthält nur dieses Programm, auch aus dem Archiv |
+| Export mit Strg+C abgebrochen (dreimal), UAC-Abfrage abgelehnt | keine Datei bleibt zurück, die Oberfläche meldet den Abbruch |
+| Netzendpunkte des Dienstes in allen Messungen | 0 |
+
+**Paketmitschnitt (Phase 8b)**, mehrere Adapter:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Zehn Minuten Mitschnitt, davon rund sechs mit Last aus dem Internet, 725 MB; danach drosselte die Gegenstelle | rund 4 % CPU, Arbeitsspeicher höchstens 296 MB und gleichbleibend, keine verlorenen Pakete |
+| Eine Minute Last aus dem lokalen Netz, 4 MB/s | rund 4 % CPU, keine verlorenen Pakete; über 2000 je Sekunde zählen wie vorgesehen nur in den Flüssen |
+| „Ethernet“ aus- und wieder eingeschaltet | je eine Lücke von 1 bis 2 s, danach wieder Pakete |
+| Energie sparen (Standby), knapp vier Minuten | Mitschnitt und Überwachung liefen von selbst weiter |
+| Mitschnitt an der Größengrenze, 1024 MB, vor der Korrektur | **kein Paket blieb gespeichert**, rund 1,3 Millionen Einträge in elf Minuten sofort gelöscht |
+| Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
+| Rechner ohne Npcap | **nicht geprüft**, nur durch automatische Tests mit leerem Npcap-Ordner belegt |

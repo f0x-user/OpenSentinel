@@ -117,9 +117,9 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 ## 7. Speicher
 
 - `%ProgramData%\OpenSentinel\`, Zugriff nur für SYSTEM und Administratoren.
-- SQLite (Schema 7) im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
+- SQLite (Schema 9) im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
 - **Größengrenze:** `MaxTotalSizeMB` gilt für Datenbank, `-wal`, `-shm` und Archive zusammen. Wird es eng, wandern die ältesten Ereignisse und beendeten Prozesse in Archive und verschwinden aus der Datenbank. Frei gewordener Platz wird wiederverwendet und bei Bedarf zurückgegeben.
-- **Archive:** `archive-JJJJ-MM-TT-NNNNNN.jsonl.gz`, je Datei ein UTC-Tag, zusammen höchstens ein Viertel der Grenze. Darüber wird die älteste Datei gelöscht. Pakete werden nicht archiviert, sondern gelöscht.
+- **Archive:** `archive-JJJJ-MM-TT-NNNNNN.jsonl.gz`, je Datei ein UTC-Tag, zusammen höchstens ein Viertel der Grenze. Darüber wird die älteste Datei gelöscht. Pakete werden nicht archiviert, sondern gelöscht, an der Größengrenze aber erst oberhalb von einem Zehntel der Grenze.
 - **Vermerke:** Verdrängtes und Gelöschtes steht als Überwachungslücke in der Zeitleiste, mit Anzahl und Zeitraum.
 - Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
 - Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht. Begründungen in [Decisions.md](Decisions.md#11-ergänzungen-aus-phase-7).
@@ -142,6 +142,10 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - `RequestHandler` liest über eine eigene, nur lesende Datenbankverbindung (`HistoryReader`) mit 5 s Zeitgrenze. Bestätigungen gehen an die Verarbeitungsschleife, damit es bei einem Schreiber bleibt.
 - Die Zeitleiste enthält Prozesse, Dateien, Registry, Verbindungen, DNS, Warnungen, Lücken und geänderte Einstellungen, höchstens 1000 Einträge je Abfrage. Sammelzeilen stehen nur beim Prozess.
 - Warnungen erreichen die Oberfläche erst aus der Datenbank. Eine Benachrichtigung ohne gespeicherte Warnung gibt es daher nicht.
+- **Meldestufe:** Sie steht nur in den Einstellungen der Oberfläche und bestimmt, welche Warnungen sie meldet. Der Dienst kennt sie nicht.
+- **Sprache:** Der Dienst speichert und sendet Kennungen mit Werten (`LocalText`), erst die Anzeige macht daraus deutschen oder englischen Text. Umgeschaltet wird ohne Neustart.
+- **Designs:** „Modern“ (Standard) und „Klassisch“ nutzen dieselben ViewModels und Texte, aber eigene Ansichten und Farben.
+- **Export:** Er läuft nicht über die Pipe. Die Oberfläche startet den Befehl `export` des Dienstes mit Adminrechten, Windows fragt jedes Mal nach.
 
 ## 10. Verhaltensanalyse
 
@@ -150,6 +154,8 @@ Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusa
 **Vorgang:** ein Prozessbaum, verbunden mit anderen Bäumen, wenn ein Prozess ein Archiv schreibt und ein anderer es innerhalb von 10 Minuten liest. Kinder von geschützten oder vertrauten Prozessen gehören nicht zum Baum.
 
 **Computerdaten:** Erkannt werden das Lesen gezielter Registry-Werte, WMI-Abfragen bestimmter Klassen und vom Vorgang gestartete Auskunftsprogramme (`systeminfo`, `ipconfig`, `whoami`, `net user` und andere), eingeteilt in Prozessor, Arbeitsspeicher, Firmware und Hardware, TPM, Benutzerkonten, Standort, Netzwerk, Sicherheitsstatus, virtuelle Maschine und Betriebssystem (`SystemDataClassifier`). Lesezugriffe geschützter Programme zählen nur als gestartete Auskunftsprogramme. Geschriebene Datendateien außerhalb geschützter Orte werden je Prozess begrenzt gemerkt.
+
+**Vergleich nach Updates:** Für installierte und gültig signierte Programme außerhalb von `C:\Windows` merkt sich der Lernstand, welche Computerdaten, Ziele, Zugangsdaten und Dokumente sie nutzen und wann sie aktualisiert wurden. Kommt nach einem Update Verhalten erstmals hinzu, wird es als Niedrig oder Mittel gemeldet, bekanntes bleibt Information. Regeln in [Decisions.md](Decisions.md#vergleich-vor-und-nach-einem-update).
 
 **Bewertung:** Merkmale zählen in einem Fenster von 10 Minuten; Fakten bleiben 15 Minuten gemerkt. Die Punkte je Merkmal sind unten aufgeführt.
 

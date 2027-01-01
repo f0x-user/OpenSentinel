@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 8. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 8b. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 
@@ -36,7 +36,7 @@ Stand: Phase 8. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Größengrenze für alle Daten zusammen, Verdrängtes wird vermerkt | umgesetzt |
 | Archive im geschützten Datenordner, nur mit bereits geschwärzten Werten aus der Datenbank, gleiche Aufbewahrungsfrist | umgesetzt |
 | Lesen über `alerts` ändert keine Daten | umgesetzt |
-| Export nur mit Adminrechten, nur als neue Datei auf einem lokalen Laufwerk, ohne Verknüpfungen im Pfad; bei Fehler oder Abbruch bleibt keine Datei | umgesetzt, Start mit Adminrechten noch nicht praktisch geprüft |
+| Export nur mit Adminrechten, nur als neue Datei auf einem lokalen Laufwerk, ohne Verknüpfungen im Pfad; bei Fehler oder Abbruch bleibt keine Datei | umgesetzt, auch Abbruch und abgelehnte UAC-Abfrage praktisch geprüft |
 | Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle auf beiden Seiten | umgesetzt, durch Tests gesichert |
 | Ohne eingetragenen Benutzer keine Pipe | umgesetzt |
 | Oberfläche liest nur und bestätigt Warnungen, kann nichts abschalten oder löschen | umgesetzt |
