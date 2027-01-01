@@ -144,7 +144,12 @@ public sealed class HistoryReaderTests : IDisposable
         Assert.NotEqual(before, Summary().AlertsRevision);
         Assert.Equal(0, Assert.Single(Summary().Alerts).Open);
 
-        _store.Save([], [], alerts: [alert with { Level = RiskLevel.Critical }]);
+        // Mehr Punkte heißt: Ein Merkmal kam hinzu.
+        _store.Save([], [], alerts: [alert with { Score = alert.Score + 10 }]);
+        Assert.Null(Acknowledged());
+
+        _store.Acknowledge(alert.Id, RiskLevel.High, Now);
+        _store.Save([], [], alerts: [alert with { Score = alert.Score + 10, Level = RiskLevel.Critical }]);
         Assert.Null(Acknowledged());
 
         StorageSummary Summary()

@@ -84,6 +84,10 @@ public class ProgramComparisonTests
     [InlineData("www.bbc.co.uk", "bbc.co.uk")]
     [InlineData("x.example.com.au", "example.com.au")]
     [InlineData("www.example.de", "example.de")]
+    [InlineData("a.kunde.github.io", "kunde.github.io")]
+    [InlineData("x.kunde.blob.core.windows.net", "kunde.blob.core.windows.net")]
+    [InlineData("github.io", "github.io")]
+    [InlineData("a.notgithub.io", "notgithub.io")]
     [InlineData("localhost", "localhost")]
     [InlineData("93.184.216.34", ProgramPath.Unnamed)]
     [InlineData("2606:2800:220:1::1", ProgramPath.Unnamed)]
@@ -479,6 +483,73 @@ public class ProgramComparisonTests
         scenario.Evaluate(50);
 
         Assert.Empty(scenario.Alerts);
+    }
+
+    [Fact]
+    public void Eine_Flut_neuer_Ziele_nach_Update_schaltet_den_Vergleich_nicht_ab()
+    {
+        var scenario = Known();
+        Update(scenario);
+        var app = Run(scenario, Updated);
+        scenario.ReadDocuments(app, 3, 30);
+        for (var i = 0; i < 40; i++)
+        {
+            scenario.Send(app, 4 + (i * 0.1), 5000, ip: $"93.184.216.{i + 1}", host: $"ziel{i}.test{i}.example");
+        }
+
+        var alert = Level(scenario, RiskLevel.Medium);
+
+        Assert.Equal([K.ManyPersonalFiles, .. Enumerable.Repeat(K.NewDestination, 5)], Scenario.Indicators(alert));
+    }
+
+    [Fact]
+    public void Nach_einem_Lesefehler_wird_ohne_neue_Aktivitaet_erneut_bewertet()
+    {
+        var fail = true;
+        var analyzer = new BehaviorAnalyzer(
+            Scenario.Settings, History, Scenario.T0, _ => fail ? throw new InvalidOperationException() : null);
+        var info = Scenario.Info(1, App, Sig.Valid, created: 2);
+        analyzer.Observe(info);
+        analyzer.ObserveFile(
+            info.Key, Scenario.At(3), Scenario.At(3), Cookies, "", FileCategory.Credential, new FileCounters { Reads = 1 },
+            AttributionQuality.Exact);
+
+        Assert.Empty(analyzer.Evaluate(Scenario.At(10)));
+        Assert.IsType<InvalidOperationException>(analyzer.TakeFailure());
+        fail = false;
+
+        Assert.Single(analyzer.Evaluate(Scenario.At(12)));
+        Assert.Empty(analyzer.Evaluate(Scenario.At(14)));
+    }
+
+    [Fact]
+    public void Sehr_tiefe_Pfade_kosten_wenig()
+    {
+        var scenario = Known();
+        var path = Folder + @"\app-1.0.10" + string.Concat(Enumerable.Repeat(@"\a", 16_000)) + @"\x.dll";
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Update(scenario, 1, path);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
+        scenario.Read(Run(scenario, Updated), 3, Cookies, FileCategory.Credential);
+        Level(scenario, RiskLevel.Medium);
+    }
+
+    [Fact]
+    public void Flut_neuer_Programme_verdraengt_keines_mit_Vorgeschichte()
+    {
+        var known = ProgramPath.Key(InProfile);
+        var memory = new ProgramMemory([], Scenario.Settings);
+        memory.Record(known, BaselineKind.KnownProgram, "", Scenario.T0.AddDays(-40));
+        memory.Record(known, BaselineKind.KnownProgram, "", Scenario.T0.AddDays(-2));
+        for (var i = 0; i < ProgramMemory.MaxOutsidePrograms + 50; i++)
+        {
+            memory.Record($@"c:\users\a\flut{i}\x.exe", BaselineKind.KnownProgram, "", Scenario.At(i));
+        }
+
+        Assert.NotNull(memory.KnownSince(known));
+        Assert.Equal(ProgramMemory.MaxOutsidePrograms, memory.Count);
     }
 
     [Fact]

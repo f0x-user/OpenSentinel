@@ -98,6 +98,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Später Beginn:** Verhalten, das erst mehr als 30 Tage nach einem Update zum ersten Mal auftritt, gilt nicht als Folge des Updates.
 - **Unbeobachtet Gleiches:** Nutzt ein Programm nach einem Update Ziele oder Daten, die es vorher schon kannte, ergibt das höchstens Information. Was es inhaltlich überträgt, ist nicht erkennbar.
 - **Werkzeuge:** Programme wie `node`, `python` oder `powershell` werden nicht verglichen. Startet ein installiertes Programm sie mit einem Skript, zählen nur erkannte Auskunftsprogramme für das Programm.
+- **Ziele ohne Namen** zählen zusammen als ein Ziel: Hat ein Programm schon früher Adressen ohne Domain angesprochen, fällt eine weitere nicht auf. Bei Anbietern, die viele Kunden unter einer Domain führen, unterscheidet der Vergleich nur bekannte wie `github.io`.
 - **Verdrängung:** Außerhalb der Programmordner merkt sich der Dienst höchstens 500 Programme. Wer viele signierte Programme nacheinander startet, kann dort die Vorgeschichte anderer verdrängen. In der Datenbank gilt ab 100.000 Einträgen nur das Alter.
 
 ### Oberfläche (Phase 6)

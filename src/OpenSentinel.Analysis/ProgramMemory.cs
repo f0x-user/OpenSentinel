@@ -4,7 +4,8 @@ namespace OpenSentinel.Analysis;
 
 /// <summary>
 /// Gemerkte Merkmale je Programmkennung, mit eigenem Kontingent neben <see cref="Baseline"/>. Verdrängt wird
-/// programmweise, zuerst Programme außerhalb der Programmordner, davon die am längsten nicht gesehenen.
+/// programmweise, zuerst Programme außerhalb der Programmordner, davon zuerst solche ohne Vorgeschichte und dann die
+/// am längsten nicht gesehenen: Eine Flut neuer Programme verdrängt so zuerst sich selbst.
 /// </summary>
 internal sealed class ProgramMemory
 {
@@ -13,6 +14,9 @@ internal sealed class ProgramMemory
     public const int MaxDestinations = 20;
     public const int MaxUpdates = 31;
     public const int MaxHashes = 20;
+
+    /// <summary>Längere Programmordner werden nicht auf Updates durch geschriebene Dateien beobachtet.</summary>
+    public const int MaxFolderLength = 1024;
 
     /// <summary>Merker „viele Ziele“; kann kein Ziel sein.</summary>
     public const string ManyDestinations = "*";
@@ -52,6 +56,9 @@ internal sealed class ProgramMemory
     public int Count => _count;
 
     public bool HasFolders => _folders.Count > 0;
+
+    /// <summary>Länge des längsten Programmordners; tiefere Ordner müssen nicht nachgeschlagen werden.</summary>
+    public int LongestFolder { get; private set; }
 
     /// <summary>Die Programme, deren Programmordner genau dieser ist.</summary>
     public IReadOnlyList<string> ProgramsIn(string folder) => _folders.TryGetValue(folder, out var programs) ? programs : [];
@@ -204,8 +211,9 @@ internal sealed class ProgramMemory
         var inside = _settings.ProgramDirectories.Any(directory => ProgramClassifier.IsUnder(name, directory));
         _programs.Add(name, program = new Program(inside));
         _outside += inside ? 0 : 1;
-        if (!ProgramPath.IsShared(folder, _settings))
+        if (folder.Length <= MaxFolderLength && !ProgramPath.IsShared(folder, _settings))
         {
+            LongestFolder = Math.Max(LongestFolder, folder.Length);
             if (!_folders.TryGetValue(folder, out var programs))
             {
                 _folders[folder] = programs = [];
@@ -247,7 +255,8 @@ internal sealed class ProgramMemory
 
     private IEnumerable<string> Oldest(string? keep, bool inside) => _programs
         .Where(program => program.Value.Inside == inside && program.Key != keep)
-        .OrderBy(program => program.Value.LastUtc)
+        .OrderBy(program => program.Value.HasHistory)
+        .ThenBy(program => program.Value.LastUtc)
         .Select(program => program.Key);
 
     private void Remove(string name)
@@ -276,6 +285,10 @@ internal sealed class ProgramMemory
         public bool Inside { get; } = inside;
 
         public DateTime LastUtc { get; private set; }
+
+        /// <summary>Schon so lange bekannt, dass es nach einem Update verglichen würde.</summary>
+        public bool HasHistory => Entries.TryGetValue((BaselineKind.KnownProgram, ""), out var known)
+            && LastUtc - known.FirstUtc >= ProgramComparison.KnownBefore;
 
         public Dictionary<(BaselineKind Kind, string Target), BaselineTimes> Entries { get; } = [];
 

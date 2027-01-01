@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -102,7 +103,9 @@ public sealed class FileInspector : IAsyncDisposable
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-            limit.CancelAfter(_maxDuration + TimeSpan.FromSeconds(length / MinBytesPerSecond));
+            var duration = _maxDuration + TimeSpan.FromSeconds(length / MinBytesPerSecond);
+            limit.CancelAfter(duration);
+            var started = Stopwatch.GetTimestamp();
             // Immer neu berechnen: Größe und Zeiten kann der Besitzer der Datei fälschen.
             hash = Hash(handle, limit.Token);
             var key = new CacheKey(path.ToUpperInvariant(), hash);
@@ -115,6 +118,12 @@ public sealed class FileInspector : IAsyncDisposable
                 ?? new SignatureResult(SignatureStatus.NotChecked, null, LocalText.Of("note.noVerifier"));
             // Aus demselben Handle und vor der zweiten Prüfsumme: So gehört auch der Name zum Hash.
             var originalName = VersionResource.OriginalName(handle);
+            // Der Timer kann sich unter Last verspäten.
+            if (Stopwatch.GetElapsedTime(started) > duration)
+            {
+                throw new OperationCanceledException();
+            }
+
             // Die Schreibsperre erfasst keine Änderungen über zuvor eingeblendete Dateien (Memory Mapping).
             if (Hash(handle, limit.Token) != hash)
             {

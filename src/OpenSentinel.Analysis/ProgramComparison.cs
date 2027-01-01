@@ -27,6 +27,7 @@ internal sealed class ProgramComparison(
     public static readonly TimeSpan UpdateAge = TimeSpan.FromDays(30);
 
     private readonly Dictionary<string, HashSet<ProcessKey>> _index = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _retry = new(StringComparer.Ordinal);
     private readonly ProgramLedger _ledger = new(stored);
 
     public ProgramMemory Memory { get; } = new(baseline, settings);
@@ -94,7 +95,8 @@ internal sealed class ProgramComparison(
         IEnumerable<ProcessKey> dirty, IReadOnlyList<MonitoringGap> gaps, DateTime nowUtc,
         Func<ProcessBehavior, RiskLevel?> reported, Action<Exception> failed)
     {
-        var programs = new SortedSet<string>(StringComparer.Ordinal);
+        var programs = new SortedSet<string>(_retry, StringComparer.Ordinal);
+        _retry.Clear();
         foreach (var key in dirty)
         {
             if (processes.TryGetValue(key, out var process) && Host(process)?.ProgramKey is { } program)
@@ -115,7 +117,9 @@ internal sealed class ProgramComparison(
             }
             catch (Exception exception)
             {
-                // Ein einzelnes Programm darf die Bewertung der übrigen nicht verhindern.
+                // Ein einzelnes Programm darf die Bewertung der übrigen nicht verhindern. Der nächste Lauf versucht es
+                // erneut, auch ohne neue Aktivität: Der Fehler kann vom Lesen der Datenbank kommen.
+                _retry.Add(program);
                 failed(exception);
             }
         }
@@ -132,7 +136,10 @@ internal sealed class ProgramComparison(
             return;
         }
 
-        for (var folder = ProgramPath.Folder(ProgramPath.Key(path)); folder.Length > 0; folder = ProgramPath.Folder(folder))
+        // Tiefer als der längste Programmordner kann keiner liegen; das begrenzt den Aufwand bei sehr langen Pfaden.
+        var key = ProgramPath.Key(path);
+        var start = key.Length > Memory.LongestFolder + 1 ? key[..(Memory.LongestFolder + 1)] : key;
+        for (var folder = ProgramPath.Folder(start); folder.Length > 0; folder = ProgramPath.Folder(folder))
         {
             // Merken kann andere Programme verdrängen und damit die Liste ändern.
             foreach (var program in Memory.ProgramsIn(folder).ToArray())
@@ -357,7 +364,7 @@ internal sealed class ProgramComparison(
             {
                 reason.Add(LocalText.Of(
                     "reason.program.destination",
-                    LocalText.List(rated.Destinations.Select(destination => LocalText.Literal(destination.Target)))));
+                    LocalText.List(rated.Destinations.Take(AlertLedger.MaxStepsPerIndicator).Select(destination => LocalText.Literal(destination.Target)))));
             }
 
             reason.Add(LocalText.Of("reason.program.compared"));
@@ -479,16 +486,13 @@ internal sealed class ProgramComparison(
         {
             var first = Memory.RecordDestination(program, group.Key, group.First().Traffic.FromUtc);
             Memory.RecordDestination(program, group.Key, group.Max(entry => entry.Traffic.ToUtc));
+            // Ab zu vielen Zielen zählt, wann es so viele wurden: Nach einem Update ist auch das neu. Sonst ließe sich
+            // der Vergleich mit einer Flut von Zielen abschalten.
+            first ??= Memory.First(program, BaselineKind.ProgramDestination, ProgramMemory.ManyDestinations);
             if (first is { } seen && Judge(seen).Update is { } update)
             {
                 destinations.Add(new Destination(group.First().Process, group.First().Traffic.Target, update, [.. group.Select(e => e.Traffic)]));
             }
-        }
-
-        // Ab zu vielen Zielen wird auch für die eben gemerkten nicht mehr verglichen.
-        if (Memory.First(program, BaselineKind.ProgramDestination, ProgramMemory.ManyDestinations) is not null)
-        {
-            destinations.Clear();
         }
 
         return new Rated(kinds, credentials, files, destinations);

@@ -20,6 +20,14 @@ internal static class ProgramPath
         @"appdata\local\programs", "onedrive", @"onedrive\desktop", @"onedrive\documents",
     };
 
+    // Anbieter, bei denen jeder Kunde eine eigene Unterdomain hat: Erst sie bestimmt das Ziel.
+    private static readonly string[] SharedHosts =
+    [
+        "azureedge.net", "azurewebsites.net", "blob.core.windows.net", "cloudapp.azure.com", "cloudfront.net", "duckdns.org",
+        "firebaseapp.com", "github.io", "gitlab.io", "herokuapp.com", "netlify.app", "ngrok-free.app", "ngrok.app", "ngrok.io",
+        "onrender.com", "pages.dev", "trycloudflare.com", "vercel.app", "web.app", "workers.dev",
+    ];
+
     private static readonly HashSet<string> SecondLevel = new(StringComparer.Ordinal)
     {
         "co", "com", "org", "net", "gov", "ac", "edu", "or", "ne", "go", "mil",
@@ -121,7 +129,8 @@ internal static class ProgramPath
     }
 
     /// <summary>
-    /// Die letzten zwei Namensteile, bei Länderendungen wie <c>co.uk</c> drei; Adressen ohne Namen ergeben
+    /// Die letzten zwei Namensteile, bei Länderendungen wie <c>co.uk</c> drei, bei geteilten Anbietern einer mehr als
+    /// deren Domain; Adressen ohne Namen ergeben
     /// <see cref="Unnamed"/>.
     /// </summary>
     public static string Destination(string target)
@@ -134,7 +143,9 @@ internal static class ProgramPath
         }
 
         var labels = name.Split('.');
-        var count = labels.Length >= 3 && labels[^1].Length == 2 && SecondLevel.Contains(labels[^2]) ? 3 : 2;
+        var host = Array.Find(SharedHosts, host => name.EndsWith(host, StringComparison.Ordinal)
+            && name.Length > host.Length && name[^(host.Length + 1)] == '.');
+        var count = host is not null ? host.Count(character => character == '.') + 2 : labels.Length >= 3 && labels[^1].Length == 2 && SecondLevel.Contains(labels[^2]) ? 3 : 2;
         return labels.Length <= count ? name : string.Join('.', labels[^count..]);
     }
 

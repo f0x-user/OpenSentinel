@@ -143,7 +143,7 @@ public sealed partial class ProcessStore
 
     /// <summary>
     /// Merkt eine Warnung als gesehen vor, wenn ihre Stufe nicht höher ist als <paramref name="seen"/>. Der erste
-    /// Zeitpunkt bleibt. Steigt die Stufe später, gilt sie wieder als offen.
+    /// Zeitpunkt bleibt. Steigt die Stufe später oder kommt ein Merkmal hinzu (mehr Punkte), gilt sie wieder als offen.
     /// </summary>
     public AcknowledgeResult Acknowledge(Guid id, RiskLevel seen, DateTime nowUtc)
     {
@@ -173,7 +173,7 @@ public sealed partial class ProcessStore
                     confidence = excluded.confidence, score = excluded.score, title = excluded.title, pid = excluded.pid,
                     process_created = excluded.process_created, program = excluded.program, reason = excluded.reason,
                     occurrences = excluded.occurrences, details = excluded.details,
-                    acknowledged = CASE WHEN excluded.level > level THEN NULL ELSE acknowledged END
+                    acknowledged = CASE WHEN excluded.level > level OR excluded.score > score THEN NULL ELSE acknowledged END
                 """,
                 transaction,
                 ("$id", alert.Id.ToString()),
