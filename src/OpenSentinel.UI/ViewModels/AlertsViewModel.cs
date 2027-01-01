@@ -61,6 +61,9 @@ public sealed record AlertDetail(
     bool IsAcknowledged,
     string Status)
 {
+    /// <summary>Der Pfad unverändert, für den Export.</summary>
+    public string ProgramPath { get; init; } = "";
+
     public bool HasCaveats => Caveats.Count > 0;
 
     public static AlertDetail From(AlertDetailsResponse response, TimeProvider time, Localizer text)
@@ -81,7 +84,10 @@ public sealed record AlertDetail(
             response.AcknowledgedUtc is not null,
             response.AcknowledgedUtc is { } seen
                 ? text.Format("Alerts.AcknowledgedAt", Format.Time(seen, time, text))
-                : text["Alerts.Open"]);
+                : text["Alerts.Open"])
+        {
+            ProgramPath = alert.Program,
+        };
     }
 
     private static StepView Step(AlertStep step, TimeProvider time, Localizer text)
@@ -169,6 +175,8 @@ public sealed partial class AlertsViewModel : ObservableObject
     public IReadOnlyList<LevelFilter> Filters { get; }
 
     public ObservableCollection<AlertItem> Items { get; } = [];
+
+    public ExportViewModel? Export { get; init; }
 
     public bool HasDetail => Detail is not null;
 

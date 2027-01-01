@@ -287,4 +287,27 @@
   <data name="Settings.AutostartReadError"><value>Der Autostart-Eintrag kann nicht gelesen werden.</value></data>
   <data name="Settings.AutostartWriteError"><value>Der Autostart-Eintrag kann nicht geändert werden.</value></data>
   <data name="Settings.SaveError"><value>Die Einstellung kann nicht gespeichert werden.</value></data>
+  <data name="Export.Title"><value>Export</value></data>
+  <data name="Export.Hint"><value>Speichert die gesammelten Daten als ZIP-Datei. Windows fragt dabei jedes Mal nach Adminrechten. Ein einzelnes Programm lässt sich in den Einzelheiten einer Warnung oder eines Prozesses exportieren.</value></data>
+  <data name="Export.All"><value>Alle Daten exportieren…</value></data>
+  <data name="Export.Program"><value>Programm exportieren…</value></data>
+  <data name="Export.Warning"><value>Die Datei enthält das Nutzungsprofil dieses Computers: Programme, Dateien, Ziele im Netz und Warnungen.&#10;&#10;Alle Programme dieses Benutzers können sie lesen. Für sie gelten weder die Aufbewahrungszeit noch die Größengrenze.&#10;&#10;Nach der Wahl des Speicherorts fragt Windows nach Adminrechten.</value></data>
+  <data name="Export.OneDrive"><value>Der gewählte Ordner wird mit OneDrive abgeglichen: Die Datei mit dem Nutzungsprofil würde hochgeladen. Trotzdem dort speichern?</value></data>
+  <data name="Export.NameAll"><value>alles</value></data>
+  <data name="Export.NameProgram"><value>Programm</value></data>
+  <data name="Export.Running"><value>Export läuft</value></data>
+  <data name="Export.Done"><value>Export gespeichert: {0}</value></data>
+  <data name="Export.OpenFolder"><value>Ordner öffnen</value></data>
+  <data name="Export.Cancelled"><value>Export abgebrochen.</value></data>
+  <data name="Export.NoData"><value>Es gibt keine Daten zum Exportieren.</value></data>
+  <data name="Export.AccessDenied"><value>Export fehlgeschlagen: kein Zugriff auf die Daten oder das Ziel.</value></data>
+  <data name="Export.InvalidTarget"><value>An diesem Ort kann nicht gespeichert werden. Bitte einen vorhandenen Ordner auf einem lokalen Laufwerk wählen.</value></data>
+  <data name="Export.LocalOnly"><value>Bitte einen Ordner auf einem lokalen Laufwerk wählen, kein Netzlaufwerk.</value></data>
+  <data name="Export.TargetExists"><value>Diese Datei gibt es schon. Der Export überschreibt nichts, bitte einen anderen Namen wählen.</value></data>
+  <data name="Export.DiskFull"><value>Export abgebrochen: Auf dem Laufwerk des Ziels wären weniger als 500 MB frei.</value></data>
+  <data name="Export.Failed"><value>Export fehlgeschlagen.</value></data>
+  <data name="Export.StartFailed"><value>Der Export konnte nicht gestartet werden.</value></data>
+  <data name="Export.FolderFailed"><value>Der Ordner konnte nicht geöffnet werden.</value></data>
+  <data name="Export.NoService"><value>Der Export ist ohne Verbindung zum Dienst nicht möglich.</value></data>
+  <data name="Export.NoProgram"><value>Der Export ist nicht möglich: Das Programm des Dienstes wurde nicht auf einem lokalen Laufwerk gefunden.</value></data>
 </root>

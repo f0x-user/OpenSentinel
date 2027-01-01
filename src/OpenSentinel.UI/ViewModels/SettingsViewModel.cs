@@ -66,6 +66,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<LanguageOption> Languages { get; } = Localizer.Languages;
 
+    /// <summary>Die Karte „Export“; setzt das Hauptfenster.</summary>
+    public ExportViewModel? Export { get; internal set; }
+
     internal Localizer Text => _text;
 
     /// <summary>Ab dieser Stufe wird gemeldet.</summary>

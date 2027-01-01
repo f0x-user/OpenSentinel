@@ -287,4 +287,27 @@
   <data name="Settings.AutostartReadError"><value>The autostart entry cannot be read.</value></data>
   <data name="Settings.AutostartWriteError"><value>The autostart entry cannot be changed.</value></data>
   <data name="Settings.SaveError"><value>The setting cannot be saved.</value></data>
+  <data name="Export.Title"><value>Export</value></data>
+  <data name="Export.Hint"><value>Saves the collected data as a ZIP file. Windows asks for administrator rights each time. A single program can be exported from the details of a warning or a process.</value></data>
+  <data name="Export.All"><value>Export all data…</value></data>
+  <data name="Export.Program"><value>Export program…</value></data>
+  <data name="Export.Warning"><value>The file contains the usage profile of this computer: programs, files, network destinations and warnings.&#10;&#10;All programs of this user can read it. Neither the retention period nor the size limit applies to it.&#10;&#10;After you choose where to save it, Windows asks for administrator rights.</value></data>
+  <data name="Export.OneDrive"><value>The chosen folder is synchronised with OneDrive: the file with the usage profile would be uploaded. Save it there anyway?</value></data>
+  <data name="Export.NameAll"><value>all</value></data>
+  <data name="Export.NameProgram"><value>program</value></data>
+  <data name="Export.Running"><value>Export running</value></data>
+  <data name="Export.Done"><value>Export saved: {0}</value></data>
+  <data name="Export.OpenFolder"><value>Open folder</value></data>
+  <data name="Export.Cancelled"><value>Export cancelled.</value></data>
+  <data name="Export.NoData"><value>There is no data to export.</value></data>
+  <data name="Export.AccessDenied"><value>Export failed: no access to the data or the destination.</value></data>
+  <data name="Export.InvalidTarget"><value>Cannot save to this place. Please choose an existing folder on a local drive.</value></data>
+  <data name="Export.LocalOnly"><value>Please choose a folder on a local drive, not a network drive.</value></data>
+  <data name="Export.TargetExists"><value>This file already exists. The export never overwrites, please choose another name.</value></data>
+  <data name="Export.DiskFull"><value>Export cancelled: less than 500 MB would be free on the destination drive.</value></data>
+  <data name="Export.Failed"><value>Export failed.</value></data>
+  <data name="Export.StartFailed"><value>The export could not be started.</value></data>
+  <data name="Export.FolderFailed"><value>The folder could not be opened.</value></data>
+  <data name="Export.NoService"><value>Export is not possible without a connection to the service.</value></data>
+  <data name="Export.NoProgram"><value>Export is not possible: the service program was not found on a local drive.</value></data>
 </root>

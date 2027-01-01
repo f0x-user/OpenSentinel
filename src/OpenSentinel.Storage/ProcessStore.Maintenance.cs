@@ -45,7 +45,9 @@ public sealed partial class ProcessStore
     // Nach dem Ende: Ein Vermerk kann einen langen Zeitraum umfassen und gilt, solange dieser in die Aufbewahrung reicht.
     private static readonly Aged Gaps = new("monitoring_gaps", "COALESCE(end_time, time)", GapSource.Process);
 
-    private static readonly HashSet<string> TimeColumns = ["created", "parent_created", "minute", "first", "last", "started", "ended"];
+    // Alle Spalten mit Zeiten, auch die nur im Export gelesenen Tabellen.
+    private static readonly HashSet<string> TimeColumns =
+        ["created", "parent_created", "process_created", "acknowledged", "time", "end_time", "minute", "first", "last", "started", "ended"];
 
     private static readonly JsonWriterOptions ArchiveJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -259,7 +261,7 @@ public sealed partial class ProcessStore
             [("$first", first), ("$end", day.AddDays(1).ToFileTimeUtc()), ("$limit", table.Batch)];
 
         using var transaction = _connection.BeginTransaction();
-        var lines = archive ? ReadLines(table, $"SELECT * {rows}", parameters, transaction) : default;
+        var lines = archive ? ReadLines(_connection, table.Name, $"SELECT * {rows}", parameters, transaction) : default;
         using var delete = Command($"DELETE FROM {table.Name} WHERE rowid IN (SELECT rowid {rows})", transaction, parameters);
         var count = delete.ExecuteNonQuery();
 
@@ -285,19 +287,38 @@ public sealed partial class ProcessStore
     }
 
     // Eine Zeile je Datensatz mit den Spaltennamen der Tabelle. Es sind genau die gespeicherten, bereits geschwärzten Werte.
-    private static ReadOnlyMemory<byte> ReadLines(Aged table, string sql, (string, object?)[] parameters, SqliteTransaction transaction)
+    /// <param name="include">Nur Zeilen, für die dies wahr ist.</param>
+    /// <param name="column">Schreibt eine Spalte selbst; bei falsch gilt die übliche Form.</param>
+    internal static ReadOnlyMemory<byte> ReadLines(
+        SqliteConnection connection,
+        string table,
+        string sql,
+        (string, object?)[] parameters,
+        SqliteTransaction? transaction = null,
+        Func<SqliteDataReader, bool>? include = null,
+        Func<Utf8JsonWriter, SqliteDataReader, int, bool>? column = null)
     {
         var lines = new MemoryStream();
         using (var json = new Utf8JsonWriter(lines, ArchiveJson))
-        using (var command = Command(transaction.Connection!, sql, transaction, parameters))
+        using (var command = Command(connection, sql, transaction, parameters))
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
             {
+                if (include?.Invoke(reader) == false)
+                {
+                    continue;
+                }
+
                 json.WriteStartObject();
-                json.WriteString("table", table.Name);
+                json.WriteString("table", table);
                 for (var i = 0; i < reader.FieldCount; i++)
                 {
+                    if (column?.Invoke(json, reader, i) == true)
+                    {
+                        continue;
+                    }
+
                     var name = reader.GetName(i);
                     switch (reader.GetValue(i))
                     {
@@ -313,6 +334,9 @@ public sealed partial class ProcessStore
                             break;
                         case string value:
                             json.WriteString(name, value);
+                            break;
+                        case byte[] data:
+                            json.WriteBase64String(name, data);
                             break;
                     }
                 }

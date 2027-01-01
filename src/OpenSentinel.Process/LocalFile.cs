@@ -6,8 +6,11 @@ namespace OpenSentinel.Processes;
 /// <summary>Der Pfad enthält eine Verknüpfung und wurde deshalb nicht geöffnet.</summary>
 public sealed class ReparsePointException(string message) : IOException(message);
 
+/// <summary>Am Ziel gibt es schon eine Datei oder einen Ordner.</summary>
+internal sealed class TargetExistsException() : IOException("Das Ziel existiert schon.");
+
 /// <summary>
-/// Öffnet Dateien nur lesend und ohne Verknüpfungen zu folgen. Windows prüft das beim Öffnen selbst;
+/// Öffnet Dateien nur lesend oder legt neue an, ohne Verknüpfungen zu folgen. Windows prüft das beim Öffnen selbst;
 /// eine vorherige Prüfung des Pfads ließe sich durch schnelles Austauschen eines Ordners umgehen und
 /// der privilegierte Dienst so zu einer Netzwerkanmeldung verleiten.
 /// </summary>
@@ -20,6 +23,10 @@ internal static unsafe partial class LocalFile
     private const uint ShareReadDelete = 5;
     private const uint ShareAll = 7;
     private const uint OpenExisting = 1;
+    private const uint FileCreate = 2;
+    private const uint NormalFile = 0x80; // FILE_ATTRIBUTE_NORMAL
+    // GENERIC_WRITE | DELETE | SYNCHRONIZE | FILE_READ_ATTRIBUTES
+    private const uint CreateAccess = 0x40000000 | 0x00010000 | 0x00100000 | 0x80;
     private const uint DirectoryOnly = 0x1;
     private const uint Synchronous = 0x20;
     private const uint NoDirectory = 0x40;
@@ -32,12 +39,14 @@ internal static unsafe partial class LocalFile
     private const uint ReparsePointEncountered = 0xC000050B;
     private const uint NameNotFound = 0xC0000034;
     private const uint PathNotFound = 0xC000003A;
+    private const uint NameCollision = 0xC0000035;
+    private const uint AccessDenied = 0xC0000022;
+    private const uint FileIsADirectory = 0xC00000BA;
 
     /// <param name="path">Vollständiger Pfad der Form „X:\…“.</param>
     public static SafeFileHandle Open(string path)
     {
-        // Der Laufwerksbuchstabe ist selbst ein Verweis; das Verbot gilt deshalb erst unterhalb der Wurzel.
-        using var root = Create(@"\??\" + path[..3], 0, TraverseAccess, ShareAll, DirectoryOnly | Synchronous, CaseInsensitive);
+        using var root = OpenRoot(path);
         // Ein anderes Programm kann das Öffnen über einen Oplock beliebig lange aufhalten. Statt zu warten,
         // wird kurz erneut versucht und dann ein Fehler gemeldet.
         for (var attempt = 1; ; attempt++)
@@ -46,7 +55,7 @@ internal static unsafe partial class LocalFile
             {
                 return Create(
                     path[3..], root.DangerousGetHandle(), ReadAccess, ShareReadDelete,
-                    NoDirectory | Synchronous | NoRecall | CompleteIfOplocked, CaseInsensitive | DontReparse);
+                    NoDirectory | Synchronous | NoRecall | CompleteIfOplocked, CaseInsensitive | DontReparse, OpenExisting);
             }
             catch (OplockException) when (attempt < 5)
             {
@@ -55,7 +64,33 @@ internal static unsafe partial class LocalFile
         }
     }
 
-    private static SafeFileHandle Create(string name, nint root, uint access, uint share, uint options, uint attributes)
+    /// <summary>
+    /// Legt eine Datei neu an, zum Schreiben und Löschen, ohne Freigabe für andere. Eine vorhandene wird weder
+    /// geöffnet noch überschrieben; die Rechte erbt sie vom Ordner.
+    /// </summary>
+    /// <param name="path">Vollständiger Pfad der Form „X:\…“; der Ordner muss vorhanden sein.</param>
+    /// <exception cref="TargetExistsException">Das Ziel gibt es schon.</exception>
+    /// <exception cref="ReparsePointException">Der Pfad enthält eine Verknüpfung.</exception>
+    /// <exception cref="FileNotFoundException">Der Ordner fehlt.</exception>
+    public static SafeFileHandle CreateNew(string path)
+    {
+        using var root = OpenRoot(path);
+        return Create(
+            path[3..], root.DangerousGetHandle(), CreateAccess, 0, NoDirectory | Synchronous, CaseInsensitive | DontReparse,
+            FileCreate);
+    }
+
+    /// <summary>Öffnet einen vorhandenen Ordner, um seinen tatsächlichen Pfad zu erfragen. Folgt Verknüpfungen.</summary>
+    /// <param name="path">Vollständiger Pfad der Form „X:\…“.</param>
+    public static SafeFileHandle OpenDirectory(string path) => Create(
+        @"\??\" + path, 0, TraverseAccess | 0x80, ShareAll, DirectoryOnly | Synchronous, CaseInsensitive, OpenExisting);
+
+    // Der Laufwerksbuchstabe ist selbst ein Verweis; das Verbot von Verknüpfungen gilt deshalb erst unterhalb der Wurzel.
+    private static SafeFileHandle OpenRoot(string path) => Create(
+        @"\??\" + path[..3], 0, TraverseAccess, ShareAll, DirectoryOnly | Synchronous, CaseInsensitive, OpenExisting);
+
+    private static SafeFileHandle Create(
+        string name, nint root, uint access, uint share, uint options, uint attributes, uint disposition)
     {
         if (name.Length > 32_000)
         {
@@ -68,7 +103,8 @@ internal static unsafe partial class LocalFile
             var text = new UnicodeString { Length = length, MaximumLength = length, Buffer = pointer };
             var target = new ObjectAttributes { Length = (uint)sizeof(ObjectAttributes), Root = root, Name = &text, Attributes = attributes };
             IoStatusBlock io;
-            var status = NtCreateFile(out var handle, access, &target, &io, 0, 0, share, OpenExisting, options, 0, 0);
+            var fileAttributes = disposition == FileCreate ? NormalFile : 0;
+            var status = NtCreateFile(out var handle, access, &target, &io, 0, fileAttributes, share, disposition, options, 0, 0);
             if (status == OplockBreakInProgress)
             {
                 // Geöffnet, aber Lesen würde bis zur Freigabe durch das andere Programm warten.
@@ -81,10 +117,17 @@ internal static unsafe partial class LocalFile
                 0 => new SafeFileHandle(handle, ownsHandle: true),
                 ReparsePointEncountered => throw new ReparsePointException("Pfad enthält eine Verknüpfung."),
                 NameNotFound or PathNotFound => throw new FileNotFoundException(),
-                _ => throw new IOException(Marshal.GetPInvokeErrorMessage((int)RtlNtStatusToDosError(status))),
+                NameCollision => throw new TargetExistsException(),
+                FileIsADirectory when disposition == FileCreate => throw new TargetExistsException(),
+                AccessDenied when disposition == FileCreate => throw new UnauthorizedAccessException("Kein Zugriff auf das Ziel."),
+                _ => throw Failure((int)RtlNtStatusToDosError(status)),
             };
         }
     }
+
+    // Mit dem Windows-Fehler in HResult, damit etwa ein voller Datenträger erkennbar bleibt.
+    private static IOException Failure(int error) =>
+        new(Marshal.GetPInvokeErrorMessage(error), unchecked((int)0x80070000) | error);
 
     internal sealed class OplockException() : IOException("Datei wird von einem anderen Programm zurückgehalten.");
 

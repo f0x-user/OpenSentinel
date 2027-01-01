@@ -53,6 +53,7 @@ public sealed record AlertCount(RiskLevel Level, int Open, int Total);
 /// <param name="AlertsRevision">Ändert sich, sobald sich eine Warnung ändert.</param>
 /// <param name="AllowedPrograms">Anzahl der per Prüfsumme als vertraut eingetragenen Programme.</param>
 /// <param name="ReportSignedSystemProfiling">Ausgelesene Computerdaten werden auch bei signierten Programmen gemeldet.</param>
+/// <param name="ServicePath">Die EXE des Dienstes; die Oberfläche startet sie für den Export.</param>
 public sealed record StatusResponse(
     int ProtocolVersion,
     string ServiceVersion,
@@ -69,7 +70,8 @@ public sealed record StatusResponse(
     int RunningProcesses,
     int GapsLastDay,
     IReadOnlyList<AlertCount> Alerts,
-    string AlertsRevision) : PipeResponse;
+    string AlertsRevision,
+    string ServicePath) : PipeResponse;
 
 public sealed record ProcessSummary(
     ProcessKey Key,

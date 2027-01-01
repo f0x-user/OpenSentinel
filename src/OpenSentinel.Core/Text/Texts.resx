@@ -237,4 +237,24 @@
   <data name="reason.program.destination"><value>Nach einem Update sendet es erstmals an ein neues Ziel: {0}.</value></data>
   <data name="reason.program.compared"><value>Verglichen wurde mit dem gemerkten Verhalten desselben Programms vor dem Update.</value></data>
   <data name="reason.program.noComparison"><value>Das Programm liest erstmals diese Computerdaten: {0}. Ein Vergleich ist nicht möglich, weil kein Update mit ausreichender Vorgeschichte bekannt ist.</value></data>
+  <data name="export.title"><value>OpenSentinel – Export</value></data>
+  <data name="export.created"><value>Erstellt am: {0} (UTC)</value></data>
+  <data name="export.version"><value>Programmversion: {0}</value></data>
+  <data name="export.all"><value>Auswahl: alle Daten</value></data>
+  <data name="export.program"><value>Auswahl: Programm {0} (alle Versionen)</value></data>
+  <data name="export.kind"><value>{0}: {1} aus der Datenbank, {2} aus den Archiven</value></data>
+  <data name="export.range"><value>  Zeitraum: {0} bis {1}</value></data>
+  <data name="export.gaps"><value>Überwachungslücken: {0}</value></data>
+  <data name="export.gapsShown"><value>Aufgeführt sind die ersten {0}; alle stehen in monitoring_gaps.jsonl.</value></data>
+  <data name="export.gapsAll"><value>Lücken sind immer vollständig enthalten, auch wenn sie andere Programme betreffen.</value></data>
+  <data name="export.noPackets"><value>Pakete und Paketflüsse tragen keine Prozess-ID und sind deshalb nur im Gesamtexport enthalten.</value></data>
+  <data name="export.unassigned"><value>Zeilen ohne zugeordneten Prozess: {0}</value></data>
+  <data name="export.unassignedOmitted"><value>Zeilen ohne zugeordneten Prozess, nicht enthalten: {0}. Sie könnten auch von diesem Programm stammen.</value></data>
+  <data name="export.truncated"><value>Es gibt mehr als {0} Prozesse dieses Programms; die übrigen fehlen.</value></data>
+  <data name="export.invalidLines"><value>Übergangene ungültige oder überlange Archivzeilen: {0}</value></data>
+  <data name="export.archiveIncomplete"><value>Archiv {0}: unvollständig oder beschädigt, nur der lesbare Anfang ist enthalten.</value></data>
+  <data name="export.archiveMissing"><value>Archiv {0}: inzwischen gelöscht und nicht enthalten.</value></data>
+  <data name="export.archiveUnreadable"><value>Archiv {0}: nicht lesbar und nicht enthalten.</value></data>
+  <data name="export.duplicates"><value>Zeilen können doppelt vorkommen: Was während des Exports oder beim Verdrängen ins Archiv wandert, steht an beiden Stellen.</value></data>
+  <data name="export.confidential"><value>Diese Datei enthält vertrauliche Angaben über die Nutzung dieses Computers.</value></data>
 </root>

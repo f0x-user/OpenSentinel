@@ -6,6 +6,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Der Befehl „export“ legt seine Datei mit LocalFile an. -->
+    <InternalsVisibleTo Include="OpenSentinel.Service" />
+    <InternalsVisibleTo Include="OpenSentinel.IntegrationTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OpenSentinel.Core\OpenSentinel.Core.csproj" />
     <ProjectReference Include="..\OpenSentinel.ETW\OpenSentinel.ETW.csproj" />
   </ItemGroup>

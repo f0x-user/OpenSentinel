@@ -3,6 +3,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Export;
 using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
@@ -72,15 +73,18 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial TrayState TrayState { get; private set; } = TrayState.NoMonitoring;
 
-    public MainViewModel(ISentinelClient poll, ISentinelClient action, TimeProvider time, SettingsViewModel settings)
+    public MainViewModel(
+        ISentinelClient poll, ISentinelClient action, TimeProvider time, SettingsViewModel settings, IExportShell? shell = null)
     {
         _poll = poll;
         _time = time;
         Settings = settings;
         Text = settings.Text;
+        Export = new ExportViewModel(shell ?? new ExportShell(), time, Text);
+        settings.Export = Export;
         Overview = new OverviewViewModel(time, Text);
-        Alerts = new AlertsViewModel(action, time, Text);
-        Processes = new ProcessesViewModel(poll, action, time, Text);
+        Alerts = new AlertsViewModel(action, time, Text) { Export = Export };
+        Processes = new ProcessesViewModel(poll, action, time, Text) { Export = Export };
         Timeline = new TimelineViewModel(action, time, Text);
         _statusText = () => (Text["Main.Connecting"], "");
         ShowStatus();
@@ -116,6 +120,8 @@ public sealed partial class MainViewModel : ObservableObject
     public TimelineViewModel Timeline { get; }
 
     public SettingsViewModel Settings { get; }
+
+    public ExportViewModel Export { get; }
 
     internal Localizer Text { get; }
 
@@ -281,6 +287,7 @@ public sealed partial class MainViewModel : ObservableObject
         ShowStatus();
 
         Overview.Update(status);
+        Export.SetService(status.ServicePath);
         Settings.SetServiceStatus(status);
         _openSevere = status.Alerts.Where(count => count.Level >= RiskLevel.High).Sum(count => count.Open);
         TrayState = Health == Health.Down ? TrayState.NoMonitoring : _openSevere > 0 ? TrayState.Alert : TrayState.Ok;
@@ -302,6 +309,7 @@ public sealed partial class MainViewModel : ObservableObject
         Processes.Relocalize();
         Timeline.Relocalize();
         Settings.Relocalize();
+        Export.Relocalize();
         OnPropertyChanged(nameof(ToolTip));
     }
 
@@ -312,6 +320,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void Fail(string titleKey, string detailKey)
     {
         Settings.SetServiceStatus(null);
+        Export.SetService(null);
         Health = Health.Down;
         _statusText = () => (Text[titleKey], Text[detailKey]);
         IsStale = _lastUpdateUtc is not null;

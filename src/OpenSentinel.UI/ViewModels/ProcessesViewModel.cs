@@ -109,6 +109,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     /// <summary>Die sichtbaren Zeilen in Baumreihenfolge.</summary>
     public ObservableCollection<ProcessRow> Rows { get; } = [];
 
+    public ExportViewModel? Export { get; init; }
+
     public bool HasDetail => Detail is not null;
 
     public bool HasNoDetail => Detail is null;

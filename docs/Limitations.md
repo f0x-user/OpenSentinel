@@ -101,6 +101,16 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Ziele ohne Namen** zählen zusammen als ein Ziel: Hat ein Programm schon früher Adressen ohne Domain angesprochen, fällt eine weitere nicht auf. Bei Anbietern, die viele Kunden unter einer Domain führen, unterscheidet der Vergleich nur bekannte wie `github.io`.
 - **Verdrängung:** Außerhalb der Programmordner merkt sich der Dienst höchstens 500 Programme. Wer viele signierte Programme nacheinander startet, kann dort die Vorgeschichte anderer verdrängen. In der Datenbank gilt ab 100.000 Einträgen nur das Alter.
 
+### Export (Phase 8b)
+
+- **Kein Schutz nach dem Export:** Die ZIP-Datei können alle Programme des Benutzers lesen. Aufbewahrung und Größengrenze gelten für sie nicht.
+- **Auswahl eines Programms:** Ereignisse ohne bekannten Prozess fehlen dann; `summary.txt` nennt ihre Anzahl. Die Auswahl gilt für alle Versionen eines Programms.
+- **Doppelte Zeilen** sind möglich, wenn der Dienst während des Exports Daten ins Archiv verschiebt.
+- **Abbruch:** Ist die Datenbank gesperrt, wirkt Strg+C erst nach bis zu 30 Sekunden. Endet der Prozess hart, entfernt Windows die halbe Datei kurz danach.
+- **Ziel:** Namen mit `~` und folgender Ziffer werden abgelehnt, weil sie Kurznamen sein können. Auf dem Laufwerk müssen mindestens 500 MB frei bleiben.
+- **Ohne laufenden Dienst** kann SQLite beim Lesen `-wal` und `-shm` neben der Datenbank anlegen.
+- **Gleiche Version nötig:** Dienst und Oberfläche müssen gemeinsam aktualisiert werden, sonst verbinden sie sich nicht.
+
 ### Oberfläche (Phase 6)
 
 - **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.

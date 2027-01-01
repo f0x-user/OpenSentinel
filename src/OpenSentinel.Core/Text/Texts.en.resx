@@ -237,4 +237,24 @@
   <data name="reason.program.destination"><value>After an update it sends to a new destination for the first time: {0}.</value></data>
   <data name="reason.program.compared"><value>This was compared with the remembered behaviour of the same program before the update.</value></data>
   <data name="reason.program.noComparison"><value>The program queries these computer details for the first time: {0}. No comparison is possible because no update with enough earlier history is known.</value></data>
+  <data name="export.title"><value>OpenSentinel – Export</value></data>
+  <data name="export.created"><value>Created: {0} (UTC)</value></data>
+  <data name="export.version"><value>Program version: {0}</value></data>
+  <data name="export.all"><value>Selection: all data</value></data>
+  <data name="export.program"><value>Selection: program {0} (all versions)</value></data>
+  <data name="export.kind"><value>{0}: {1} from the database, {2} from the archives</value></data>
+  <data name="export.range"><value>  Period: {0} to {1}</value></data>
+  <data name="export.gaps"><value>Monitoring gaps: {0}</value></data>
+  <data name="export.gapsShown"><value>The first {0} are listed; all of them are in monitoring_gaps.jsonl.</value></data>
+  <data name="export.gapsAll"><value>Gaps are always included in full, even if they concern other programs.</value></data>
+  <data name="export.noPackets"><value>Packets and packet flows carry no process ID and are therefore only part of the full export.</value></data>
+  <data name="export.unassigned"><value>Rows without an assigned process: {0}</value></data>
+  <data name="export.unassignedOmitted"><value>Rows without an assigned process, not included: {0}. Some of them may come from this program.</value></data>
+  <data name="export.truncated"><value>There are more than {0} processes of this program; the others are missing.</value></data>
+  <data name="export.invalidLines"><value>Invalid or overlong archive lines that were skipped: {0}</value></data>
+  <data name="export.archiveIncomplete"><value>Archive {0}: incomplete or damaged, only the readable beginning is included.</value></data>
+  <data name="export.archiveMissing"><value>Archive {0}: deleted in the meantime and not included.</value></data>
+  <data name="export.archiveUnreadable"><value>Archive {0}: not readable and not included.</value></data>
+  <data name="export.duplicates"><value>Rows may appear twice: whatever moves to an archive during the export or while being evicted is in both places.</value></data>
+  <data name="export.confidential"><value>This file contains confidential information about how this computer is used.</value></data>
 </root>

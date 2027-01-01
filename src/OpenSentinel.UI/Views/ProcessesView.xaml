@@ -110,6 +110,10 @@
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{l:T Processes.ShowInTimeline}" Command="{Binding ShowInTimelineCommand}" />
                 <Button DockPanel.Dock="Right" Content="{l:T Processes.Reload}" Command="{Binding ReloadCommand}" />
+                <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{l:T Export.Program}"
+                        Command="{Binding Export.ExportProgramCommand}" CommandParameter="{Binding Detail.ProgramPath}"
+                        ToolTip="{Binding Export.LockReason}" ToolTipService.IsEnabled="{Binding Export.IsLocked}"
+                        ToolTipService.ShowOnDisabled="True" />
                 <TextBlock VerticalAlignment="Center" FontSize="16" Style="{StaticResource Heading}" Margin="0"
                            Text="{Binding Detail.Title}" />
               </DockPanel>

@@ -54,6 +54,15 @@
               Visibility="{Binding IsStale, Converter={StaticResource Visible}}">
         <TextBlock Style="{StaticResource Body}" Text="{Binding StaleText}" />
       </Border>
+      <Border Style="{StaticResource Notice}" Margin="0,8,0,0" DataContext="{Binding Export}"
+              Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Margin="12,0,0,0" Content="{l:T Export.OpenFolder}" Command="{Binding OpenFolderCommand}"
+                  Visibility="{Binding CanOpenFolder, Converter={StaticResource Visible}}" />
+          <TextBlock VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Status}"
+                     AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+      </Border>
     </StackPanel>
 
     <ListBox Grid.Row="1" Margin="8,8,0,8" SelectedIndex="{Binding SelectedIndex}" BorderThickness="0"

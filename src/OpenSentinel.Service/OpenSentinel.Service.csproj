@@ -11,6 +11,10 @@
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Ein abgeschnittener gzip-Abschnitt eines Archivs soll gemeldet werden statt still zu enden. -->
+    <RuntimeHostConfigurationOption Include="System.IO.Compression.UseStrictValidation" Value="true" Trim="false" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OpenSentinel.IntegrationTests" />
   </ItemGroup>
   <ItemGroup>

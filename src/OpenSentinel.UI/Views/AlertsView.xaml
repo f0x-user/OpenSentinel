@@ -77,7 +77,12 @@
 
           <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0"
                       Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
-            <Button Content="{l:T Alerts.Acknowledge}" Command="{Binding AcknowledgeCommand}" HorizontalAlignment="Left" />
+            <WrapPanel>
+              <Button Margin="0,0,8,0" Content="{l:T Alerts.Acknowledge}" Command="{Binding AcknowledgeCommand}" />
+              <Button Content="{l:T Export.Program}" Command="{Binding Export.ExportProgramCommand}"
+                      CommandParameter="{Binding Detail.ProgramPath}" ToolTip="{Binding Export.LockReason}"
+                      ToolTipService.IsEnabled="{Binding Export.IsLocked}" ToolTipService.ShowOnDisabled="True" />
+            </WrapPanel>
             <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}"
                        Text="{l:T Alerts.AcknowledgeHint}" />
           </StackPanel>

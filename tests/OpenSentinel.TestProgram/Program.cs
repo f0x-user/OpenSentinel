@@ -15,8 +15,12 @@ using OpenSentinel.TestProgram;
 // Gefälschte DNS-Antwort: fake-dns <Name> <PID des angeblich Anfragenden>.
 // Ablauf für die Analyse, nur über Loopback und mit erzeugten Inhalten: chain <Ordner> <Port>.
 // Eine Bibliothek laden: load-module <Pfad>.
+// Die empfangenen Argumente als JSON festhalten: args <Datei> <Argumente …>.
 switch (args[0])
 {
+    case "args":
+        File.WriteAllText(args[1], System.Text.Json.JsonSerializer.Serialize(args[2..]));
+        return 3;
     case "chain":
         return Chain(args[1], args[2]);
     case "chain-send":

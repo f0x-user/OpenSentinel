@@ -23,6 +23,9 @@ public sealed record ProcessDetail(
     IReadOnlyList<AccessRow> Registry,
     bool IsTruncated)
 {
+    /// <summary>Der Pfad unverändert, für den Export; ohne bekannten Pfad <see langword="null"/>.</summary>
+    public string? ProgramPath { get; init; }
+
     public static ProcessDetail From(ProcessDetailsResponse response, TimeProvider time, Localizer text)
     {
         ArgumentNullException.ThrowIfNull(response);
@@ -59,7 +62,10 @@ public sealed record ProcessDetail(
                 Format.Number(query.Count, text), Format.Quality(query.Attribution, text)))],
             [.. response.Files.Select(file => Access(file.Key, Category(file.Category, text), Actions(file.Counters, text), time, text))],
             [.. response.Registry.Select(entry => Access(entry.Key, Category(entry.Category, text), Actions(entry.Counters, text), time, text))],
-            response.IsTruncated);
+            response.IsTruncated)
+        {
+            ProgramPath = process.ImagePath,
+        };
     }
 
     private static string Note(Core.Processes.FileInspection? inspection, Localizer text)

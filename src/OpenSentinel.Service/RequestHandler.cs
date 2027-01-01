@@ -90,7 +90,8 @@ internal sealed class RequestHandler(
             summary.RunningProcesses,
             summary.GapsLastDay,
             summary.Alerts,
-            summary.AlertsRevision);
+            summary.AlertsRevision,
+            Environment.ProcessPath ?? "");
     }
 
     private async Task<PipeResponse> AcknowledgeAsync(AcknowledgeRequest request, CancellationToken cancellationToken)

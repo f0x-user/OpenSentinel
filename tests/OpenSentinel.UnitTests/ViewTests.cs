@@ -231,6 +231,77 @@ public class ViewTests
     });
 
     [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Export_in_Warnung_Prozess_Einstellungen_und_Statuszeile(string theme) => Check(theme, () =>
+    {
+        using var directory = new TempDirectory();
+        var client = new FakeClient();
+        var running = new TaskCompletionSource<int>();
+        var shell = new FakeExportShell { Run = () => running.Task };
+        var main = new MainViewModel(
+            client, client, new FixedTime(),
+            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications()),
+            shell);
+        var window = new MainWindow { DataContext = main };
+        var root = Show(window, 900, 600);
+        main.RefreshAsync().GetAwaiter().GetResult();
+
+        main.SelectedPage = PageKind.Alerts;
+        main.Alerts.Selected = main.Alerts.Items[0];
+        UiThread.Pump();
+        var button = Assert.Single(Buttons(window, "Programm exportieren…"));
+        Assert.True(button.IsEnabled);
+        Assert.Equal(SampleData.LongPath, button.CommandParameter);
+        Save(window, root, $"Export-Warnung-{theme}");
+
+        main.SelectedPage = PageKind.Processes;
+        main.Processes.RefreshAsync().GetAwaiter().GetResult();
+        main.Processes.Selected = main.Processes.Rows.First(row => row.Pid == 4001);
+        UiThread.Pump();
+        Assert.True(Assert.Single(Buttons(window, "Programm exportieren…")).IsEnabled);
+        Save(window, root, $"Export-Prozess-{theme}");
+
+        main.SelectedPage = PageKind.Settings;
+        UiThread.Pump();
+        var all = Assert.Single(Buttons(window, "Alle Daten exportieren…"));
+        Assert.True(all.IsEnabled);
+        Assert.Empty(Buttons(window, "Ordner öffnen"));
+        all.BringIntoView();
+        UiThread.Pump();
+        Save(window, root, $"Export-Einstellungen-{theme}");
+
+        all.Command.Execute(null);
+        UiThread.Pump();
+        Assert.False(all.IsEnabled);
+        Assert.Contains("Export läuft", Descendants<TextBlock>(window).Where(block => block.IsVisible).Select(block => block.Text));
+        Save(window, root, $"Export-laeuft-{theme}");
+
+        running.SetResult(0);
+        UiThread.Pump();
+        Assert.True(all.IsEnabled);
+        Assert.Single(Buttons(window, "Ordner öffnen"));
+        Save(window, root, $"Export-fertig-{theme}");
+
+        client.Answer = (_, _) => Task.FromException<Core.Messages.PipeResponse>(
+            new UI.Connection.ConnectionException(UI.Connection.ConnectionFailure.NotRunning));
+        main.RefreshAsync().GetAwaiter().GetResult();
+        UiThread.Pump();
+        Assert.False(all.IsEnabled);
+        Assert.Contains(
+            Localizer.Current["Export.NoService"],
+            Descendants<TextBlock>(window).Where(block => block.IsVisible).Select(block => block.Text));
+        Assert.True(ToolTipService.GetShowOnDisabled(button));
+        all.BringIntoView();
+        UiThread.Pump();
+        Save(window, root, $"Export-gesperrt-{theme}");
+        window.Close();
+
+        static List<Button> Buttons(Window window, string text) =>
+            [.. Descendants<Button>(window).Where(button => button.IsVisible && button.Content as string == text)];
+    });
+
+    [Theory]
     [InlineData(WindowState.Normal)]
     [InlineData(WindowState.Maximized)]
     public void Minimieren_blendet_aus_und_Oeffnen_stellt_die_Groesse_wieder_her(WindowState state) => UiThread.Run(() =>

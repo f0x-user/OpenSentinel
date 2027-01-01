@@ -334,6 +334,20 @@ public sealed partial class ProcessStore
         return buffer.ToArray();
     }
 
+    /// <summary>Die gespeicherte Zeitleiste als JSON; bis Schema 5 stand sie unkomprimiert dort.</summary>
+    internal static byte[] DetailsJson(object stored)
+    {
+        if (stored is not byte[] compressed)
+        {
+            return Encoding.UTF8.GetBytes((string)stored);
+        }
+
+        using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
+        using var json = new MemoryStream();
+        gzip.CopyTo(json);
+        return json.ToArray();
+    }
+
     private static AlertDetails Deserialize(object stored)
     {
         AlertDetails? details;

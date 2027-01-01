@@ -4,6 +4,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Wie im Dienst: Ein abgeschnittener gzip-Abschnitt eines Archivs soll gemeldet werden statt still zu enden. -->
+    <RuntimeHostConfigurationOption Include="System.IO.Compression.UseStrictValidation" Value="true" Trim="false" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
   </ItemGroup>

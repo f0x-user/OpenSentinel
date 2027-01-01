@@ -14,6 +14,8 @@ internal static class SampleData
     public const string LongPath =
         @"C:\Users\Jürgen Müller\AppData\Local\Programs\Büro-Werkzeuge\Zusammenführung und Übertragung\version-12.4.1\bin\übertragungsdienst.exe";
 
+    public const string ServicePath = @"C:\Program Files\OpenSentinel\OpenSentinel.Service.exe";
+
     public static ProcessKey Key(int pid) => new(pid, Now.AddMinutes(-90).AddSeconds(pid % 60));
 
     public static StatusResponse Status(
@@ -33,7 +35,8 @@ internal static class SampleData
                 new(RiskLevel.Information, 4, 9), new(RiskLevel.Low, 2, 5), new(RiskLevel.Medium, 1, 3),
                 new(RiskLevel.High, openHigh, 2), new(RiskLevel.Critical, openHigh, 1),
             ],
-            revision);
+            revision,
+            ServicePath);
 
     public static AlertSummary Alert(
         int number, RiskLevel level, DateTime? acknowledged = null, string? title = null, string? program = null) => new(

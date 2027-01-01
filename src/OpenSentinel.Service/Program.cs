@@ -8,6 +8,19 @@ if (args is [AlertCommand.Name, .. var rest])
     return AlertCommand.Run(rest, Console.Out, Console.Error);
 }
 
+if (args is [ExportCommand.Name, .. var exportArgs])
+{
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    using var cancel = new CancellationTokenSource();
+    // Strg+C beendet nicht sofort: Der Export bricht ab und räumt auf.
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        cancel.Cancel();
+    };
+    return ExportCommand.Run(exportArgs, Console.Out, Console.Error, cancellationToken: cancel.Token);
+}
+
 using var host = ServiceHost.Build(args);
 
 try

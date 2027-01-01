@@ -116,3 +116,25 @@ Ohne `--language` sind die Warnungen deutsch; vorhanden sind `de` und `en`. Eine
 Der Befehl braucht Administratorrechte, weil der Datenordner nur für SYSTEM und Administratoren zugänglich ist. Er gibt alle gespeicherten Warnungen aus, die älteste zuerst. Jede beginnt mit ihrer Kennung, dann folgen Titel, Stufe, Sicherheit der Einschätzung, Programm, Zeitraum, Begründung, Zeitleiste und Einschränkungen. Er startet weder Dienst noch Überwachung und legt keine Datenbank an. Ohne Daten endet er mit Exit-Code 0 und meldet „Keine Daten vorhanden.“. Bei einem Fehler, etwa fehlenden Rechten, endet er mit Exit-Code 1.
 
 Das Lesen legt neben der Datenbank Dateien mit den Endungen `-shm` und `-wal` an, siehe [Limitations.md](Limitations.md#verhaltensanalyse-phase-5).
+
+## Befehl `export`
+
+Schreibt die gespeicherten Daten samt Archiven in eine neue ZIP-Datei. Die Oberfläche startet denselben Befehl, Windows fragt dabei nach Adminrechten.
+
+```powershell
+OpenSentinel.Service.exe export --output "D:\Sicherung\alles.zip"
+OpenSentinel.Service.exe export --output "D:\Sicherung\programm.zip" --program "C:\Ordner\Programm.exe" --language en
+```
+
+Die Datei darf noch nicht existieren, der Ordner muss vorhanden sein und auf einem lokalen Laufwerk liegen. Sie enthält je Art eine JSONL-Datei, die Warnungen als Text (`alerts.txt`), die Archive und eine Übersicht (`summary.txt`, `summary.json`). Pakete und Änderungen der Einstellungen stehen nur im Gesamtexport.
+
+| Exit-Code | Bedeutung |
+|---|---|
+| 0 | fertig |
+| 1 | Fehler |
+| 2 | keine Daten |
+| 3 | kein Zugriff |
+| 4 | Ziel unzulässig |
+| 5 | Ziel existiert schon |
+| 6 | weniger als 500 MB frei |
+| 7 | abgebrochen |
