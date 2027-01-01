@@ -226,4 +226,15 @@
   <data name="report.files"><value>Files</value></data>
   <data name="report.target"><value>Destination: {0}</value></data>
   <data name="report.bytes"><value>Bytes: {0}</value></data>
+  <data name="caveat.program.newFeature"><value>A new feature of the program looks exactly the same.</value></data>
+  <data name="step.program.update"><value>Program update: the program file or a program library changed.</value></data>
+  <data name="title.programUpdate"><value>New behaviour after an update</value></data>
+  <data name="reason.program.information"><value>For information only: this behaviour is not new after an update.</value></data>
+  <data name="reason.program.windows"><value>For information only: Windows programs are not compared with earlier behaviour.</value></data>
+  <data name="reason.program.systemData"><value>After an update the program queries these computer details for the first time: {0}.</value></data>
+  <data name="reason.program.credentials"><value>After an update it accesses credentials that do not belong to it for the first time.</value></data>
+  <data name="reason.program.files"><value>After an update it reads many personal files for the first time.</value></data>
+  <data name="reason.program.destination"><value>After an update it sends to a new destination for the first time: {0}.</value></data>
+  <data name="reason.program.compared"><value>This was compared with the remembered behaviour of the same program before the update.</value></data>
+  <data name="reason.program.noComparison"><value>The program queries these computer details for the first time: {0}. No comparison is possible because no update with enough earlier history is known.</value></data>
 </root>

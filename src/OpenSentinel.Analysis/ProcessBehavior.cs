@@ -63,6 +63,9 @@ internal sealed class ProcessBehavior(ProcessKey key)
 
     public ProgramRole Role { get; set; }
 
+    /// <summary>Programmkennung, wenn das Programm je Programm bewertet wird, sonst <see langword="null"/>.</summary>
+    public string? ProgramKey { get; set; }
+
     /// <summary>Jüngste Beobachtungszeit.</summary>
     public DateTime LastSeenUtc { get; private set; } = key.CreatedUtc;
 

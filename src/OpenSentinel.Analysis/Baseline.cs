@@ -10,7 +10,7 @@ internal sealed class Baseline
 
     private static readonly TimeSpan ReportInterval = TimeSpan.FromHours(1);
 
-    private readonly Dictionary<Key, Entry> _entries = [];
+    private readonly Dictionary<Key, BaselineTimes> _entries = [];
     private readonly Dictionary<string, DateTime> _programs = [];
     private readonly HashSet<Key> _changed = [];
     private readonly DateTime _startUtc;
@@ -26,8 +26,14 @@ internal sealed class Baseline
                 continue;
             }
 
+            // Die Merkmale je Programm verwaltet ProgramMemory mit eigenem Kontingent.
+            if (entry.Kind >= BaselineKind.KnownProgram)
+            {
+                continue;
+            }
+
             var key = new Key(entry.Kind, entry.Program.ToLowerInvariant(), entry.Target.ToLowerInvariant());
-            _entries[key] = new Entry(entry.FirstUtc, entry.LastUtc);
+            _entries[key] = new BaselineTimes(entry.FirstUtc, entry.LastUtc);
             Index(key, entry.FirstUtc);
         }
 
@@ -35,7 +41,7 @@ internal sealed class Baseline
         if (start is null)
         {
             var key = new Key(BaselineKind.Start, "", "");
-            _entries[key] = new Entry(startUtc, startUtc);
+            _entries[key] = new BaselineTimes(startUtc, startUtc);
             _changed.Add(key);
         }
     }
@@ -53,7 +59,7 @@ internal sealed class Baseline
                 Evict();
             }
 
-            _entries.Add(key, new Entry(timeUtc, timeUtc));
+            _entries.Add(key, new BaselineTimes(timeUtc, timeUtc));
             _changed.Add(key);
             Index(key, timeUtc);
             return timeUtc;
@@ -130,13 +136,14 @@ internal sealed class Baseline
     }
 
     private readonly record struct Key(BaselineKind Kind, string Program, string Target);
+}
 
-    private sealed class Entry(DateTime firstUtc, DateTime lastUtc)
-    {
-        public DateTime FirstUtc { get; set; } = firstUtc;
+/// <summary>Zeiten eines gemerkten Eintrags und der zuletzt gemeldete Stand.</summary>
+internal sealed class BaselineTimes(DateTime firstUtc, DateTime lastUtc)
+{
+    public DateTime FirstUtc { get; set; } = firstUtc;
 
-        public DateTime LastUtc { get; set; } = lastUtc;
+    public DateTime LastUtc { get; set; } = lastUtc;
 
-        public DateTime ReportedUtc { get; set; } = lastUtc;
-    }
+    public DateTime ReportedUtc { get; set; } = lastUtc;
 }

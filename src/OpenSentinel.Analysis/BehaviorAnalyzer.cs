@@ -33,18 +33,23 @@ public sealed partial class BehaviorAnalyzer
     private readonly HashSet<ProcessKey> _dirty = [];
     private readonly AlertLedger _ledger = new();
     private readonly OperationBuilder _operations;
+    private readonly ProgramComparison _programs;
     private Exception? _failure;
     private DateTime _nextEvaluate;
     private DateTime _nextSweep;
 
-    public BehaviorAnalyzer(AnalysisSettings settings, IEnumerable<BaselineEntry> baseline, DateTime startUtc)
+    /// <param name="stored">Liest eine gespeicherte Warnung, damit Warnungen je Programm darauf aufsetzen.</param>
+    public BehaviorAnalyzer(
+        AnalysisSettings settings, IEnumerable<BaselineEntry> baseline, DateTime startUtc, Func<Guid, Alert?>? stored = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(baseline);
         _settings = settings;
         _startUtc = startUtc;
-        _baseline = new Baseline(baseline, startUtc);
+        var entries = baseline.ToArray();
+        _baseline = new Baseline(entries, startUtc);
         _operations = new OperationBuilder(_processes, _children, _archives);
+        _programs = new ProgramComparison(settings, entries, startUtc, _processes, _children, stored);
     }
 
     /// <summary>Anzahl der gemerkten Prozesse.</summary>
@@ -98,8 +103,17 @@ public sealed partial class BehaviorAnalyzer
             }
         }
 
+        // Nach den Vorgängen, damit deren Warnungen schon bekannt sind.
+        foreach (var alert in _programs.Evaluate(
+            _dirty, gaps, nowUtc, process => _ledger.Level(_operations.Build(process).Root), exception => _failure ??= exception))
+        {
+            alerts[alert.Id] = alert;
+        }
+
         _dirty.Clear();
-        foreach (var alert in _newGaps.SelectMany(gap => _ledger.Gap(gap, nowUtc)).Concat(_ledger.Due(nowUtc, force)))
+        foreach (var alert in _newGaps.SelectMany(gap => _ledger.Gap(gap, nowUtc))
+            .Concat(_ledger.Due(nowUtc, force))
+            .Concat(_programs.Due(nowUtc, force)))
         {
             alerts[alert.Id] = alert;
         }
@@ -133,7 +147,7 @@ public sealed partial class BehaviorAnalyzer
     private ProgramRole? Role(ProcessKey key) => _processes.TryGetValue(key, out var process) ? process.Role : null;
 
     /// <summary>Seit dem letzten Aufruf neue oder geänderte Einträge.</summary>
-    public IReadOnlyList<BaselineEntry> TakeBaseline() => _baseline.Take();
+    public IReadOnlyList<BaselineEntry> TakeBaseline() => [.. _baseline.Take(), .. _programs.Memory.Take()];
 
     // Vergisst alte Fakten und beendete Prozesse. Vorfahren noch gemerkter Prozesse bleiben für den Baum.
     private void Sweep(DateTime cutoffUtc)
@@ -180,6 +194,7 @@ public sealed partial class BehaviorAnalyzer
     {
         _processes.Remove(process.Key);
         _ledger.Forget(process.Key);
+        _programs.Remove(process);
         if (process.Info?.ParentKey is { } parent && _children.TryGetValue(parent, out var siblings))
         {
             siblings.Remove(process.Key);

@@ -65,7 +65,8 @@ public class IndicatorTests
     [InlineData(Scenario.User + @"\AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Cookies", Scenario.User + @"\brave.exe", true, false, "Brave Software, Inc.")]
     [InlineData(Scenario.User + @"\AppData\Roaming\Mozilla\Firefox\Profiles\x\key4.db", Scenario.User + @"\firefox.exe", true, false, "Mozilla Corporation")]
     [InlineData(Scenario.User + @"\AppData\Local\Google\Chrome\User Data\Default\Cookies", Scenario.User + @"\brave.exe", true, true, "Brave Software, Inc.")]
-    [InlineData(Scenario.User + @"\AppData\Roaming\Mozilla\Firefox\Profiles\x\logins.json", @"C:\Program Files\x\x.exe", true, false)]
+    // Für den Vorgang zählen geschützte Programme nicht, der Vergleich je Programm hält es als Information fest.
+    [InlineData(Scenario.User + @"\AppData\Roaming\Mozilla\Firefox\Profiles\x\logins.json", @"C:\Program Files\x\x.exe", true, true)]
     [InlineData(Scenario.User + @"\AppData\Roaming\Microsoft\Credentials\ABC", Scenario.User + @"\x.exe", true, true)]
     [InlineData(Scenario.User + @"\.ssh\id_rsa", Tool, false, true)]
     [InlineData(Scenario.User + @"\.ssh\id_rsa", Scenario.User + @"\x.exe", true, false)]

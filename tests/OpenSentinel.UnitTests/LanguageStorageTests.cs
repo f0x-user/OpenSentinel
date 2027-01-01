@@ -65,7 +65,7 @@ public sealed class LanguageStorageTests : IDisposable
             Assert.Equal(gap, Assert.Single(store.ReadGaps()));
         }
 
-        Assert.Equal(8L, Scalar("PRAGMA user_version"));
+        Assert.Equal(9L, Scalar("PRAGMA user_version"));
         using var upgraded = new HistoryReader(_temp.Path, TimeSpan.FromSeconds(30));
         Check(upgraded);
 

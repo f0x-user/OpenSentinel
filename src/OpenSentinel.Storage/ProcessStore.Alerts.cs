@@ -30,9 +30,16 @@ public sealed partial class ProcessStore
 {
     internal const int AlertSchemaVersion = 4;
     public const int HighAlertRetentionDays = 365;
-    internal const int MaxLowAlerts = 2000;
+    internal const int MaxInformationAlerts = 300;
+    internal const int MaxLowAlerts = 1000;
+    internal const int MaxMediumAlerts = 2000;
     internal const int MaxHighAlerts = 5000;
     internal const int MaxBaselineEntries = 50_000;
+
+    // Gemerkte Merkmale je Programm: eigene Obergrenze und Aufbewahrung, damit ein seltenes Programm beim
+    // nächsten Update noch eine Vorgeschichte hat.
+    internal const int MaxFeatureEntries = 100_000;
+    internal const int FeatureRetentionDays = 180;
 
     // Pfade können 32.767 Zeichen lang sein; damit ließe sich der Platz aller anderen Daten belegen.
     internal const int MaxAlertText = 1024;
@@ -48,9 +55,12 @@ public sealed partial class ProcessStore
         Converters = { new StoredTextConverter() },
     });
 
-    // Anteile der Größengrenze für Warnungen unter und ab „hoch“.
-    private const int LowAlertShare = 20;
+    // Anteile der Größengrenze je Stufe; „hoch“ und „kritisch“ zählen zusammen.
+    private const int InformationAlertShare = 100;
+    private const int LowAlertShare = 40;
+    private const int MediumAlertShare = 20;
     private const int HighAlertShare = 5;
+    private const long MinInformationBytes = 1024 * 1024;
     private const long MinAlertBytes = 5 * 1024 * 1024;
 
     private static readonly LocalText TimelineRemoved = LocalText.Of("caveat.timelineRemoved");
@@ -80,6 +90,8 @@ public sealed partial class ProcessStore
     }
 
     public IReadOnlyList<Alert> ReadAlerts() => ReadAlerts(_connection);
+
+    public Alert? ReadAlert(Guid id) => ReadAlerts(_connection, "WHERE id = $id", ("$id", id.ToString())) is [var alert] ? alert : null;
 
     public IReadOnlyList<BaselineEntry> ReadBaseline()
     {
@@ -205,8 +217,8 @@ public sealed partial class ProcessStore
     }
 
     /// <summary>
-    /// Getrennt nach unter „hoch“ und ab „hoch“: Viele kleine verdrängen keine schweren. Unter „hoch“ gehen die ältesten.
-    /// Ab „hoch“ gehen zuerst bestätigte. Offene verlieren vorher nur ihre Zeitleiste und werden erst jenseits der
+    /// Getrennt nach Information, Niedrig, Mittel und ab „hoch“: Eine Flut in einer Stufe verdrängt keine andere.
+    /// Unter „hoch“ gehen die ältesten. Ab „hoch“ gehen zuerst bestätigte. Offene verlieren vorher nur ihre Zeitleiste und werden erst jenseits der
     /// Höchstzahl gelöscht, beginnend beim Programm mit den meisten: Eine Flut verdrängt so zuerst sich selbst.
     /// </summary>
     private void LimitAlerts(SqliteTransaction transaction)
@@ -216,14 +228,26 @@ public sealed partial class ProcessStore
         (string, object?)[] parameters =
         [
             ("$high", (int)RiskLevel.High),
+            ("$information", (int)RiskLevel.Information),
+            ("$low", (int)RiskLevel.Low),
+            ("$medium", (int)RiskLevel.Medium),
+            ("$informationCount", MaxInformationAlerts),
+            ("$informationBytes", Math.Max(_maxBytes / InformationAlertShare, MinInformationBytes)),
             ("$lowCount", MaxLowAlerts),
             ("$lowBytes", Math.Max(_maxBytes / LowAlertShare, MinAlertBytes)),
+            ("$mediumCount", MaxMediumAlerts),
+            ("$mediumBytes", Math.Max(_maxBytes / MediumAlertShare, MinAlertBytes)),
             ("$highCount", MaxHighAlerts),
             ("$highBytes", Math.Max(_maxBytes / HighAlertShare, MinAlertBytes)),
             ("$stub", Compress(new AlertDetails([], [TimelineRemoved]))),
         ];
-        var deleted = Run(
-            $"DELETE FROM alerts WHERE id IN (SELECT id FROM ({Ranked("level < $high", Low)}) WHERE number > $lowCount OR bytes > $lowBytes)");
+        var deleted = 0;
+        foreach (var level in (string[])["information", "low", "medium"])
+        {
+            deleted += Run(
+                $"DELETE FROM alerts WHERE id IN (SELECT id FROM ({Ranked($"level = ${level}", Low)}) WHERE number > ${level}Count OR bytes > ${level}Bytes)");
+        }
+
         var severe = Ranked("level >= $high", High);
         deleted += Run(
             $"DELETE FROM alerts WHERE id IN (SELECT id FROM ({severe}) WHERE number > $highCount OR (acknowledged IS NOT NULL AND bytes > $highBytes))");
@@ -349,17 +373,26 @@ public sealed partial class ProcessStore
             transaction.Commit();
         }
 
-        // Der erste Start bleibt, sonst begänne die Lernzeit von vorn.
+        // Der erste Start bleibt, sonst begänne die Lernzeit von vorn. Die Merkmale je Programm haben eigene Grenzen.
         Execute(
-            "DELETE FROM baseline WHERE kind <> $start AND last < $cutoff",
+            "DELETE FROM baseline WHERE kind > $start AND kind < $feature AND last < $cutoff",
             ("$start", (int)BaselineKind.Start),
+            ("$feature", (int)BaselineKind.KnownProgram),
             ("$cutoff", (nowUtc - _retention).ToFileTimeUtc()));
         Execute(
-            """
-            DELETE FROM baseline WHERE (kind, program, target) IN
-                (SELECT kind, program, target FROM baseline WHERE kind <> $start ORDER BY last DESC LIMIT -1 OFFSET $limit)
-            """,
-            ("$start", (int)BaselineKind.Start),
-            ("$limit", MaxBaselineEntries - 1));
+            "DELETE FROM baseline WHERE kind >= $feature AND last < $cutoff",
+            ("$feature", (int)BaselineKind.KnownProgram),
+            ("$cutoff", (nowUtc - TimeSpan.FromDays(FeatureRetentionDays)).ToFileTimeUtc()));
+        LimitBaseline("kind > $start AND kind < $feature", MaxBaselineEntries - 1);
+        LimitBaseline("kind >= $feature", MaxFeatureEntries);
     }
+
+    private void LimitBaseline(string condition, int limit) => Execute(
+        $"""
+        DELETE FROM baseline WHERE (kind, program, target) IN
+            (SELECT kind, program, target FROM baseline WHERE {condition} ORDER BY last DESC LIMIT -1 OFFSET $limit)
+        """,
+        ("$start", (int)BaselineKind.Start),
+        ("$feature", (int)BaselineKind.KnownProgram),
+        ("$limit", limit));
 }

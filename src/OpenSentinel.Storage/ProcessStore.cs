@@ -14,7 +14,7 @@ public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
     internal const string LockFileName = "opensentinel.lock";
-    internal const int SchemaVersion = 8;
+    internal const int SchemaVersion = 9;
 
     // Archive bekommen höchstens diesen Anteil der Größengrenze, eine Datei höchstens ein Fünftel davon.
     private const int ArchiveShare = 4;
@@ -351,7 +351,12 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema7(transaction);
         }
 
-        MigrateToSchema8(transaction);
+        if (version < 8)
+        {
+            MigrateToSchema8(transaction);
+        }
+
+        MigrateToSchema9(transaction);
         transaction.Commit();
     }
 
@@ -361,6 +366,14 @@ public sealed partial class ProcessStore : IDisposable
     private void MigrateToSchema8(SqliteTransaction transaction)
     {
         using var command = Command("PRAGMA user_version = 8", transaction);
+        command.ExecuteNonQuery();
+    }
+
+    // Schema 9 ändert keine Spalte: Der Lernstand enthält seither Merkmale je Programm (neue Arten), die ein
+    // älterer Dienst nicht lesen darf.
+    private void MigrateToSchema9(SqliteTransaction transaction)
+    {
+        using var command = Command("PRAGMA user_version = 9", transaction);
         command.ExecuteNonQuery();
     }
 

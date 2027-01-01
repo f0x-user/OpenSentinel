@@ -226,4 +226,15 @@
   <data name="report.files"><value>Dateien</value></data>
   <data name="report.target"><value>Ziel: {0}</value></data>
   <data name="report.bytes"><value>Bytes: {0}</value></data>
+  <data name="caveat.program.newFeature"><value>Eine neue Funktion des Programms sieht genauso aus.</value></data>
+  <data name="step.program.update"><value>Update des Programms: Programmdatei oder Programmbibliothek geändert.</value></data>
+  <data name="title.programUpdate"><value>Neues Verhalten nach einem Update</value></data>
+  <data name="reason.program.information"><value>Nur zur Information: Dieses Verhalten ist nicht neu nach einem Update.</value></data>
+  <data name="reason.program.windows"><value>Nur zur Information: Programme von Windows werden nicht mit früher verglichen.</value></data>
+  <data name="reason.program.systemData"><value>Nach einem Update liest das Programm erstmals diese Computerdaten: {0}.</value></data>
+  <data name="reason.program.credentials"><value>Nach einem Update greift es erstmals auf Zugangsdaten zu, die ihm nicht gehören.</value></data>
+  <data name="reason.program.files"><value>Nach einem Update liest es erstmals viele persönliche Dateien.</value></data>
+  <data name="reason.program.destination"><value>Nach einem Update sendet es erstmals an ein neues Ziel: {0}.</value></data>
+  <data name="reason.program.compared"><value>Verglichen wurde mit dem gemerkten Verhalten desselben Programms vor dem Update.</value></data>
+  <data name="reason.program.noComparison"><value>Das Programm liest erstmals diese Computerdaten: {0}. Ein Vergleich ist nicht möglich, weil kein Update mit ausreichender Vorgeschichte bekannt ist.</value></data>
 </root>

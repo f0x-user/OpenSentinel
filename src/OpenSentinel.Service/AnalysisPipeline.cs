@@ -1,3 +1,4 @@
+using System.Data.Common;
 using OpenSentinel.Analysis;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
@@ -5,6 +6,7 @@ using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.Core.Text;
+using OpenSentinel.Storage;
 
 namespace OpenSentinel.Service;
 
@@ -26,6 +28,7 @@ internal sealed class AnalysisPipeline
     private readonly Func<AnalysisSettings> _createSettings;
     private AnalysisSettings? _settings;
     private readonly Func<IReadOnlyList<BaselineEntry>> _baseline;
+    private readonly Func<Guid, Alert?>? _stored;
     private readonly DateTime _startUtc;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
@@ -40,14 +43,17 @@ internal sealed class AnalysisPipeline
 
     /// <param name="settings">Wird erst hier und unter demselben Fehlerschutz aufgerufen.</param>
     /// <param name="baseline">Der aktuelle Lernstand, für jeden Aufbau neu gelesen.</param>
+    /// <param name="stored">Liest eine gespeicherte Warnung nach ihrer Kennung.</param>
     public AnalysisPipeline(
         Func<AnalysisSettings> settings,
         Func<IReadOnlyList<BaselineEntry>> baseline,
         TimeProvider time,
-        ILogger logger)
+        ILogger logger,
+        Func<Guid, Alert?>? stored = null)
     {
         _createSettings = settings;
         _baseline = baseline;
+        _stored = stored;
         _time = time;
         _logger = logger;
         _startUtc = time.GetUtcNow().UtcDateTime;
@@ -262,7 +268,7 @@ internal sealed class AnalysisPipeline
         try
         {
             _settings ??= _createSettings();
-            return new BehaviorAnalyzer(_settings, _baseline(), _startUtc);
+            return new BehaviorAnalyzer(_settings, _baseline(), _startUtc, _stored);
         }
         catch (Exception exception)
         {
@@ -306,10 +312,29 @@ internal sealed class AnalysisPipeline
         }
     }
 
+    private RiskLevel? StoredLevel(Guid id)
+    {
+        try
+        {
+            return _stored?.Invoke(id)?.Level;
+        }
+        catch (Exception exception) when (exception is DbException or StorageException)
+        {
+            // Dann lieber doppelt im Protokoll; Speicherfehler meldet das Speichern.
+            return null;
+        }
+    }
+
     // Ab „mittel“ jede neue Warnung und jeder Anstieg; eine Rücknahme nur, wenn vorher gemeldet wurde.
     private void Report(Alert alert)
     {
         var known = _levels.TryGetValue(alert.Id, out var previous);
+        // Nach einem Neustart steht der frühere Stand in der Datenbank; sie bekommt den neuen erst danach.
+        if (!known && alert.Level >= RiskLevel.Medium && StoredLevel(alert.Id) is { } saved)
+        {
+            (known, previous) = (true, saved);
+        }
+
         _levels.Set(alert.Id, alert.Level, out _);
         if (alert.Level == RiskLevel.Information)
         {

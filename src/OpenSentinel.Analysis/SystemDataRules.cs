@@ -94,7 +94,7 @@ internal static class SystemDataRules
     }
 
     // Zeitpunkte, zu denen in den letzten zwei Minuten genug verschiedene Arten gelesen wurden.
-    private static List<(ProcessBehavior Process, DateTime TimeUtc)> Reached(Access[] accesses)
+    public static List<(ProcessBehavior Process, DateTime TimeUtc)> Reached(Access[] accesses)
     {
         // Erster und letzter Zugriff, damit auch ein erneutes Auslesen zählt.
         var events = accesses
@@ -126,7 +126,7 @@ internal static class SystemDataRules
     }
 
     // Erst je Art eine Fundstelle, damit in den Beispielen keine Art fehlt.
-    private static IReadOnlyList<string> Sources(Access[] accesses)
+    public static IReadOnlyList<string> Sources(Access[] accesses)
     {
         var first = accesses.GroupBy(access => access.Kind).Select(group => group.First().Source);
         return

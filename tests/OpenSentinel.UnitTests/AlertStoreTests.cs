@@ -128,7 +128,7 @@ public sealed class AlertStoreTests : IDisposable
         store.Save([], [], alerts: [Alert(RiskLevel.High)], baseline: [Entry("a", Now)]);
         Assert.Single(store.ReadAlerts());
         Assert.Single(store.ReadBaseline());
-        Assert.Equal(8L, Execute("PRAGMA user_version"));
+        Assert.Equal(9L, Execute("PRAGMA user_version"));
     }
 
     [Fact]
@@ -168,17 +168,17 @@ public sealed class AlertStoreTests : IDisposable
     {
         using var store = Open();
         var severe = Alert(RiskLevel.High) with { LastUtc = Now.AddDays(-1) };
-        var low = Enumerable.Range(0, ProcessStore.MaxLowAlerts + 3)
+        var medium = Enumerable.Range(0, ProcessStore.MaxMediumAlerts + 3)
             .Select(i => Alert(RiskLevel.Medium) with { LastUtc = Now.AddSeconds(i), Steps = [] })
             .ToArray();
 
-        store.Save([], [], alerts: [severe, .. low]);
+        store.Save([], [], alerts: [severe, .. medium]);
 
         var kept = store.ReadAlerts().Select(alert => alert.Id).ToHashSet();
-        Assert.Equal(ProcessStore.MaxLowAlerts + 1, kept.Count);
+        Assert.Equal(ProcessStore.MaxMediumAlerts + 1, kept.Count);
         Assert.Contains(severe.Id, kept);
-        Assert.DoesNotContain(low[2].Id, kept);
-        Assert.Contains(low[3].Id, kept);
+        Assert.DoesNotContain(medium[2].Id, kept);
+        Assert.Contains(medium[3].Id, kept);
     }
 
     [Fact]

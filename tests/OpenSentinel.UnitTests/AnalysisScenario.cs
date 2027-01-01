@@ -1,3 +1,4 @@
+using System.Globalization;
 using OpenSentinel.Analysis;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
@@ -40,6 +41,21 @@ internal sealed class Scenario
         [@"C:\Program Files", @"C:\Program Files (x86)", @"C:\ProgramData\Microsoft\Windows Defender"],
         new HashSet<string> { "ALLOWED" },
         SystemLibraries.Contains);
+
+    /// <summary>
+    /// Lernstand eines Programms, das seit 30 Tagen bekannt ist und alle Computerdaten schon gelesen hat. Nur für
+    /// Pfade ohne Versionsnummern.
+    /// </summary>
+    public static IEnumerable<BaselineEntry> Familiar(string program)
+    {
+        var key = program.ToLowerInvariant();
+        var seen = T0.AddDays(-30);
+        yield return new(BaselineKind.KnownProgram, key, "", seen, seen);
+        foreach (var kind in Enum.GetValues<SystemDataKind>())
+        {
+            yield return new(BaselineKind.ProgramSystemData, key, ((int)kind).ToString(CultureInfo.InvariantCulture), seen, seen);
+        }
+    }
 
     public DateTime StartUtc { get; }
 

@@ -221,6 +221,48 @@ public sealed class AnalysisRecorderTests : IDisposable
         Assert.Empty(_log.Entries);
     }
 
+    // Ein installiertes Programm greift nach einem Update auf Zugangsdaten zu: „mittel“ über den Vergleich je Programm.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Stored_level_is_not_logged_again_after_a_restart(bool stored, int logged)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Chat");
+        var program = Path.Combine(folder, "chat.exe");
+        var now = _clock.UtcNow;
+        var before = now.AddDays(-40);
+        BaselineEntry[] baseline = [new(BaselineKind.KnownProgram, program.ToLowerInvariant(), "", before, before)];
+        Alert? saved = null;
+        IReadOnlyList<Alert> Run()
+        {
+            var analysis = new AnalysisPipeline(
+                () => AnalysisPipeline.CreateSettings(new AnalysisOptions(), new AnalysisSources()),
+                () => baseline,
+                _clock,
+                _log,
+                id => saved?.Id == id ? saved : null);
+            var info = new ProcessInfo { Key = new ProcessKey(4711, now), ImagePath = program };
+            analysis.Observe(info);
+            analysis.ObserveFile(
+                null, now, now, Path.Combine(folder, "chat.dll"), "", FileCategory.Other, new FileCounters { Writes = 1 },
+                AttributionQuality.Unknown);
+            analysis.ObserveFile(
+                info.Key, now, now, @"C:\Users\a\AppData\Roaming\Microsoft\Credentials\ABC", "", FileCategory.Credential,
+                new FileCounters { Reads = 1 }, AttributionQuality.Exact);
+            return analysis.Evaluate(now).Alerts;
+        }
+
+        var first = Assert.Single(Run());
+        Assert.Equal(RiskLevel.Medium, first.Level);
+        saved = stored ? first : null;
+        var earlier = _log.Entries.Count(entry => entry.Level == LogLevel.Warning);
+
+        Run();
+
+        Assert.Equal(1, earlier);
+        Assert.Equal(logged, _log.Entries.Count(entry => entry.Level == LogLevel.Warning) - earlier);
+    }
+
     [Theory]
     [InlineData("--OpenSentinel:Analysis:AllowedSha256:0=abc")]
     [InlineData("--OpenSentinel:Analysis:AllowedSha256:0=zz7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")]

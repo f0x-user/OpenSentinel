@@ -135,7 +135,7 @@ internal static class AlertBuilder
         return (confidence, weaknesses);
     }
 
-    private static bool IsChecked(ProcessBehavior process) => process.Role switch
+    internal static bool IsChecked(ProcessBehavior process) => process.Role switch
     {
         ProgramRole.Unknown => false,
         ProgramRole.Unfamiliar or ProgramRole.Trusted => process.Info?.Inspection?.ImageConfirmed == true,

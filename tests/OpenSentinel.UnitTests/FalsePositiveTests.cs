@@ -14,7 +14,8 @@ public class FalsePositiveTests
     private static void Quiet(Scenario scenario)
     {
         scenario.Evaluate(300);
-        Assert.Empty(scenario.Alerts);
+        // Installierte und signierte Programme hält der Vergleich je Programm höchstens als Information fest.
+        Assert.All(scenario.Alerts.Values, alert => Assert.Equal(RiskLevel.Information, alert.Level));
     }
 
     [Theory]
@@ -124,6 +125,7 @@ public class FalsePositiveTests
         [
             new(BaselineKind.Start, "", "", Scenario.T0.AddDays(-30), Scenario.T0),
             new(BaselineKind.Program, Program, "H-" + Program, Scenario.T0.AddDays(-30), Scenario.T0),
+            .. Scenario.Familiar(Program),
         ]);
         var explorer = scenario.Process(1, Explorer, Sig.Valid);
         var support = scenario.Process(2, Program, Sig.Valid, explorer, 1);

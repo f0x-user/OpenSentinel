@@ -148,15 +148,17 @@ public sealed class HistoryReader : IDisposable
         });
     }
 
-    /// <summary>Offene zuerst berücksichtigt, damit viele bestätigte sie nicht verdrängen; sortiert nach Zeit.</summary>
+    /// <summary>
+    /// Offene zuerst berücksichtigt, dann nach Stufe, damit weder viele bestätigte noch viele leichte die übrigen
+    /// verdrängen; sortiert nach Zeit.
+    /// </summary>
     public AlertsResponse ReadAlertSummaries() => Guard(() =>
     {
         using var command = Command(
             """
             SELECT id, created, last, level, confidence, title, pid, program, reason, acknowledged FROM alerts
-            ORDER BY acknowledged IS NOT NULL, level >= $high DESC, last DESC, id LIMIT $limit
+            ORDER BY acknowledged IS NOT NULL, level DESC, last DESC, id LIMIT $limit
             """,
-            ("$high", (int)RiskLevel.High),
             ("$limit", MaxAlerts + 1));
         using var reader = command.ExecuteReader();
         var result = new List<AlertSummary>();

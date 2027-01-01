@@ -158,7 +158,7 @@ public sealed class NetworkStoreTests : IDisposable
         Assert.Empty(store.ReadPacketFlows());
         Assert.Empty(store.ReadAlerts());
         Assert.Empty(store.ReadBaseline());
-        Assert.Equal(8L, Execute("PRAGMA user_version"));
+        Assert.Equal(9L, Execute("PRAGMA user_version"));
     }
 
     [Fact]

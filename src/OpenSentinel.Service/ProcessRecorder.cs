@@ -28,7 +28,7 @@ internal sealed class ProcessRecorder(
     private const int MaxUnsaved = 20_000;
     private const int MaxUnsavedActivities = 100_000;
     private const int MaxUnsavedAlerts = 2000;
-    private const int MaxUnsavedBaseline = 50_000;
+    private const int MaxUnsavedBaseline = 100_000;
     private const int ActivityBatch = 10_000;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(1);
 

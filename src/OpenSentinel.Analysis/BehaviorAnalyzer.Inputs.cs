@@ -63,6 +63,8 @@ public sealed partial class BehaviorAnalyzer
             children.Add(info.Key);
         }
 
+        _programs.Observe(process);
+
         // Von der Einordnung hängt ab, zu welchem Vorgang die Kinder gehören.
         if (_children.TryGetValue(info.Key, out var own))
         {
@@ -87,6 +89,12 @@ public sealed partial class BehaviorAnalyzer
         var read = counters.Reads > 0;
         var written = counters.Writes > 0 || counters.Creates > 0 || counters.Overwrites > 0;
         var renamed = counters.Renames > 0;
+        // Ein Update zählt, gleich welcher Prozess schreibt, auch ohne Zuordnung.
+        if (written || renamed)
+        {
+            _programs.ObserveWrite(path, newPath, written, renamed, firstUtc);
+        }
+
         var personal = read && ObservationRules.IsPersonalCategory(category);
         var credential = read && category == FileCategory.Credential;
         var archiveRead = read && category == FileCategory.Archive;

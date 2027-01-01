@@ -53,28 +53,63 @@ internal static class DataRules
             return false;
         }
 
+        return IsForeignStore(process, path)
+            ?? (process.Role == ProgramRole.Unfamiliar
+                || (process.Role == ProgramRole.Tool && ExecutionRules.HasInterpreterSign(context)));
+    }
+
+    /// <summary>
+    /// Ob ein Browser- oder Windows-Speicher dem Prozess fremd ist; <see langword="null"/> bei anderen
+    /// Zugangsdaten. Geschützte Programme prüft nur der Vergleich je Programm: Bei ihnen genügt ohne gültige
+    /// Signaturprüfung der Name.
+    /// </summary>
+    public static bool? IsForeignStore(ProcessBehavior process, string path)
+    {
         foreach (var (folder, owners, signer) in BrowserStores)
         {
             if (path.Contains(folder, StringComparison.OrdinalIgnoreCase))
             {
-                return process.Role != ProgramRole.Trusted || !owners.Contains(process.Name)
-                    || process.Info?.Inspection?.Signer?.Contains(signer, StringComparison.OrdinalIgnoreCase) != true;
+                if (process.Role is not (ProgramRole.Trusted or ProgramRole.Protected) || !owners.Contains(process.Name))
+                {
+                    return true;
+                }
+
+                var inspection = process.Info?.Inspection;
+                return !(process.Role == ProgramRole.Protected && inspection?.SignatureStatus != SignatureStatus.Valid)
+                    && inspection?.Signer?.Contains(signer, StringComparison.OrdinalIgnoreCase) != true;
             }
         }
 
-        if (WindowsStores.Any(store => path.Contains(store, StringComparison.OrdinalIgnoreCase))
-            || WindowsStoreFiles.Any(file => path.EndsWith(file, StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
-
-        return process.Role == ProgramRole.Unfamiliar
-            || (process.Role == ProgramRole.Tool && ExecutionRules.HasInterpreterSign(context));
+        return WindowsStores.Any(store => path.Contains(store, StringComparison.OrdinalIgnoreCase))
+            || WindowsStoreFiles.Any(file => path.EndsWith(file, StringComparison.OrdinalIgnoreCase))
+                ? true
+                : null;
     }
 
     private static void ManyPersonalFiles(RuleContext context)
     {
         var reads = PersonalReads(context).ToArray();
+        if (ManyReached(reads) is not { } reached)
+        {
+            return;
+        }
+
+        var files = reads.Select(read => read.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var id = reads.Any(read => read.Process.PersonalOverflow > 0) ? "step.manyFilesAtLeast" : "step.manyFiles";
+        context.Add(new Finding(
+            IndicatorKind.ManyPersonalFiles, reached.Process, reached.TimeUtc, reads.Max(read => read.Read.LastUtc),
+            LocalText.Of(id, LocalText.Literal($"{files.Length}")))
+        {
+            Files = Finding.Examples(files),
+            FileCount = files.Length,
+            Attribution = reads.Min(read => read.Read.Attribution),
+        });
+    }
+
+    /// <summary>Wann zuerst viele verschiedene persönliche Dateien in kurzer Zeit gelesen waren.</summary>
+    public static (ProcessBehavior Process, DateTime TimeUtc)? ManyReached(
+        IReadOnlyCollection<(ProcessBehavior Process, string Path, ReadFact Read)> reads)
+    {
         // Erster und letzter Zugriff, damit auch ein erneutes Durchlesen auffällt.
         var events = reads
             .SelectMany(read => new[] { (Time: read.Read.FirstUtc, read.Path, read.Process), (Time: read.Read.LastUtc, read.Path, read.Process) })
@@ -97,23 +132,13 @@ internal static class DataRules
                 }
             }
 
-            if (inSpan.Count < ManyFiles)
+            if (inSpan.Count >= ManyFiles)
             {
-                continue;
+                return (current.Process, current.Time);
             }
-
-            var files = reads.Select(read => read.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var id = reads.Any(read => read.Process.PersonalOverflow > 0) ? "step.manyFilesAtLeast" : "step.manyFiles";
-            context.Add(new Finding(
-                IndicatorKind.ManyPersonalFiles, current.Process, current.Time, reads.Max(read => read.Read.LastUtc),
-                LocalText.Of(id, LocalText.Literal($"{files.Length}")))
-            {
-                Files = Finding.Examples(files),
-                FileCount = files.Length,
-                Attribution = reads.Min(read => read.Read.Attribution),
-            });
-            return;
         }
+
+        return null;
     }
 
     private static void CredentialAccess(RuleContext context)

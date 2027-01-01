@@ -210,7 +210,7 @@ public sealed class StorageLimitTests : IDisposable
             Assert.Equivalent(alert, Assert.Single(store.ReadAlerts()), strict: true);
         }
 
-        Assert.Equal(8L, Scalar("PRAGMA user_version"));
+        Assert.Equal(9L, Scalar("PRAGMA user_version"));
         Assert.Equal("blob", Scalar("SELECT typeof(details) FROM alerts"));
         Assert.Equal(before, Snapshot());
         Assert.Equivalent(alert, Assert.Single(AlertReader.Read(_temp.Path)), strict: true);

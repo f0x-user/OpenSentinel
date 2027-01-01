@@ -91,6 +91,15 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Computerdaten, Zuordnung:** WMI-Abfragen ohne passende Startzeit des Prozesses und Abfragen von anderen Rechnern werden verworfen. Abfragen, die ein Dienst für ein Programm stellt, gehören dem Dienst. Auskunftsprogramme zählen nur, wenn ein nicht geschütztes und nicht signiertes Programm oder ein Werkzeug wie `cmd` sie startet; direkt aus dem Explorer oder von einem signierten Programm gestartet zählen sie nicht.
 - **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Programme unter `C:\Windows` und in den Programmordnern melden allein nie eine Warnung, auch nicht mit `ReportSignedSystemProfiling`. In zwei Stunden normaler Nutzung erreichten sechs Programme die Schwelle von vier Arten, darunter ein Browser und ein Mailprogramm; alle lagen in diesen Ordnern. Signierte Programme an anderen Orten bleiben bei Information, außer die Option ist eingeschaltet; dann erscheinen sie als Niedrig oder Mittel, auch wenn derselbe Vorgang weitere Merkmale zeigt. Auskunftsprogramme, die ein signiertes Programm direkt startet, zählen auch dann nicht. `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
 
+### Vergleich nach Updates (Phase 8b)
+
+- **Erste 24 Stunden:** Ohne Vorgeschichte ist kein Vergleich möglich. Jedes installierte Programm, das vier Arten Computerdaten liest, bekommt deshalb anfangs einmal eine Warnung Niedrig.
+- **Dienst war aus:** Ein Update in dieser Zeit erkennt der Dienst nur an einem neuen Hash der Programmdatei. Wurde nur eine Bibliothek ausgetauscht, bleibt es unbemerkt.
+- **Später Beginn:** Verhalten, das erst mehr als 30 Tage nach einem Update zum ersten Mal auftritt, gilt nicht als Folge des Updates.
+- **Unbeobachtet Gleiches:** Nutzt ein Programm nach einem Update Ziele oder Daten, die es vorher schon kannte, ergibt das höchstens Information. Was es inhaltlich überträgt, ist nicht erkennbar.
+- **Werkzeuge:** Programme wie `node`, `python` oder `powershell` werden nicht verglichen. Startet ein installiertes Programm sie mit einem Skript, zählen nur erkannte Auskunftsprogramme für das Programm.
+- **Verdrängung:** Außerhalb der Programmordner merkt sich der Dienst höchstens 500 Programme. Wer viele signierte Programme nacheinander startet, kann dort die Vorgeschichte anderer verdrängen. In der Datenbank gilt ab 100.000 Einträgen nur das Alter.
+
 ### Oberfläche (Phase 6)
 
 - **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.

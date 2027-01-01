@@ -81,7 +81,8 @@ internal sealed class ProcessMonitor(
                         () => AnalysisPipeline.CreateSettings(analysisOptions.Value, analysisSources),
                         () => (recorder is null ? store : recorder.Store)?.ReadBaseline() ?? [],
                         TimeProvider.System,
-                        logger)
+                        logger,
+                        id => (recorder is null ? store : recorder.Store)?.ReadAlert(id))
                     : null;
                 recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger, analysis, () => opener.Replace());
                 activities.Ready.TrySetResult(true);

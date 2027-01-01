@@ -27,6 +27,9 @@ internal sealed class AlertLedger
 
     public bool HasAlert(ProcessKey root) => _states.ContainsKey(root);
 
+    /// <summary>Die Stufe der Warnung zum Vorgang, wenn es eine gibt.</summary>
+    public RiskLevel? Level(ProcessKey root) => _states.TryGetValue(root, out var state) ? state.Current.Level : null;
+
     public void Forget(ProcessKey root)
     {
         if (_states.Remove(root, out var state) && state.Root == root)

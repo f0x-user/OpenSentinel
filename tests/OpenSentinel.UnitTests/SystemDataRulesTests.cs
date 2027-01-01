@@ -168,7 +168,7 @@ public class SystemDataRulesTests
     [Fact]
     public void Signiertes_Programm_hoechstens_Information()
     {
-        var scenario = new Scenario();
+        var scenario = new Scenario(baseline: Scenario.Familiar(App));
         var app = scenario.Process(1, App, Sig.Valid);
         scenario.Profile(app, 0);
         Store(scenario, app, 20);
@@ -182,21 +182,15 @@ public class SystemDataRulesTests
     [InlineData(true)]
     public void Signiertes_Programm_meldet_nur_mit_der_Option_niedrig(bool reportSigned)
     {
-        var scenario = new Scenario(reportSigned: reportSigned);
+        var scenario = new Scenario(reportSigned: reportSigned, baseline: Scenario.Familiar(App));
         var app = scenario.Process(1, App, Sig.Valid);
         scenario.Profile(app, 0);
         scenario.Evaluate(30);
 
-        if (reportSigned)
-        {
-            var alert = Assert.Single(scenario.Alerts.Values);
-            Assert.Equal(RiskLevel.Low, alert.Level);
-            Assert.Equal("Computerdaten ausgelesen", alert.Title.De());
-        }
-        else
-        {
-            Assert.Empty(scenario.Alerts);
-        }
+        var alert = Assert.Single(scenario.Alerts.Values);
+        // Ohne die Option hält nur der Vergleich je Programm das bekannte Verhalten als Information fest.
+        Assert.Equal(reportSigned ? RiskLevel.Low : RiskLevel.Information, alert.Level);
+        Assert.Equal("Computerdaten ausgelesen", alert.Title.De());
     }
 
     [Fact]
@@ -216,7 +210,7 @@ public class SystemDataRulesTests
     [InlineData(true, RiskLevel.Low)]
     public void Nach_der_Pruefung_bleibt_die_Warnung_nur_mit_der_Option(bool reportSigned, RiskLevel expected)
     {
-        var scenario = new Scenario(reportSigned: reportSigned);
+        var scenario = new Scenario(reportSigned: reportSigned, baseline: Scenario.Familiar(App));
         var app = scenario.Process(1, App, Sig.Pending);
         scenario.Profile(app, 0);
         Store(scenario, app, 5);
@@ -233,13 +227,15 @@ public class SystemDataRulesTests
     [InlineData(true)]
     public void Nur_geschuetzte_Programme_bleiben_auch_mit_der_Option_ohne_Warnung(bool reportSigned)
     {
-        var scenario = new Scenario(reportSigned: reportSigned);
-        var app = scenario.Process(1, @"C:\Program Files\app\werkzeug.exe", Sig.Valid);
+        const string Installed = @"C:\Program Files\app\werkzeug.exe";
+        var scenario = new Scenario(reportSigned: reportSigned, baseline: Scenario.Familiar(Installed));
+        var app = scenario.Process(1, Installed, Sig.Valid);
         scenario.Profile(app, 0);
         Store(scenario, app, 20);
         scenario.Evaluate(30);
 
-        Assert.Empty(scenario.Alerts);
+        // Nur der Vergleich je Programm hält es fest.
+        Assert.Equal(RiskLevel.Information, Assert.Single(scenario.Alerts.Values).Level);
     }
 
     [Fact]
@@ -250,8 +246,11 @@ public class SystemDataRulesTests
         var service = scenario.Process(2, System32 + "dienst.exe", Sig.Valid, app, 1);
         scenario.Profile(service, 2);
         Store(scenario, app, 20);
+        scenario.Evaluate(30);
 
-        Assert.DoesNotContain(IndicatorKind.SystemProfiling, Found(scenario));
+        // Für den Vorgang zählt es nicht; das Windows-Programm selbst wird nur als Information festgehalten.
+        Assert.All(scenario.Alerts.Values, alert => Assert.Equal(RiskLevel.Information, alert.Level));
+        Assert.DoesNotContain(scenario.Alerts.Values, alert => alert.Program == App);
     }
 
     [Fact]
