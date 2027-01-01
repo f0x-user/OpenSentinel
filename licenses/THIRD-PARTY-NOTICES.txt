@@ -1,0 +1,118 @@
+THIRD-PARTY NOTICES
+
+OpenSentinel itself is licensed under the MIT License (LICENSE.txt).
+It is distributed together with the components below. The license texts are in this folder.
+
+SharpPcap
+License: MIT
+Source: https://github.com/dotpcap/sharppcap
+Text: SharpPcap.txt
+  SharpPcap 6.3.1
+
+PacketDotNet
+License: Mozilla Public License 2.0
+Source: https://github.com/dotpcap/packetnet
+Text: PacketDotNet-MPL-2.0.txt
+  PacketDotNet 1.4.8
+
+SQLitePCLRaw (Copyright 2014-2024 SourceGear, LLC)
+License: Apache License 2.0
+Source: https://github.com/ericsink/SQLitePCL.raw
+Text: SQLitePCLRaw-Apache-2.0.txt
+  SQLitePCLRaw.bundle_e_sqlite3 2.1.14
+  SQLitePCLRaw.core 2.1.14
+  SQLitePCLRaw.lib.e_sqlite3 2.1.14
+  SQLitePCLRaw.provider.e_sqlite3 2.1.14
+
+TraceEvent (PerfView)
+License: MIT
+Source: https://github.com/microsoft/perfview
+Text: TraceEvent.txt
+  Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2
+
+.NET Diagnostics
+License: MIT
+Source: https://github.com/dotnet/diagnostics
+Text: dotnet-diagnostics.txt
+  Microsoft.Diagnostics.NETCore.Client 0.2.661903
+
+Microsoft.Data.Sqlite
+License: MIT
+Source: https://github.com/dotnet/efcore
+Text: dotnet-efcore.txt
+  Microsoft.Data.Sqlite 10.0.16
+  Microsoft.Data.Sqlite.Core 10.0.16
+
+H.NotifyIcon
+License: MIT
+Source: https://github.com/HavenDV/H.NotifyIcon
+Text: H.NotifyIcon.txt
+  H.GeneratedIcons.System.Drawing 2.4.1
+  H.NotifyIcon 2.4.1
+  H.NotifyIcon.Wpf 2.4.1
+
+.NET Community Toolkit
+License: MIT
+Source: https://github.com/CommunityToolkit/dotnet
+Text: CommunityToolkit.Mvvm.txt, CommunityToolkit.Mvvm-ThirdPartyNotices.txt
+  CommunityToolkit.Mvvm 8.4.2
+
+.NET
+License: MIT, with exceptions listed below
+Source: https://github.com/dotnet/runtime, https://github.com/dotnet/wpf
+Text: Microsoft.NETCore.App.Runtime.win-x64-*.txt, Microsoft.WindowsDesktop.App.Runtime.win-x64-*.txt
+  Microsoft.Extensions.Configuration 10.0.16
+  Microsoft.Extensions.Configuration.Abstractions 10.0.16
+  Microsoft.Extensions.Configuration.Binder 10.0.16
+  Microsoft.Extensions.Configuration.CommandLine 10.0.16
+  Microsoft.Extensions.Configuration.EnvironmentVariables 10.0.16
+  Microsoft.Extensions.Configuration.FileExtensions 10.0.16
+  Microsoft.Extensions.Configuration.Json 10.0.16
+  Microsoft.Extensions.Configuration.UserSecrets 10.0.16
+  Microsoft.Extensions.DependencyInjection 10.0.16
+  Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16
+  Microsoft.Extensions.Diagnostics 10.0.16
+  Microsoft.Extensions.Diagnostics.Abstractions 10.0.16
+  Microsoft.Extensions.FileProviders.Abstractions 10.0.16
+  Microsoft.Extensions.FileProviders.Physical 10.0.16
+  Microsoft.Extensions.FileSystemGlobbing 10.0.16
+  Microsoft.Extensions.Hosting 10.0.16
+  Microsoft.Extensions.Hosting.Abstractions 10.0.16
+  Microsoft.Extensions.Hosting.WindowsServices 10.0.16
+  Microsoft.Extensions.Logging 10.0.16
+  Microsoft.Extensions.Logging.Abstractions 10.0.16
+  Microsoft.Extensions.Logging.Configuration 10.0.16
+  Microsoft.Extensions.Logging.Console 10.0.16
+  Microsoft.Extensions.Logging.Debug 10.0.16
+  Microsoft.Extensions.Logging.EventLog 10.0.16
+  Microsoft.Extensions.Logging.EventSource 10.0.16
+  Microsoft.Extensions.Options 10.0.16
+  Microsoft.Extensions.Options.ConfigurationExtensions 10.0.16
+  Microsoft.Extensions.Primitives 10.0.16
+  Microsoft.NETCore.App.Runtime.win-x64 10.0.16
+  Microsoft.WindowsDesktop.App.Runtime.win-x64 10.0.16
+  System.Diagnostics.EventLog 10.0.16
+  System.ServiceProcess.ServiceController 10.0.16
+
+SQLite
+License: public domain
+Source: https://www.sqlite.org/copyright.html
+Contained in e_sqlite3.dll of SQLitePCLRaw.
+
+PacketDotNet is used unmodified. Its source code is available at the address above
+(commit 690707ce56d6e9c266daf6236c4f76ac5035334c).
+
+Files of .NET that are not under the MIT License
+(see https://github.com/dotnet/core/blob/main/license-information-windows.md):
+
+  .NET Library License, https://dotnet.microsoft.com/dotnet_library_license.htm
+    PresentationNative_cor3.dll, vcruntime140_cor3.dll, wpfgfx_cor3.dll,
+    Microsoft.DiaSymReader.Native.amd64.dll
+
+  Windows SDK License, https://learn.microsoft.com/legal/windows-sdk/license
+    D3DCompiler_47_cor3.dll
+
+The installer was created with Inno Setup (https://jrsoftware.org/),
+Copyright (C) 1997-2026 Jordan Russell, Portions Copyright (C) 2000-2026 Martijn Laan.
+
+Npcap is not included. If you install it yourself, its own license applies.
