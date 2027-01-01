@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.EventLog;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
@@ -18,6 +19,8 @@ public static class ServiceHost
         var builder = CreateBuilder(args);
 
         builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
+        // Diese Quelle legt der Installer an und entfernt sie wieder; ohne Angabe hieße sie wie die Programmdatei.
+        builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = ServiceName);
         builder.Services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
         builder.Services.AddOptions<StorageOptions>()
             // Schreibfehler in Schlüsselnamen sollen auffallen statt still den Standardwert zu verwenden.
@@ -57,13 +60,13 @@ public static class ServiceHost
     }
 
     /// <summary>Die Konfiguration, die auch Befehle ohne Host verwenden.</summary>
-    internal static HostApplicationBuilder CreateBuilder(string[] args)
+    internal static HostApplicationBuilder CreateBuilder(string[] args, string? folder = null)
     {
         // Das Programmverzeichnis ist fest vorgegeben: Sonst würde beim Konsolenstart
         // eine Konfiguration aus dem gerade aktuellen Ordner geladen.
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
-            ContentRootPath = AppContext.BaseDirectory,
+            ContentRootPath = folder ?? AppContext.BaseDirectory,
         });
 
         builder.Configuration.AddJsonFile(ConfigurationFileName, optional: false, reloadOnChange: false);

@@ -27,10 +27,12 @@ internal static unsafe partial class LocalFile
     private const uint NormalFile = 0x80; // FILE_ATTRIBUTE_NORMAL
     // GENERIC_WRITE | DELETE | SYNCHRONIZE | FILE_READ_ATTRIBUTES
     private const uint CreateAccess = 0x40000000 | 0x00010000 | 0x00100000 | 0x80;
+    private const uint DeleteAccess = 0x00010000 | 0x00100000; // DELETE | SYNCHRONIZE
     private const uint DirectoryOnly = 0x1;
     private const uint Synchronous = 0x20;
     private const uint NoDirectory = 0x40;
     private const uint CompleteIfOplocked = 0x100;
+    private const uint DeleteOnClose = 0x1000;
     private const uint NoRecall = 0x00400000;
     private const uint CaseInsensitive = 0x40;
     private const uint DontReparse = 0x1000;
@@ -84,6 +86,30 @@ internal static unsafe partial class LocalFile
     /// <param name="path">Vollständiger Pfad der Form „X:\…“.</param>
     public static SafeFileHandle OpenDirectory(string path) => Create(
         @"\??\" + path, 0, TraverseAccess | 0x80, ShareAll, DirectoryOnly | Synchronous, CaseInsensitive, OpenExisting);
+
+    /// <summary>Löscht eine Datei. Fehlt sie, geschieht nichts.</summary>
+    /// <param name="path">Vollständiger Pfad der Form „X:\…“.</param>
+    /// <exception cref="ReparsePointException">Der Pfad enthält eine Verknüpfung.</exception>
+    public static void Delete(string path) => Delete(path, NoDirectory);
+
+    /// <summary>Löscht einen Ordner, aber nur, wenn er leer ist. Fehlt er, geschieht nichts.</summary>
+    /// <inheritdoc cref="Delete(string)"/>
+    public static void DeleteEmptyDirectory(string path) => Delete(path, DirectoryOnly);
+
+    private static void Delete(string path, uint kind)
+    {
+        using var root = OpenRoot(path);
+        try
+        {
+            // Gelöscht wird beim Schließen; einen nicht leeren Ordner lässt Windows dabei stehen.
+            Create(
+                path[3..], root.DangerousGetHandle(), DeleteAccess, ShareAll, kind | Synchronous | DeleteOnClose,
+                CaseInsensitive | DontReparse, OpenExisting).Dispose();
+        }
+        catch (FileNotFoundException)
+        {
+        }
+    }
 
     // Der Laufwerksbuchstabe ist selbst ein Verweis; das Verbot von Verknüpfungen gilt deshalb erst unterhalb der Wurzel.
     private static SafeFileHandle OpenRoot(string path) => Create(

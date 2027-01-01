@@ -55,13 +55,14 @@ internal static class CommandOptions
     }
 
     /// <summary>Der konfigurierte Datenordner, ohne ihn anzulegen. Fehler stehen in <paramref name="error"/>.</summary>
-    public static bool TryReadDataDirectory(string[] args, TextWriter error, out string directory)
+    /// <param name="folder">Ordner der Konfigurationsdatei, sonst der des Programms.</param>
+    public static bool TryReadDataDirectory(string[] args, TextWriter error, out string directory, string? folder = null)
     {
         directory = "";
         StorageOptions options;
         try
         {
-            options = ServiceHost.CreateBuilder(args).Configuration.GetSection(StorageOptions.SectionName)
+            options = ServiceHost.CreateBuilder(args, folder).Configuration.GetSection(StorageOptions.SectionName)
                 .Get<StorageOptions>(binder => binder.ErrorOnUnknownConfiguration = true) ?? new StorageOptions();
         }
         catch (InvalidOperationException exception)

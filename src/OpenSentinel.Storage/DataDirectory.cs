@@ -42,6 +42,40 @@ public static class DataDirectory
         return full;
     }
 
+    /// <summary>
+    /// Löscht alles, was OpenSentinel in diesem Ordner angelegt hat, und den Ordner selbst, wenn er danach leer ist.
+    /// Der Dienst darf nicht laufen.
+    /// </summary>
+    /// <returns><see langword="false"/>, wenn fremde Dateien übrig sind und der Ordner deshalb stehen bleibt.</returns>
+    /// <exception cref="StorageException">Der Ordner ist nicht vertrauenswürdig; dann wird nichts gelöscht.</exception>
+    public static bool Delete(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return true;
+        }
+
+        EnsureTrustedOwner(path);
+        EnsureOnlyTrustedAccess(path);
+        return DeleteOwnFiles(path);
+    }
+
+    internal static bool DeleteOwnFiles(string path)
+    {
+        foreach (var file in StorageFiles.All(path))
+        {
+            File.Delete(file);
+        }
+
+        if (Directory.EnumerateFileSystemEntries(path).Any())
+        {
+            return false;
+        }
+
+        Directory.Delete(path);
+        return true;
+    }
+
     private static void PrepareSecured(string path)
     {
         if (!Directory.Exists(path))

@@ -52,5 +52,18 @@ internal static class StorageFiles
             + EventArchive.Files(directory).Sum(file => file.Bytes);
     }
 
+    /// <summary>Jede Datei, die OpenSentinel im Datenordner anlegen kann, auch wenn es sie gerade nicht gibt.</summary>
+    public static IReadOnlyList<string> All(string directory)
+    {
+        var database = Path.Combine(directory, ProcessStore.FileName);
+        string[] databases = [database, DamagedPath(database)];
+        return
+        [
+            .. databases.SelectMany(path => new[] { path, path + "-wal", path + "-shm" }),
+            Path.Combine(directory, ProcessStore.LockFileName),
+            .. EventArchive.Files(directory).Select(file => file.Path),
+        ];
+    }
+
     public static long Length(string path) => new FileInfo(path) is { Exists: true } file ? file.Length : 0;
 }

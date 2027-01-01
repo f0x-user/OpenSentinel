@@ -21,6 +21,11 @@ if (args is [ExportCommand.Name, .. var exportArgs])
     return ExportCommand.Run(exportArgs, Console.Out, Console.Error, cancellationToken: cancel.Token);
 }
 
+if (args is [SetupCommand.Name, .. var setupArgs])
+{
+    return SetupCommand.Run(setupArgs, Console.Error);
+}
+
 using var host = ServiceHost.Build(args);
 
 try
@@ -38,5 +43,6 @@ catch (Exception exception) when (exception is OptionsValidationException or Inv
     return 1;
 }
 
+var failure = new ServiceFailure(host);
 await host.RunAsync();
-return 0;
+return failure.Occurred ? 1 : 0;
