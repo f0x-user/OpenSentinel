@@ -132,6 +132,19 @@ Test-That 'Keine Netzwerkendpunkte' {
 }
 Test-That 'Export' { & $service export --output (Join-Path $Logs 'export.zip') | Out-Null; $LASTEXITCODE -eq 0 }
 
+# --- Nur für Administratoren: ohne eingetragenes Konto kein Zugang, die Befehle gehen weiter
+function Test-Pipe { [bool]([IO.Directory]::GetFiles('\\.\pipe\') -like '*Administrators\OpenSentinel') }
+$entered = [IO.File]::ReadAllText($config)
+Test-That 'Zugang für die Oberfläche offen' { Wait-Until { Test-Pipe } }
+[IO.File]::WriteAllText($config, $entered.Replace($user, ''))
+Restart-Service OpenSentinel
+Test-Running 'Ohne Konto'
+Test-That 'Ohne Konto: kein Zugang für die Oberfläche' { -not (Test-Pipe) }
+Test-That 'Ohne Konto: Befehl alerts' { & $service alerts | Out-Null; $LASTEXITCODE -eq 0 }
+Test-That 'Ohne Konto: Befehl export' { & $service export --output (Join-Path $Logs 'ohne-konto.zip') | Out-Null; $LASTEXITCODE -eq 0 }
+[IO.File]::WriteAllText($config, $entered)
+Restart-Service OpenSentinel
+
 # --- Absturz
 $before = (Get-ServiceInfo).ProcessId
 Stop-Process -Id $before -Force
@@ -186,6 +199,8 @@ Test-That 'Daten behalten: nur Einstellungen und Daten übrig' {
 }
 
 # --- Neuinstallation über die behaltenen Daten, dann alles löschen
+# Ein geleertes Konto trägt der Installer wieder ein.
+[IO.File]::WriteAllText($config, $text.Replace($user, ''))
 Test-That 'Erneute Installation' { (Invoke-Setup $Update 'erneut' '/TASKS=autostart') -eq 0 }
 Test-Running 'Erneut'
 Test-That 'Erneut: Einstellungen und Daten übernommen' { [IO.File]::ReadAllText($config) -ceq $text -and (Get-Item $database).CreationTimeUtc -eq $created }

@@ -335,7 +335,7 @@ Zwei Stunden normale Nutzung mit Oberfläche, 100 % entsprechen einem Prozessork
 | Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
 | Rechner ohne Npcap | in der CI (Windows Server) startet und endet der Dienst mit eingeschaltetem Mitschnitt sauber; längerer Betrieb mit Oberfläche **nicht geprüft** |
 
-**Installer**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler:
+**Installer**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler, auch in der CI auf Windows Server:
 
 | Prüfung | Ergebnis |
 |---|---|
