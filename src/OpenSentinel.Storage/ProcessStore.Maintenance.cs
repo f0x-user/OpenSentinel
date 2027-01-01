@@ -17,9 +17,6 @@ public sealed partial class ProcessStore
 
     // Anteil der Größengrenze, den der Paketmitschnitt behalten darf. Ohne ihn bliebe an der Grenze kein Paket übrig.
     private const int PacketShare = 10;
-    // Gemessen mit allen Indizes: Pakete 140 (IPv4) bis 240 Byte (IPv6), Flüsse 180 bis 280 Byte.
-    private const long PacketRowBytes = 200;
-    private const long FlowRowBytes = 300;
 
     private const int VacuumPages = 1024;
     private const long MaxWalBytes = 4 * 1024 * 1024;
@@ -38,6 +35,9 @@ public sealed partial class ProcessStore
 
     private static readonly Aged[] Packets =
         [new("packets", "time", GapSource.Packets), new("packet_flows", "minute", GapSource.Packets)];
+
+    // Byte je Paket und je Fluss ohne Namen. Gemessen mit allen Indizes: 140 (IPv4) bis 240 (IPv6) und 180 bis 280.
+    private static readonly long[] PacketRowBytes = [200, 300];
 
     private static readonly Aged[] Events =
     [
@@ -169,11 +169,11 @@ public sealed partial class ProcessStore
 
         LimitArchives();
         var onlyProtectedLeft = false;
-        var packetsOverShare = true;
+        long[]? packetBytes = null;
         do
         {
             var evict = !onlyProtectedLeft && UsedBytes() > _maxBytes - _archive.Bytes - reserve;
-            onlyProtectedLeft |= evict && !EvictOldest(ref packetsOverShare);
+            onlyProtectedLeft |= evict && !EvictOldest(packetBytes ??= PacketBytes());
             LimitArchives();
             // Nach Seiten gerechnet: Die Datei selbst schrumpft erst mit dem nächsten Übertragen des Schreibprotokolls.
             var excess = (Scalar("PRAGMA page_count") * Scalar("PRAGMA page_size")) + _archive.Bytes - (_maxBytes - (reserve * 2 / 3));
@@ -228,15 +228,9 @@ public sealed partial class ProcessStore
 
     // Zuerst der Paketmitschnitt, soweit er über seinem Anteil liegt, dann Ereignisse und beendete Prozesse nach Alter,
     // danach der Rest des Mitschnitts, zuletzt Lücken. Laufende Prozesse, Warnungen und Lernstand bleiben.
-    private bool EvictOldest(ref bool packetsOverShare)
+    private bool EvictOldest(long[] packetBytes)
     {
-        if (packetsOverShare)
-        {
-            var (packets, flows) = PacketBytes();
-            packetsOverShare = packets + flows > _maxBytes / PacketShare;
-        }
-
-        if (packetsOverShare && EvictPackets())
+        if (packetBytes.Sum() > _maxBytes / PacketShare && EvictPackets(packetBytes))
         {
             return true;
         }
@@ -248,7 +242,7 @@ public sealed partial class ProcessStore
             return true;
         }
 
-        if (EvictPackets())
+        if (EvictPackets(packetBytes))
         {
             return true;
         }
@@ -262,22 +256,30 @@ public sealed partial class ProcessStore
 
     // Aus der größeren Tabelle: Flüsse sind klein und reichen weit zurück. Nach Alter wichen sie immer vor den Paketen,
     // ohne nennenswert Platz zu schaffen.
-    private bool EvictPackets()
+    private bool EvictPackets(long[] bytes)
     {
-        var (packets, flows) = PacketBytes();
-        var table = Packets[packets >= flows ? 0 : 1];
-        if (Oldest(table) is not { } start)
+        var larger = bytes[0] >= bytes[1] ? 0 : 1;
+        foreach (var index in (int[])[larger, 1 - larger])
         {
-            return false;
+            if (Oldest(Packets[index]) is { } start)
+            {
+                Evict(Packets[index], start, archive: false);
+                // Mitgerechnet statt neu gezählt; der nächste Aufruf der Bereinigung zählt wieder genau.
+                bytes[index] -= Packets[index].Batch * PacketRowBytes[index];
+                return true;
+            }
         }
 
-        Evict(table, start, archive: false);
-        return true;
+        return false;
     }
 
-    // Geschätzt: Den genauen Platz je Tabelle liefert SQLite nur mit einer Zusatzfunktion, die hier fehlt.
-    private (long Packets, long Flows) PacketBytes() =>
-        (Scalar("SELECT COUNT(*) FROM packets") * PacketRowBytes, Scalar("SELECT COUNT(*) FROM packet_flows") * FlowRowBytes);
+    // Geschätzt: Den genauen Platz je Tabelle liefert SQLite nur mit einer Zusatzfunktion, die hier fehlt. Namen zählen
+    // mit ihrer Länge, denn sie kommen aus fremdem Verkehr: Sonst ließe sich der Anteil mit langen Namen überziehen.
+    private long[] PacketBytes() =>
+    [
+        Scalar($"SELECT COUNT(*) * {PacketRowBytes[0]} + COALESCE(SUM(OCTET_LENGTH(info)), 0) FROM packets"),
+        Scalar($"SELECT COUNT(*) * {PacketRowBytes[1]} + COALESCE(SUM(COALESCE(OCTET_LENGTH(server_name), 0) + COALESCE(OCTET_LENGTH(alpn), 0)), 0) FROM packet_flows"),
+    ];
 
     private long? Oldest(Aged table, SqliteTransaction? transaction = null)
     {

@@ -108,8 +108,10 @@ public sealed class PacketStoreTests : IDisposable
         Assert.NotEmpty(store.ReadPackets());
     }
 
-    [Fact]
-    public void Full_database_keeps_packets_and_flows_within_their_share()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(250)]
+    public void Full_database_keeps_packets_and_flows_within_their_share(int nameLength)
     {
         const long limit = 20 * 1024 * 1024;
         const int perBatch = 500;
@@ -121,7 +123,7 @@ public sealed class PacketStoreTests : IDisposable
                 [],
                 [],
                 dns: [.. Enumerable.Range(0, perBatch).Select(i => new DnsQuery(1, time, time, $"{batch}-{i}." + new string('x', 200), 1, 0, AttributionQuality.Exact, "", 1))],
-                packets: [.. Enumerable.Range(0, perBatch).Select(i => Packet(time, i))],
+                packets: [.. Enumerable.Range(0, perBatch).Select(i => Packet(time, i) with { Info = new string('n', nameLength) })],
                 packetFlows: [.. Enumerable.Range(0, 20).Select(i => Flow(time, i))]);
         }
 
@@ -134,7 +136,7 @@ public sealed class PacketStoreTests : IDisposable
         Assert.Equal(120 * 20, flows.Count);
         Assert.InRange(packets.Count, perBatch, (119 * perBatch) - 1);
         // Verdrängt wird nur, wenn Platz fehlt. Bis dahin darf der Anteil von einem Zehntel leicht überschritten sein.
-        Assert.InRange((packets.Count * 200L) + (flows.Count * 300L), limit / 20, limit / 8);
+        Assert.InRange((packets.Count * (200L + nameLength)) + (flows.Count * 300L), limit / 20, limit / 8);
         Assert.Contains(store.ReadDnsQueries(), query => query.Name.StartsWith("119-", StringComparison.Ordinal));
     }
 
