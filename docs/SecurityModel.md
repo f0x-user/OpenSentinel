@@ -1,6 +1,6 @@
 # Sicherheitsmodell
 
-Stand: Phase 7. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+Stand: Phase 8. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
 
 ## Rechte
 

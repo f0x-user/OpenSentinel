@@ -1,6 +1,6 @@
 # Architekturkonzept
 
-Stand: 2026-12-31 (Phase 7). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, die Ablage mit Archiven und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
+Stand: 2027-01-01 (Phase 8). Beschreibt das geplante System. Umgesetzt sind bisher Dienst-Host, Konfiguration, Prozess-, Datei-, Registry- und Netzwerküberwachung, der optionale Paketmitschnitt, die Verhaltensanalyse, die Ablage mit Archiven und die Oberfläche; den Stand je Komponente nennt ihre `README.md`.
 Begründungen stehen in [Decisions.md](Decisions.md), Grenzen in [Limitations.md](Limitations.md).
 
 ## 1. Überblick
@@ -107,6 +107,8 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 ## 6. Datenfluss und Last
 
 - ETW-Rückrufe wandeln nur um und schreiben in begrenzte `Channel<T>`. Hash, Signatur und Datenbank laufen außerhalb.
+- Der Dienst läuft eine Prioritätsstufe über normal, damit die Verarbeitung auch bei ausgelasteten Kernen nachkommt. Sie wartet 3 s auf verspätete Prozessstarts, bei sehr vollem Puffer nicht mehr.
+- Ereigniszeiten folgen der Systemuhr (`EventClock`), auch wenn diese umgestellt wird.
 - Zugriffe werden je Prozess, Pfad und Minute zusammengefasst, bevor sie gespeichert werden.
 - **Einzeln** gespeichert werden alle Änderungen und abgelehnten Zugriffe, jedes Öffnen oder Lesen von Zugangsdaten, das Öffnen und Lesen anderer Dateien außerhalb der Windows- und Programmordner sowie das Lesen überwachter Registry-Bereiche. Alles Übrige und die Zugriffe des Dienstes selbst stehen in einer Sammelzeile je Prozess und Minute.
 - Bei vollem Puffer werden zuerst Datei- und Registry-Leseereignisse verworfen, Prozess- und Netzwerkereignisse zuletzt. Jeder Verwurf wird gezählt und angezeigt.
@@ -121,6 +123,7 @@ Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese
 - **Vermerke:** Verdrängtes und Gelöschtes steht als Überwachungslücke in der Zeitleiste, mit Anzahl und Zeitraum.
 - Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
 - Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht. Begründungen in [Decisions.md](Decisions.md#11-ergänzungen-aus-phase-7).
+- **Störungen:** `StoreOpener` öffnet die Ablage und ersetzt eine beschädigte Datenbank. Bei voller Festplatte hält der Dienst Daten zurück, höchstens 20.000 Prozesse und 100.000 Aktivitäten; was darüber verworfen wird, steht danach als Lücke. Eine Sperrdatei lässt je Datenordner nur einen Dienst zu.
 
 ## 8. Sicherheit und Datenschutz
 

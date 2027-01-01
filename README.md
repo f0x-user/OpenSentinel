@@ -2,7 +2,7 @@
 
 Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es soll zeigen, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und verdächtige Ereignisketten verständlich melden.
 
-> **Status: frühe Entwicklung (Phase 7).** Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen werden überwacht und zu Verhaltensketten bewertet. Die Oberfläche zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen. Der Speicherbedarf ist begrenzt, ältere Einträge wandern in komprimierte Archive. Getestet ist nur Windows 11. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen sind nicht umgesetzt.
+> **Status: frühe Entwicklung (Phase 8).** Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen werden überwacht und zu Verhaltensketten bewertet. Die Oberfläche zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen. Der Speicherbedarf ist begrenzt, ältere Einträge wandern in komprimierte Archive. Getestet ist nur Windows 11. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen sind nicht umgesetzt.
 
 ## Grundsätze
 

@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2027-01-01 (Phase 7). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2027-01-01 (Phase 8). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -111,10 +111,18 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Aufbewahrung in Archiven** gilt tageweise: Einträge können bis zu einen Tag länger liegen.
 - **Doppelte Einträge:** Nach einem Absturz im falschen Augenblick steht ein Block in Archiv und Datenbank. Eine lange ruhende Verbindung kann archiviert sein und mit ihren Gesamtzahlen erneut erscheinen. Bytes aus beiden Quellen daher nicht einfach addieren.
 - **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
-- **Extreme Last:** Bei mehreren Tausend angelegten Dateien je Sekunde läuft der interne Puffer über und Dateiereignisse gehen verloren. Das steht als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg dabei auf rund 1 GB.
+- **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen nach der Verbesserung in Phase 8 in 45 s keine Ereignisse mehr verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
 - **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
-- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank und dauert bei großen Dateien länger.
+- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie.
 - **Kurzes Überschreiten** ist möglich, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
+
+### Stabilität (Phase 8)
+
+- **Beschädigte Datenbank:** Der Dienst beginnt eine neue. Frühere Einträge und Warnungen stehen dann nur noch in der beiseitegestellten Datei, die Lernzeit von 24 Stunden beginnt neu. Ein Schaden fällt erst auf, wenn die betroffene Stelle gelesen wird. Beiseitestellen scheitert, solange jemand liest; der Dienst versucht es weiter.
+- **Volle Festplatte:** Zurückgehaltene Daten liegen nur im Arbeitsspeicher. Was nicht hineinpasst, wird verworfen und gezählt.
+- **Harter Abbruch:** Die ETW-Sitzungen laufen weiter, bis der Dienst oder Windows neu startet. Der nächste Start übernimmt sie und beendet die Sitzungen inzwischen ausgeschalteter Funktionen.
+- **Priorität:** Der Dienst läuft eine Stufe über normal. Auf Rechnern mit wenigen Kernen kann das andere Programme unter Volllast spürbar bremsen; gemessen ist nur ein Rechner mit 8 logischen Kernen.
+- **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
 
 ## 3. Projektrisiken
 

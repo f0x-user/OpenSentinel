@@ -90,6 +90,12 @@ $reader.Dispose()
 
 Archive nicht an ungeschützte Orte kopieren: Sie zeigen, welche Programme, Dateien und Verbindungen benutzt wurden.
 
+## Beschädigte Datenbank und volle Festplatte
+
+Ist die Datenbank beschädigt, benennt der Dienst sie in `damaged-opensentinel.db` um und beginnt eine neue (Ereignis 1312). Frühere Einträge, Warnungen und der Lernstand fehlen darin, die Archive bleiben. Die Kopie zählt nicht zu `MaxTotalSizeMB` und wird nach `RetentionDays` gelöscht.
+
+Ist der Speicher beim Start nicht verfügbar, etwa bei voller Festplatte, meldet der Dienst Ereignis 1307 und versucht es alle 30 Sekunden erneut. Sobald es klappt, folgt Ereignis 1311. Läuft die Festplatte im Betrieb voll, hält er Daten zurück (1306); was er verwerfen muss (1308), steht danach als Lücke in der Zeitleiste.
+
 ## Optionaler Paketmitschnitt
 
 Der Paketmitschnitt ist standardmäßig aus (`Enabled: false`). Er braucht Npcap, das der Benutzer selbst installiert; Npcap ist nicht Open Source und wird nicht mitgeliefert. Fehlt Npcap, warnt der Dienst, und alles andere läuft weiter.

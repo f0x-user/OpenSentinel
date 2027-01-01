@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: Phase 7. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Stand: Phase 8. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
 
 ## Schützenswert
 
@@ -47,3 +47,5 @@ Stand: Phase 7. Wird mit jeder Phase ergänzt. Umsetzungsstand der Maßnahmen: [
 | T23 | Programm bestätigt Warnungen, damit sie nicht auffallen | Bestätigen löscht nichts, gilt nur bis zur gesehenen Stufe und steht im Ereignisprotokoll (1604). **Restrisiko:** Die Warnung gilt als gesehen, obwohl der Benutzer sie nicht kennt |
 | T24 | Flut von Bestätigungen oder falschen Nachrichten füllt das Protokoll oder hält die Überwachung auf | höchstens 5 Bestätigungen je Durchlauf, jede nur einmal protokolliert, Abweisungen höchstens einmal je Minute |
 | T25 | Ein Programm erzeugt Massen an Ereignissen, damit seine Spuren wegen der Größengrenze gelöscht werden | Verdrängtes geht zuerst ins komprimierte Archiv, jeder Verlust steht mit Zeitraum in der Zeitleiste, offene Warnungen ab Hoch bleiben. **Restrisiko:** Bei sehr langer Flut werden auch die ältesten Archive gelöscht |
+| T26 | Ein Programm lastet alle Kerne aus, damit Ereignisse verloren gehen | Dienst eine Prioritätsstufe über normal, Verluste stehen als Lücke. **Restrisiko:** Programme können ihre eigene Priorität ebenso erhöhen |
+| T27 | Uhr wird zurückgestellt, damit Speichern oder Auswertung ruhen | Fristen gelten auch nach einem Uhrsprung als erreicht, Ereigniszeiten folgen der Systemuhr. Die Uhr stellen können nur Administratoren und Windows-Dienste |
