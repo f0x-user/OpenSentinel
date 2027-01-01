@@ -25,6 +25,8 @@ public sealed class ProcessMonitorEtwTests : IDisposable
         using (var host = _environment.BuildHost())
         {
             await StartAsync(host);
+            using var own = Process.GetCurrentProcess();
+            Assert.Equal(ProcessPriorityClass.AboveNormal, own.PriorityClass);
             await RunTestProgramAsync(100);
             await StopAsync(host);
         }

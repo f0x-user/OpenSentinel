@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Data.Common;
+using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
@@ -56,6 +58,7 @@ internal sealed class ProcessMonitor(
             return;
         }
 
+        RaisePriority();
         var opener = new StoreOpener(
             () => DataDirectory.Prepare(options.Value.DataDirectory),
             directory => new ProcessStore(directory, options.Value, TimeProvider.System),
@@ -87,6 +90,23 @@ internal sealed class ProcessMonitor(
         finally
         {
             (recorder is null ? store : recorder.Store)?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Eine Stufe über normal: Sind alle Kerne ausgelastet, käme die Verarbeitung sonst nicht hinterher und Ereignisse
+    /// gingen verloren, gerade wenn ein Programm viel auf einmal tut. Betrifft nur den eigenen Prozess.
+    /// </summary>
+    private static void RaisePriority()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            process.PriorityClass = ProcessPriorityClass.AboveNormal;
+        }
+        catch (Win32Exception)
+        {
+            // Dann mit normaler Priorität; Verluste stehen ohnehin als Lücke im Verlauf.
         }
     }
 

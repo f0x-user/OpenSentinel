@@ -15,15 +15,15 @@ internal sealed record Acknowledgement(Guid Id, RiskLevel Seen, TaskCompletionSo
 /// <summary>Übergabe von der Datei-, Registry-, Netzwerk-, Modul- und WMI-Überwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
 internal sealed class ActivityBuffer
 {
-    private bool _storageFailed;
-
     private const int Capacity = 300_000;
 
     /// <summary>
     /// Darüber wartet die Verarbeitung nicht mehr auf verspätete Prozessstarts. Sonst begrenzte allein die Wartezeit
     /// den Durchsatz: Was in 3 s anfällt, passte bei sehr hoher Last nicht mehr in den Puffer.
     /// </summary>
-    public const int HighWater = 100_000;
+    public const int HighWater = 200_000;
+
+    private bool _storageFailed;
 
     public Channel<FileAccessRecord> Files { get; } = Channel.CreateBounded<FileAccessRecord>(Capacity);
 
