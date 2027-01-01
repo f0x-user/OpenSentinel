@@ -14,6 +14,13 @@ public sealed partial class ProcessStore
 {
     private const int DeleteBatch = 2000;
     private const long MaxReserve = 64 * 1024 * 1024;
+
+    // Anteil der Größengrenze, den der Paketmitschnitt behalten darf. Ohne ihn bliebe an der Grenze kein Paket übrig.
+    private const int PacketShare = 10;
+    // Gemessen mit allen Indizes: Pakete 140 (IPv4) bis 240 Byte (IPv6), Flüsse 180 bis 280 Byte.
+    private const long PacketRowBytes = 200;
+    private const long FlowRowBytes = 300;
+
     private const int VacuumPages = 1024;
     private const long MaxWalBytes = 4 * 1024 * 1024;
     private static readonly TimeSpan RetentionInterval = TimeSpan.FromHours(1);
@@ -162,10 +169,11 @@ public sealed partial class ProcessStore
 
         LimitArchives();
         var onlyProtectedLeft = false;
+        var packetsOverShare = true;
         do
         {
             var evict = !onlyProtectedLeft && UsedBytes() > _maxBytes - _archive.Bytes - reserve;
-            onlyProtectedLeft |= evict && !EvictOldest();
+            onlyProtectedLeft |= evict && !EvictOldest(ref packetsOverShare);
             LimitArchives();
             // Nach Seiten gerechnet: Die Datei selbst schrumpft erst mit dem nächsten Übertragen des Schreibprotokolls.
             var excess = (Scalar("PRAGMA page_count") * Scalar("PRAGMA page_size")) + _archive.Bytes - (_maxBytes - (reserve * 2 / 3));
@@ -218,17 +226,19 @@ public sealed partial class ProcessStore
         return Scalar("PRAGMA freelist_count") < free;
     }
 
-    // Zuerst der Paketmitschnitt, dann Ereignisse und beendete Prozesse nach Alter, zuletzt Lücken. Laufende Prozesse,
-    // Warnungen und Lernstand bleiben.
-    private bool EvictOldest()
+    // Zuerst der Paketmitschnitt, soweit er über seinem Anteil liegt, dann Ereignisse und beendete Prozesse nach Alter,
+    // danach der Rest des Mitschnitts, zuletzt Lücken. Laufende Prozesse, Warnungen und Lernstand bleiben.
+    private bool EvictOldest(ref bool packetsOverShare)
     {
-        foreach (var table in Packets)
+        if (packetsOverShare)
         {
-            if (Oldest(table) is { } time)
-            {
-                Evict(table, time, archive: false);
-                return true;
-            }
+            var (packets, flows) = PacketBytes();
+            packetsOverShare = packets + flows > _maxBytes / PacketShare;
+        }
+
+        if (packetsOverShare && EvictPackets())
+        {
+            return true;
         }
 
         var (oldest, first) = Events.Select(table => (table, Time: Oldest(table))).MinBy(entry => entry.Time ?? long.MaxValue);
@@ -238,12 +248,36 @@ public sealed partial class ProcessStore
             return true;
         }
 
+        if (EvictPackets())
+        {
+            return true;
+        }
+
         // Der Vermerk über den Verlust ist selbst eine Lücke und darf nicht wieder gelöscht werden.
         return Execute(
             $"DELETE FROM monitoring_gaps WHERE id IN (SELECT id FROM monitoring_gaps WHERE kind NOT IN ({(int)GapKind.DataArchived}, {(int)GapKind.DataDeleted}) ORDER BY time LIMIT $limit)",
             ("$limit", DeleteBatch)) is > 0 and var deleted
             && NoteLoss(GapKind.DataDeleted, GapSource.Process, DeletedText, deleted, null, null, null);
     }
+
+    // Aus der größeren Tabelle: Flüsse sind klein und reichen weit zurück. Nach Alter wichen sie immer vor den Paketen,
+    // ohne nennenswert Platz zu schaffen.
+    private bool EvictPackets()
+    {
+        var (packets, flows) = PacketBytes();
+        var table = Packets[packets >= flows ? 0 : 1];
+        if (Oldest(table) is not { } start)
+        {
+            return false;
+        }
+
+        Evict(table, start, archive: false);
+        return true;
+    }
+
+    // Geschätzt: Den genauen Platz je Tabelle liefert SQLite nur mit einer Zusatzfunktion, die hier fehlt.
+    private (long Packets, long Flows) PacketBytes() =>
+        (Scalar("SELECT COUNT(*) FROM packets") * PacketRowBytes, Scalar("SELECT COUNT(*) FROM packet_flows") * FlowRowBytes);
 
     private long? Oldest(Aged table, SqliteTransaction? transaction = null)
     {

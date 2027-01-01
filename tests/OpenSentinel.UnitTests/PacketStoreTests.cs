@@ -83,7 +83,7 @@ public sealed class PacketStoreTests : IDisposable
     }
 
     [Fact]
-    public void Size_limit_removes_packets_before_anything_else()
+    public void Size_limit_removes_packets_above_their_share_before_anything_else()
     {
         const long limit = 2 * 1024 * 1024;
         using var store = new ProcessStore(_temp.Path, limit, 100_000, TimeProvider.System);
@@ -106,6 +106,36 @@ public sealed class PacketStoreTests : IDisposable
         Assert.Single(store.ReadProcesses());
         Assert.Single(store.ReadDnsQueries());
         Assert.NotEmpty(store.ReadPackets());
+    }
+
+    [Fact]
+    public void Full_database_keeps_packets_and_flows_within_their_share()
+    {
+        const long limit = 20 * 1024 * 1024;
+        const int perBatch = 500;
+        using var store = new ProcessStore(_temp.Path, limit, 100_000, new FixedTime(Now));
+        for (var batch = 0; batch < 120; batch++)
+        {
+            var time = Now.AddMinutes(batch - 120);
+            store.Save(
+                [],
+                [],
+                dns: [.. Enumerable.Range(0, perBatch).Select(i => new DnsQuery(1, time, time, $"{batch}-{i}." + new string('x', 200), 1, 0, AttributionQuality.Exact, "", 1))],
+                packets: [.. Enumerable.Range(0, perBatch).Select(i => Packet(time, i))],
+                packetFlows: [.. Enumerable.Range(0, 20).Select(i => Flow(time, i))]);
+        }
+
+        // Ältere Ereignisse sind gewichen, der Mitschnitt behält die neuesten Einträge bis zu seinem Anteil.
+        Assert.Contains(store.ReadGaps(), gap => gap.Kind == GapKind.DataArchived);
+        var packets = store.ReadPackets();
+        var flows = store.ReadPacketFlows();
+        Assert.Equal(Now.AddMinutes(-1), packets[^1].TimeUtc);
+        // Flüsse sind klein und bleiben ganz, auch wenn Pakete weichen.
+        Assert.Equal(120 * 20, flows.Count);
+        Assert.InRange(packets.Count, perBatch, (119 * perBatch) - 1);
+        // Verdrängt wird nur, wenn Platz fehlt. Bis dahin darf der Anteil von einem Zehntel leicht überschritten sein.
+        Assert.InRange((packets.Count * 200L) + (flows.Count * 300L), limit / 20, limit / 8);
+        Assert.Contains(store.ReadDnsQueries(), query => query.Name.StartsWith("119-", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -157,8 +187,8 @@ public sealed class PacketStoreTests : IDisposable
     private static PacketRecord Packet(DateTime time, int localPort = 1000) =>
         new(time, ConnectionDirection.Outbound, 6, "10.0.0.1", localPort, "10.0.0.9", 443, 60, TcpControl.Ack, "");
 
-    private static PacketFlow Flow(DateTime minute) =>
-        new(minute, 6, "10.0.0.1", 1000, "10.0.0.9", 443, 1, 2, 3, 4, 5, 6, 7, null, null, null);
+    private static PacketFlow Flow(DateTime minute, int localPort = 1000) =>
+        new(minute, 6, "10.0.0.1", localPort, "10.0.0.9", 443, 1, 2, 3, 4, 5, 6, 7, null, null, null);
 
     private static NetworkConnection Connection(int processId, DateTime created, DateTime first, DateTime last) => new(
         processId, created, first, NetworkProtocol.Tcp, "10.0.0.1", 1000, "10.0.0.9", 443, AttributionQuality.Exact,
