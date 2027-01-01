@@ -13,8 +13,12 @@ namespace OpenSentinel.Analysis;
 internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
 {
     public const int MaxStates = 2000;
+    public const int MaxDestinationSteps = 20;
     public const string OneDestination = "reason.program.destination";
     public const string ManyDestinations = "reason.program.destinations";
+
+    // So viele der frühesten Ziele lassen sich nicht verdrängen.
+    private const int KeptDestinations = 10;
 
     private static readonly TimeSpan ReportInterval = TimeSpan.FromHours(1);
 
@@ -71,7 +75,7 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
 
     // Ziele zählen gekürzt: Wechselnde Servernamen sind kein neues Merkmal.
     private static (IndicatorKind?, string?) Feature(AlertStep step) =>
-        (step.Indicator, step.Target is { } target ? DestinationName.Shorten(target) : null);
+        (step.Indicator, step.Target is { } target ? DestinationName.ShortenOrAddress(target) : null);
 
     private static Alert Merge(Alert current, Alert next, bool repeated)
     {
@@ -88,10 +92,14 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
                     steps[index] = step with { TimeUtc = known.TimeUtc };
                 }
             }
-            else if (steps.Count(known => known.Indicator == step.Indicator) >= AlertLedger.MaxStepsPerIndicator)
+            else if (step.Indicator == IndicatorKind.NewDestination
+                && steps.Count(known => known.Indicator == step.Indicator) >= MaxDestinationSteps)
             {
-                // Sonst könnten wenige kleine Übertragungen die Plätze besetzen und eine spätere große verbergen.
-                var weakest = steps.Where(known => known.Indicator == step.Indicator).MinBy(known => known.Bytes ?? 0)!;
+                // Sonst könnten viele kleine Übertragungen die Plätze besetzen und eine spätere große verbergen.
+                var weakest = steps.Where(known => known.Indicator == step.Indicator)
+                    .OrderBy(known => known.TimeUtc)
+                    .Skip(KeptDestinations)
+                    .MinBy(known => known.Bytes ?? 0)!;
                 if ((step.Bytes ?? 0) > (weakest.Bytes ?? 0))
                 {
                     steps[steps.IndexOf(weakest)] = step;

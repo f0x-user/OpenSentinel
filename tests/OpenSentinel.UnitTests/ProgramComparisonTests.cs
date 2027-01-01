@@ -93,6 +93,7 @@ public class ProgramComparisonTests
     [InlineData("b.westeurope.cloudapp.azure.com", "b.westeurope.cloudapp.azure.com")]
     [InlineData("a-x1.westeurope-01.azurewebsites.net", "a-x1.westeurope-01.azurewebsites.net")]
     [InlineData("a.eu.ngrok.io", "a.eu.ngrok.io")]
+    [InlineData("kunde.s3.eu-central-1.amazonaws.com", "kunde.s3.eu-central-1.amazonaws.com")]
     [InlineData("93.184.216.34", DestinationName.Unnamed)]
     [InlineData("2606:2800:220:1::1", DestinationName.Unnamed)]
     public void Ziele_werden_gekuerzt(string target, string expected) => Assert.Equal(expected, DestinationName.Shorten(target));
@@ -503,7 +504,7 @@ public class ProgramComparisonTests
 
         var alert = Level(scenario, RiskLevel.Medium);
 
-        Assert.Equal([K.ManyPersonalFiles, .. Enumerable.Repeat(K.NewDestination, 5)], Scenario.Indicators(alert));
+        Assert.Equal([K.ManyPersonalFiles, .. Enumerable.Repeat(K.NewDestination, ProgramLedger.MaxDestinationSteps)], Scenario.Indicators(alert));
     }
 
     [Fact]
@@ -524,7 +525,10 @@ public class ProgramComparisonTests
         Assert.Equal(flood.Id, alert.Id);
         Assert.DoesNotContain(flood.Steps, step => step.Target == "abfluss.invalid");
         Assert.Contains(alert.Steps, step => step.Target == "abfluss.invalid");
-        Assert.Equal(5, alert.Steps.Count(step => step.Indicator == K.NewDestination));
+        Assert.Equal(ProgramLedger.MaxDestinationSteps, alert.Steps.Count(step => step.Indicator == K.NewDestination));
+        Assert.Subset(
+            alert.Steps.Select(step => step.Target).ToHashSet(),
+            flood.Steps.Where(step => step.Target is not null).OrderBy(step => step.TimeUtc).Take(10).Select(step => step.Target).ToHashSet());
         Assert.Contains("an 41 neue Ziele, darunter: abfluss.invalid", Reason(alert), StringComparison.Ordinal);
     }
 

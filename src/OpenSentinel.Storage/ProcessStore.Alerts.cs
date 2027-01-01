@@ -230,7 +230,7 @@ public sealed partial class ProcessStore
 
         static HashSet<(IndicatorKind, string?)> Features(IEnumerable<AlertStep> steps) =>
             [.. steps.Where(step => step.Indicator is not null)
-                .Select(step => (step.Indicator!.Value, step.Target is { } target ? DestinationName.Shorten(target) : null))];
+                .Select(step => (step.Indicator!.Value, step.Target is { } target ? DestinationName.ShortenOrAddress(target) : null))];
     }
 
     /// <summary>

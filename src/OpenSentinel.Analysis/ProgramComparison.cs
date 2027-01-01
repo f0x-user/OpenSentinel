@@ -543,7 +543,7 @@ internal sealed class ProgramComparison(
                 facts.Personal.Min(read => read.Read.Attribution), Finding.Examples(files), files.Length);
         }
 
-        foreach (var destination in destinations.Take(AlertLedger.MaxStepsPerIndicator))
+        foreach (var destination in destinations.Take(ProgramLedger.MaxDestinationSteps))
         {
             Add(
                 IndicatorKind.NewDestination, destination.Process, destination.Traffic[0].FromUtc,

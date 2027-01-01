@@ -168,11 +168,12 @@ public sealed class HistoryReaderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("cdn2.anbieter.example", false)]
-    [InlineData("abfluss.invalid", true)]
-    public void A_new_destination_reopens_an_acknowledged_alert_without_more_points(string target, bool reopened)
+    [InlineData("cdn1.anbieter.example", "cdn2.anbieter.example", false)]
+    [InlineData("cdn1.anbieter.example", "abfluss.invalid", true)]
+    [InlineData("93.184.216.34", "93.184.216.35", true)]
+    public void A_new_destination_reopens_an_acknowledged_alert_without_more_points(string known, string target, bool reopened)
     {
-        var alert = Alert(RiskLevel.Medium) with { Steps = [Step("cdn1.anbieter.example")] };
+        var alert = Alert(RiskLevel.Medium) with { Steps = [Step(known)] };
         _store.Save([], [], alerts: [alert]);
         _store.Acknowledge(alert.Id, RiskLevel.Medium, Now);
 

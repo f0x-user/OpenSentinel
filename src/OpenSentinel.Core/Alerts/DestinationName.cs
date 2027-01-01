@@ -18,7 +18,7 @@ public static class DestinationName
 
     // Hier kann zwischen Kunde und Anbieter noch eine Region stehen: Nur der volle Name unterscheidet die Kunden.
     private static readonly string[] RegionalHosts =
-        ["azureedge.net", "azurewebsites.net", "cloudapp.azure.com", "ngrok.app", "ngrok.io"];
+        ["amazonaws.com", "azureedge.net", "azurewebsites.net", "cloudapp.azure.com", "ngrok.app", "ngrok.io", "web.core.windows.net"];
 
     private static readonly HashSet<string> SecondLevel = new(StringComparer.Ordinal)
     {
@@ -50,6 +50,12 @@ public static class DestinationName
             : labels.Length >= 3 && labels[^1].Length == 2 && SecondLevel.Contains(labels[^2]) ? 3 : 2;
         return labels.Length <= count ? name : string.Join('.', labels[^count..]);
     }
+
+    /// <summary>
+    /// Wie <see cref="Shorten"/>, aber Adressen ohne Namen bleiben einzeln: Nach einer Bestätigung muss auch eine
+    /// weitere Adresse auffallen.
+    /// </summary>
+    public static string ShortenOrAddress(string target) => Shorten(target) is var name && name != Unnamed ? name : target;
 
     private static bool IsBelow(string name, string host) =>
         name.Length > host.Length && name[^(host.Length + 1)] == '.' && name.EndsWith(host, StringComparison.Ordinal);
