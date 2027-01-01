@@ -143,7 +143,7 @@ public sealed partial class ProcessStore
 
     /// <summary>
     /// Merkt eine Warnung als gesehen vor, wenn ihre Stufe nicht höher ist als <paramref name="seen"/>. Der erste
-    /// Zeitpunkt bleibt. Steigt die Stufe später oder kommt ein Merkmal hinzu (mehr Punkte), gilt sie wieder als offen.
+    /// Zeitpunkt bleibt. Steigt die Stufe später oder kommt ein Merkmal oder ein neues Ziel hinzu, gilt sie wieder als offen.
     /// </summary>
     public AcknowledgeResult Acknowledge(Guid id, RiskLevel seen, DateTime nowUtc)
     {
@@ -173,10 +173,11 @@ public sealed partial class ProcessStore
                     confidence = excluded.confidence, score = excluded.score, title = excluded.title, pid = excluded.pid,
                     process_created = excluded.process_created, program = excluded.program, reason = excluded.reason,
                     occurrences = excluded.occurrences, details = excluded.details,
-                    acknowledged = CASE WHEN excluded.level > level OR excluded.score > score THEN NULL ELSE acknowledged END
+                    acknowledged = CASE WHEN $reopen OR excluded.level > level OR excluded.score > score THEN NULL ELSE acknowledged END
                 """,
                 transaction,
                 ("$id", alert.Id.ToString()),
+                ("$reopen", HasNewFeature(alert, transaction)),
                 ("$created", alert.CreatedUtc.ToFileTimeUtc()),
                 ("$first", alert.FirstUtc.ToFileTimeUtc()),
                 ("$last", alert.LastUtc.ToFileTimeUtc()),
@@ -214,6 +215,22 @@ public sealed partial class ProcessStore
         {
             LimitAlerts(transaction);
         }
+    }
+
+    // Ob eine bestätigte Warnung etwas zeigt, das beim letzten Speichern noch nicht darin stand. Die Punkte allein
+    // verraten es nicht: Ein weiteres Ziel derselben Art ändert sie nicht.
+    private bool HasNewFeature(Alert alert, SqliteTransaction transaction)
+    {
+        using var command = Command(
+            "SELECT details FROM alerts WHERE id = $id AND acknowledged IS NOT NULL", transaction, ("$id", alert.Id.ToString()));
+        // Ohne gespeicherte Zeitleiste ist kein Vergleich möglich.
+        return command.ExecuteScalar() is { } stored
+            && Deserialize(stored).Steps is { Count: > 0 } known
+            && !Features(alert.Steps).IsSubsetOf(Features(known));
+
+        static HashSet<(IndicatorKind, string?)> Features(IEnumerable<AlertStep> steps) =>
+            [.. steps.Where(step => step.Indicator is not null)
+                .Select(step => (step.Indicator!.Value, step.Target is { } target ? DestinationName.Shorten(target) : null))];
     }
 
     /// <summary>
@@ -368,7 +385,7 @@ public sealed partial class ProcessStore
     {
         Program = Shorten(step.Program, text),
         Text = step.Text.Shorten(Math.Max(text, 256)),
-        Target = step.Target is null ? null : Shorten(step.Target, text),
+        Target = step.Target is null ? null : Shorten(step.Target, Math.Max(text, 256)),
         Files = [.. step.Files.Take(files).Select(file => Shorten(file, text))],
     };
 

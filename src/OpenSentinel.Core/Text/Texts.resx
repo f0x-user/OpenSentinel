@@ -235,6 +235,7 @@
   <data name="reason.program.credentials"><value>Nach einem Update greift es erstmals auf Zugangsdaten zu, die ihm nicht gehören.</value></data>
   <data name="reason.program.files"><value>Nach einem Update liest es erstmals viele persönliche Dateien.</value></data>
   <data name="reason.program.destination"><value>Nach einem Update sendet es erstmals an ein neues Ziel: {0}.</value></data>
+  <data name="reason.program.destinations"><value>Nach einem Update sendet es erstmals an {0} neue Ziele, darunter: {1}.</value></data>
   <data name="reason.program.compared"><value>Verglichen wurde mit dem gemerkten Verhalten desselben Programms vor dem Update.</value></data>
   <data name="reason.program.noComparison"><value>Das Programm liest erstmals diese Computerdaten: {0}. Ein Vergleich ist nicht möglich, weil kein Update mit ausreichender Vorgeschichte bekannt ist.</value></data>
   <data name="export.title"><value>OpenSentinel – Export</value></data>

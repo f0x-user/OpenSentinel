@@ -362,9 +362,11 @@ internal sealed class ProgramComparison(
 
             if (rated.Destinations.Count > 0)
             {
-                reason.Add(LocalText.Of(
-                    "reason.program.destination",
-                    LocalText.List(rated.Destinations.Take(AlertLedger.MaxStepsPerIndicator).Select(destination => LocalText.Literal(destination.Target)))));
+                var names = LocalText.List(
+                    rated.Destinations.Take(AlertLedger.MaxStepsPerIndicator).Select(destination => LocalText.Literal(destination.Target)));
+                reason.Add(rated.Destinations.Count == 1
+                    ? LocalText.Of(ProgramLedger.OneDestination, names)
+                    : LocalText.Of(ProgramLedger.ManyDestinations, LocalText.Number(rated.Destinations.Count), names));
             }
 
             reason.Add(LocalText.Of("reason.program.compared"));
@@ -482,7 +484,7 @@ internal sealed class ProgramComparison(
             BaselineKind.ProgramPersonalFiles, "", many.TimeUtc, facts.Personal.Max(read => read.Read.LastUtc));
 
         var destinations = new List<Destination>();
-        foreach (var group in facts.Traffic.GroupBy(entry => ProgramPath.Destination(entry.Traffic.Target)))
+        foreach (var group in facts.Traffic.GroupBy(entry => DestinationName.Shorten(entry.Traffic.Target)))
         {
             var first = Memory.RecordDestination(program, group.Key, group.First().Traffic.FromUtc);
             Memory.RecordDestination(program, group.Key, group.Max(entry => entry.Traffic.ToUtc));
@@ -495,7 +497,8 @@ internal sealed class ProgramComparison(
             }
         }
 
-        return new Rated(kinds, credentials, files, destinations);
+        // Die Warnung zeigt nur wenige: Die größte Übertragung soll nicht hinter vielen kleinen verschwinden.
+        return new Rated(kinds, credentials, files, [.. destinations.OrderByDescending(destination => destination.Traffic.Sum(fact => fact.Sent))]);
     }
 
     private static List<Evidence> Steps(Observed facts, IReadOnlyList<Destination> destinations)

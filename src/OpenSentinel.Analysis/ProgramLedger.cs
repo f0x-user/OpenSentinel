@@ -13,6 +13,8 @@ namespace OpenSentinel.Analysis;
 internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
 {
     public const int MaxStates = 2000;
+    public const string OneDestination = "reason.program.destination";
+    public const string ManyDestinations = "reason.program.destinations";
 
     private static readonly TimeSpan ReportInterval = TimeSpan.FromHours(1);
 
@@ -69,7 +71,7 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
 
     // Ziele zählen gekürzt: Wechselnde Servernamen sind kein neues Merkmal.
     private static (IndicatorKind?, string?) Feature(AlertStep step) =>
-        (step.Indicator, step.Target is { } target ? ProgramPath.Destination(target) : null);
+        (step.Indicator, step.Target is { } target ? DestinationName.Shorten(target) : null);
 
     private static Alert Merge(Alert current, Alert next, bool repeated)
     {
@@ -86,8 +88,16 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
                     steps[index] = step with { TimeUtc = known.TimeUtc };
                 }
             }
-            else if (steps.Count < AlertLedger.MaxSteps
-                && steps.Count(known => known.Indicator == step.Indicator) < AlertLedger.MaxStepsPerIndicator)
+            else if (steps.Count(known => known.Indicator == step.Indicator) >= AlertLedger.MaxStepsPerIndicator)
+            {
+                // Sonst könnten wenige kleine Übertragungen die Plätze besetzen und eine spätere große verbergen.
+                var weakest = steps.Where(known => known.Indicator == step.Indicator).MinBy(known => known.Bytes ?? 0)!;
+                if ((step.Bytes ?? 0) > (weakest.Bytes ?? 0))
+                {
+                    steps[steps.IndexOf(weakest)] = step;
+                }
+            }
+            else if (steps.Count < AlertLedger.MaxSteps)
             {
                 steps.Add(step);
             }
@@ -121,7 +131,13 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
         {
             foreach (var part in next.Reason.Parts())
             {
-                var index = parts.FindIndex(known => known.Value == part.Value);
+                var index = parts.FindIndex(known => known.Value == part.Value || (Destinations(known) > 0 && Destinations(part) > 0));
+                // Die Anzahl der Ziele sinkt nicht, wenn frühere das Fenster verlassen.
+                if (index >= 0 && Destinations(part) < Destinations(parts[index]))
+                {
+                    continue;
+                }
+
                 if (index >= 0)
                 {
                     parts[index] = part;
@@ -144,6 +160,14 @@ internal sealed class ProgramLedger(Func<Guid, Alert?>? stored)
 
         return LocalText.Sentences(parts);
     }
+
+    // Wie viele Ziele ein Satz nennt; 0 bei anderen Sätzen.
+    private static long Destinations(LocalText part) => part.Value switch
+    {
+        OneDestination => 1,
+        ManyDestinations when part.Items is [var count, ..] => count.NumberValue,
+        _ => 0,
+    };
 
     private Alert Emit(State state, DateTime nowUtc)
     {

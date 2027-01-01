@@ -3,14 +3,11 @@ using System.Text;
 namespace OpenSentinel.Analysis;
 
 /// <summary>
-/// Kennung eines Programms über Updates hinweg und gekürzte Ziele. Die Eingaben stammen von fremden Programmen;
+/// Kennung eines Programms über Updates hinweg. Die Eingaben stammen von fremden Programmen;
 /// deshalb ohne reguläre Ausdrücke und in linearer Zeit.
 /// </summary>
 internal static class ProgramPath
 {
-    /// <summary>Ziel für alle Verbindungen ohne Namen; kann kein Hostname sein.</summary>
-    public const string Unnamed = "?";
-
     private static readonly string[] ProgramExtensions = [".exe", ".dll", ".asar", ".jar", ".node"];
 
     // Ordner im Benutzerprofil, die sich viele Programme teilen.
@@ -18,19 +15,6 @@ internal static class ProgramPath
     {
         "", "downloads", "desktop", "documents", "appdata", @"appdata\local", @"appdata\locallow", @"appdata\roaming",
         @"appdata\local\programs", "onedrive", @"onedrive\desktop", @"onedrive\documents",
-    };
-
-    // Anbieter, bei denen jeder Kunde eine eigene Unterdomain hat: Erst sie bestimmt das Ziel.
-    private static readonly string[] SharedHosts =
-    [
-        "azureedge.net", "azurewebsites.net", "blob.core.windows.net", "cloudapp.azure.com", "cloudfront.net", "duckdns.org",
-        "firebaseapp.com", "github.io", "gitlab.io", "herokuapp.com", "netlify.app", "ngrok-free.app", "ngrok.app", "ngrok.io",
-        "onrender.com", "pages.dev", "trycloudflare.com", "vercel.app", "web.app", "workers.dev",
-    ];
-
-    private static readonly HashSet<string> SecondLevel = new(StringComparer.Ordinal)
-    {
-        "co", "com", "org", "net", "gov", "ac", "edu", "or", "ne", "go", "mil",
     };
 
     /// <summary>Pfad klein geschrieben; in Ordnernamen ist jede Versionsnummer durch <c>*</c> ersetzt.</summary>
@@ -126,27 +110,6 @@ internal static class ProgramPath
         var profile = rest[Users.Length..];
         var separator = profile.IndexOf('\\');
         return SharedInProfile.Contains(separator < 0 ? "" : profile[(separator + 1)..].ToString());
-    }
-
-    /// <summary>
-    /// Die letzten zwei Namensteile, bei Länderendungen wie <c>co.uk</c> drei, bei geteilten Anbietern einer mehr als
-    /// deren Domain; Adressen ohne Namen ergeben
-    /// <see cref="Unnamed"/>.
-    /// </summary>
-    public static string Destination(string target)
-    {
-        var name = target.TrimEnd('.').ToLowerInvariant();
-        // Ohne System.Net: Ein Hostname hat keinen Doppelpunkt (IPv6) und besteht nicht nur aus Ziffern und Punkten (IPv4).
-        if (name.Length == 0 || name.Contains(':') || name.All(character => character == '.' || char.IsAsciiDigit(character)))
-        {
-            return Unnamed;
-        }
-
-        var labels = name.Split('.');
-        var host = Array.Find(SharedHosts, host => name.EndsWith(host, StringComparison.Ordinal)
-            && name.Length > host.Length && name[^(host.Length + 1)] == '.');
-        var count = host is not null ? host.Count(character => character == '.') + 2 : labels.Length >= 3 && labels[^1].Length == 2 && SecondLevel.Contains(labels[^2]) ? 3 : 2;
-        return labels.Length <= count ? name : string.Join('.', labels[^count..]);
     }
 
     private static int Digits(string text, int start)

@@ -235,6 +235,7 @@
   <data name="reason.program.credentials"><value>After an update it accesses credentials that do not belong to it for the first time.</value></data>
   <data name="reason.program.files"><value>After an update it reads many personal files for the first time.</value></data>
   <data name="reason.program.destination"><value>After an update it sends to a new destination for the first time: {0}.</value></data>
+  <data name="reason.program.destinations"><value>After an update it sends to {0} new destinations for the first time, including: {1}.</value></data>
   <data name="reason.program.compared"><value>This was compared with the remembered behaviour of the same program before the update.</value></data>
   <data name="reason.program.noComparison"><value>The program queries these computer details for the first time: {0}. No comparison is possible because no update with enough earlier history is known.</value></data>
   <data name="export.title"><value>OpenSentinel – Export</value></data>

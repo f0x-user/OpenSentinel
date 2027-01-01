@@ -89,9 +89,13 @@ public class ProgramComparisonTests
     [InlineData("github.io", "github.io")]
     [InlineData("a.notgithub.io", "notgithub.io")]
     [InlineData("localhost", "localhost")]
-    [InlineData("93.184.216.34", ProgramPath.Unnamed)]
-    [InlineData("2606:2800:220:1::1", ProgramPath.Unnamed)]
-    public void Ziele_werden_gekuerzt(string target, string expected) => Assert.Equal(expected, ProgramPath.Destination(target));
+    [InlineData("a.westeurope.cloudapp.azure.com", "a.westeurope.cloudapp.azure.com")]
+    [InlineData("b.westeurope.cloudapp.azure.com", "b.westeurope.cloudapp.azure.com")]
+    [InlineData("a-x1.westeurope-01.azurewebsites.net", "a-x1.westeurope-01.azurewebsites.net")]
+    [InlineData("a.eu.ngrok.io", "a.eu.ngrok.io")]
+    [InlineData("93.184.216.34", DestinationName.Unnamed)]
+    [InlineData("2606:2800:220:1::1", DestinationName.Unnamed)]
+    public void Ziele_werden_gekuerzt(string target, string expected) => Assert.Equal(expected, DestinationName.Shorten(target));
 
     [Fact]
     public void Computerdaten_neu_nach_Update_ist_mittel()
@@ -503,6 +507,46 @@ public class ProgramComparisonTests
     }
 
     [Fact]
+    public void Die_groesste_Uebertragung_verschwindet_nicht_hinter_vielen_kleinen()
+    {
+        var scenario = Known();
+        Update(scenario);
+        var app = Run(scenario, Updated);
+        for (var i = 0; i < 40; i++)
+        {
+            scenario.Send(app, 4 + (i * 0.1), 5000, ip: $"93.184.216.{i + 1}", host: $"ziel{i}.test{i}.example");
+        }
+
+        var flood = scenario.Single(10);
+        scenario.Send(app, 12, 9_000_000, ip: "93.184.217.1", host: "abfluss.invalid");
+        var alert = Assert.Single(scenario.Evaluate(20));
+
+        Assert.Equal(flood.Id, alert.Id);
+        Assert.DoesNotContain(flood.Steps, step => step.Target == "abfluss.invalid");
+        Assert.Contains(alert.Steps, step => step.Target == "abfluss.invalid");
+        Assert.Equal(5, alert.Steps.Count(step => step.Indicator == K.NewDestination));
+        Assert.Contains("an 41 neue Ziele, darunter: abfluss.invalid", Reason(alert), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ein_bekanntes_Ziel_bleibt_trotz_vieler_neuer_bekannt()
+    {
+        var scenario = Known(Entry(BaselineKind.ProgramDestination, "bekannt.example", 40));
+        Update(scenario);
+        var app = Run(scenario, Updated);
+        for (var i = 0; i < 40; i++)
+        {
+            scenario.Send(app, 4 + (i * 0.1), 5000, ip: $"93.184.216.{i + 1}", host: $"ziel{i}.test{i}.example");
+            scenario.Send(app, 4 + (i * 0.1), 50_000, ip: "93.184.217.1", host: "www.bekannt.example");
+        }
+
+        var alert = scenario.Single(10);
+
+        Assert.DoesNotContain(alert.Steps, step => step.Target == "www.bekannt.example");
+        Assert.Contains("an 40 neue Ziele", Reason(alert), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Nach_einem_Lesefehler_wird_ohne_neue_Aktivitaet_erneut_bewertet()
     {
         var fail = true;
@@ -555,7 +599,7 @@ public class ProgramComparisonTests
     [Fact]
     public void Adressen_ohne_Namen_sind_zusammen_ein_Ziel()
     {
-        var scenario = Known(Entry(BaselineKind.ProgramDestination, ProgramPath.Unnamed, 20));
+        var scenario = Known(Entry(BaselineKind.ProgramDestination, DestinationName.Unnamed, 20));
         Update(scenario);
         scenario.Send(Run(scenario, Updated), 3, 5000, ip: "93.184.216.99");
 

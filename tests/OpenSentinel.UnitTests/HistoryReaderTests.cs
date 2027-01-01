@@ -167,6 +167,32 @@ public sealed class HistoryReaderTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("cdn2.anbieter.example", false)]
+    [InlineData("abfluss.invalid", true)]
+    public void A_new_destination_reopens_an_acknowledged_alert_without_more_points(string target, bool reopened)
+    {
+        var alert = Alert(RiskLevel.Medium) with { Steps = [Step("cdn1.anbieter.example")] };
+        _store.Save([], [], alerts: [alert]);
+        _store.Acknowledge(alert.Id, RiskLevel.Medium, Now);
+
+        _store.Save([], [], alerts: [alert]);
+        Assert.NotNull(Acknowledged());
+
+        _store.Save([], [], alerts: [alert with { Steps = [.. alert.Steps, Step(target)] }]);
+        Assert.Equal(reopened, Acknowledged() is null);
+
+        DateTime? Acknowledged()
+        {
+            using var reader = Open();
+            return reader.ReadAlert(alert.Id)!.AcknowledgedUtc;
+        }
+
+        static AlertStep Step(string host) => new(
+            Now, StatementKind.Inference, IndicatorKind.NewDestination, 10, Key, @"C:\a.exe", LocalText.Literal("Ziel"), [], 0, host, 5000,
+            AttributionQuality.Exact);
+    }
+
     [Fact]
     public void Open_alerts_are_never_displaced_by_acknowledged_ones()
     {

@@ -127,15 +127,17 @@ internal sealed class ProgramMemory
         program, BaselineKind.ProgramUpdate, timeUtc.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), timeUtc);
 
     /// <summary>
-    /// Merkt ein Ziel. <see langword="null"/>, wenn das Programm schon zu viele Ziele hat; dann wird nicht mehr
-    /// verglichen.
+    /// Merkt ein Ziel. <see langword="null"/>, wenn das Programm schon zu viele Ziele hat und dieses nicht darunter
+    /// ist; dann zählt nur der Merker <see cref="ManyDestinations"/>.
     /// </summary>
     public DateTime? RecordDestination(string program, string target, DateTime timeUtc)
     {
         if (Find(program, BaselineKind.ProgramDestination, ManyDestinations) is not null)
         {
             Record(program, BaselineKind.ProgramDestination, ManyDestinations, timeUtc);
-            return null;
+            return Find(program, BaselineKind.ProgramDestination, target) is null
+                ? null
+                : Record(program, BaselineKind.ProgramDestination, target, timeUtc);
         }
 
         var first = Record(program, BaselineKind.ProgramDestination, target, timeUtc);
