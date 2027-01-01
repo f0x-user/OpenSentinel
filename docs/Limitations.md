@@ -143,7 +143,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen nach der Verbesserung in Phase 8 in 45 s keine Ereignisse mehr verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
 - **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
 - **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie. Von Schema 7 auf 9 stellte der Dienst eine Datenbank mit 524 MB ohne merkliche Verzögerung um.
-- **Kurzes Überschreiten** ist möglich, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
+- **Kurzes Überschreiten** um wenige Prozent ist bei großen Schreibmengen auf langsamen Rechnern oder Datenträgern möglich; der nächste Speichervorgang holt es auf. Länger dauern kann es, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
 
 ### Stabilität (Phase 8)
 
@@ -321,7 +321,7 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Zehn Minuten Mitschnitt, davon rund sechs mit Last aus dem Internet, 725 MB; danach drosselte die Gegenstelle | rund 4 % CPU, Arbeitsspeicher höchstens 296 MB und gleichbleibend, keine verlorenen Pakete |
 | Eine Minute Last aus dem lokalen Netz, 4 MB/s | rund 4 % CPU, keine verlorenen Pakete; über 2000 je Sekunde zählen wie vorgesehen nur in den Flüssen |
 | „Ethernet“ aus- und wieder eingeschaltet | je eine Lücke von 1 bis 2 s, danach wieder Pakete |
-| Energie sparen (Standby), knapp vier Minuten | Mitschnitt und Überwachung liefen von selbst weiter |
+| Ruhezustand, knapp vier Minuten | Mitschnitt und Überwachung liefen von selbst weiter |
 | Mitschnitt an der Größengrenze, 1024 MB, vor der Korrektur | **kein Paket blieb gespeichert**, rund 1,3 Millionen Einträge in elf Minuten sofort gelöscht |
 | Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
 | Rechner ohne Npcap | **nicht geprüft**, nur durch automatische Tests mit leerem Npcap-Ordner belegt |
