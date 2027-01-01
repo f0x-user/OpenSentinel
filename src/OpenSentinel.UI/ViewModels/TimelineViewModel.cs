@@ -53,8 +53,9 @@ public sealed class TimelineRow(TimelineEntry entry, TimeProvider time, Localize
 
     public string Program { get; } = entry.Program is null && entry.ProcessId is null ? "" : Format.Program(entry.Program, text);
 
-    public string ProgramPath { get; } = Format.Text(entry.Program)
-        + (entry.ProcessId is { } pid ? $" (PID {pid})" : "");
+    public string ProgramPath { get; } = entry.ProcessId is { } pid
+        ? DisplayText.ProgramWithPid(entry.Program, pid, text.Culture)
+        : Format.Text(entry.Program);
 
     public string Action { get; } = text.Render(entry.Action);
 
@@ -213,7 +214,8 @@ public sealed partial class TimelineViewModel : ObservableObject
     }
 
     private void ShowProcess() => ProcessName = _process is { } process
-        ? $"{(string.IsNullOrEmpty(_processPath) ? _text.Format("Processes.UnknownProcess", process.ProcessId) : Format.Program(_processPath, _text))} (PID {process.ProcessId})"
+        ? DisplayText.ProgramWithPid(
+            string.IsNullOrEmpty(_processPath) ? null : Format.Program(_processPath, _text), process.ProcessId, _text.Culture)
         : "";
 
     private void Build() => Rows = [.. _entries.Select(entry => new TimelineRow(entry, _time, _text))];
@@ -285,7 +287,7 @@ public sealed partial class TimelineViewModel : ObservableObject
             }
             else
             {
-                Report(() => _text.Format("Timeline.Matches", Format.Number(count, _text)));
+                Report(() => _text.Count("Timeline.Matches", count));
             }
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception, token))

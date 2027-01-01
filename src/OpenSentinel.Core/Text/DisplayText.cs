@@ -38,6 +38,15 @@ public static class DisplayText
         return clean.ToString();
     }
 
+    /// <summary>Steht anstelle des Programmpfads, wenn nur die Prozess-ID bekannt ist.</summary>
+    public static string UnnamedProgram(int processId) => string.Create(CultureInfo.InvariantCulture, $"PID {processId}");
+
+    /// <summary>Programm mit Prozess-ID, bereinigt. Ohne bekanntes Programm steht die ID nur einmal da.</summary>
+    public static string ProgramWithPid(string? program, int processId, CultureInfo culture) =>
+        string.IsNullOrEmpty(program) || program == UnnamedProgram(processId)
+            ? Texts.Format(culture, "process.unknown", processId)
+            : string.Create(CultureInfo.InvariantCulture, $"{Clean(program)} (PID {processId})");
+
     public static string Level(RiskLevel level, CultureInfo culture) =>
         Texts.Get($"level.{(Enum.IsDefined(level) ? level : RiskLevel.Critical)}", culture);
 

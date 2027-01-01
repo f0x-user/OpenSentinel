@@ -59,7 +59,7 @@ public sealed partial class ProcessRow : ObservableObject
     {
         ParentKey = summary.ParentKey;
         ImagePath = summary.ImagePath;
-        Name = summary.ImagePath is null ? text.Format("Processes.UnknownProcess", Pid) : Format.Program(summary.ImagePath, text);
+        Name = summary.ImagePath is null ? text.Format("process.unknown", Pid) : Format.Program(summary.ImagePath, text);
         Path = Format.Text(summary.ImagePath);
         Elevated = Format.Elevated(summary.IsElevated, text);
         Signature = Format.Signature(summary.Signature, text);
@@ -176,8 +176,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         }
     }
 
-    private void Summarize(ProcessesResponse response) => Summary = text.Format(
-        response.IsTruncated ? "Processes.CountTruncated" : "Processes.Count", Format.Number(response.Processes.Count, text));
+    private void Summarize(ProcessesResponse response) => Summary = text.Count(
+        response.IsTruncated ? "Processes.CountTruncated" : "Processes.Count", response.Processes.Count);
 
     private void Report(string? key)
     {

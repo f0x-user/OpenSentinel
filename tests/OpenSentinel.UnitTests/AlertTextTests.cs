@@ -66,4 +66,23 @@ public class AlertTextTests
     [Fact]
     public void Laesst_gueltige_Zeichen_stehen() =>
         Assert.Contains("ä€😀", German(Sample("ä€😀")), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("de", "Programm: PID 4001 (unbekannt)")]
+    [InlineData("en", "Program: PID 4001 (unknown)")]
+    public void Nennt_die_Prozess_ID_eines_unbekannten_Programms_nur_einmal(string language, string expected)
+    {
+        var key = new ProcessKey(4001, Scenario.T0);
+        var unnamed = DisplayText.UnnamedProgram(4001);
+        var alert = Sample("x") with
+        {
+            Process = key,
+            Program = unnamed,
+            Steps = [new(Scenario.T0, StatementKind.Observation, null, 0, key, unnamed, L("Gestartet."), [], 0, null, null, AttributionQuality.Exact)],
+        };
+
+        var lines = AlertText.Format(alert, Texts.Culture(language)!).Split('\n').Where(line => line.Contains("PID", StringComparison.Ordinal));
+
+        Assert.Equal([expected, "   " + expected], lines);
+    }
 }

@@ -81,7 +81,7 @@ public sealed class LanguageSwitchTests : IDisposable
         SwitchTo("en");
 
         Assert.Equal(("02/03/2026 08:30", "03/03/2026 08:30"), (timeline.FromText, timeline.ToText));
-        Assert.Equal("PID 4001 (unknown) (PID 4001)", timeline.ProcessName);
+        Assert.Equal("PID 4001 (unknown)", timeline.ProcessName);
         Assert.StartsWith("Alert (", timeline.Rows[0].Kind, StringComparison.Ordinal);
         Assert.Same(timeline.Rows[0], timeline.Selected);
         Assert.Equal(TimeRange.Custom, timeline.SelectedRange.Range);

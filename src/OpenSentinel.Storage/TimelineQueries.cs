@@ -233,12 +233,12 @@ internal static class TimelineQueries
         List<LocalText> parts = [];
         if (read > 0)
         {
-            parts.Add(LocalText.Of("timeline.bytesRead", LocalText.Number(read)));
+            parts.Add(LocalText.Of(read == 1 ? "timeline.bytesRead.One" : "timeline.bytesRead", LocalText.Number(read)));
         }
 
         if (written > 0)
         {
-            parts.Add(LocalText.Of("timeline.bytesWritten", LocalText.Number(written)));
+            parts.Add(LocalText.Of(written == 1 ? "timeline.bytesWritten.One" : "timeline.bytesWritten", LocalText.Number(written)));
         }
 
         return LocalText.List(parts);
@@ -263,8 +263,12 @@ internal static class TimelineQueries
         return Text(reader, 5) is { Length: > 0 } host ? $"{host} ({endpoint})" : endpoint;
     }
 
-    private static LocalText Traffic(SqliteDataReader reader) =>
-        LocalText.Of("timeline.traffic", LocalText.Number(reader.GetInt64(10)), LocalText.Number(reader.GetInt64(11)));
+    private static LocalText Traffic(SqliteDataReader reader)
+    {
+        var sent = reader.GetInt64(10);
+        return LocalText.Of(
+            sent == 1 ? "timeline.traffic.One" : "timeline.traffic", LocalText.Number(sent), LocalText.Number(reader.GetInt64(11)));
+    }
 
     private static LocalText Source(int source) =>
         Key($"source.{(Enum.IsDefined((GapSource)source) ? (GapSource)source : GapSource.Modules)}");

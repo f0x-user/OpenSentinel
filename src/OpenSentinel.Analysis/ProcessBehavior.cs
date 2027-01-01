@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -103,7 +104,7 @@ internal sealed class ProcessBehavior(ProcessKey key)
     /// <summary>Er oder ein Prozess unter ihm hat Computerdaten; dann zählen auch geschriebene Dateien sofort.</summary>
     public bool NearSystemData { get; set; }
 
-    public string Program => Info?.ImagePath ?? $"PID {Key.ProcessId}";
+    public string Program => Info?.ImagePath ?? DisplayText.UnnamedProgram(Key.ProcessId);
 
     public string Name => ProgramClassifier.ProgramName(Info?.ImagePath);
 

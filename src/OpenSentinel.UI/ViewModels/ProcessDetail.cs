@@ -53,7 +53,8 @@ public sealed record ProcessDetail(
         }
 
         return new ProcessDetail(
-            $"{Format.Program(process.ImagePath, text)} (PID {process.Key.ProcessId})",
+            DisplayText.ProgramWithPid(
+                string.IsNullOrEmpty(process.ImagePath) ? null : Format.Program(process.ImagePath, text), process.Key.ProcessId, text.Culture),
             facts,
             [.. response.Connections.Select(connection => Connection(connection, time, text))],
             [.. response.DnsQueries.Select(query => new DnsRow(

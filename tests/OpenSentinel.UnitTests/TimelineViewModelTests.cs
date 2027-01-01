@@ -182,6 +182,20 @@ public class TimelineViewModelTests
         Assert.Null(Sent.Process);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("PID 4001")]
+    public async Task Unbekanntes_Programm_nennt_die_Prozess_ID_nur_einmal(string? program)
+    {
+        var entry = SampleData.Timeline().Entries[0] with { Program = program };
+        _client.Answer = (_, _) => Task.FromResult<PipeResponse>(new TimelineResponse([entry], false));
+        _view.SetProcess(SampleData.Key(4001), null);
+
+        await _view.SearchAsync();
+
+        Assert.Equal(("PID 4001 (unbekannt)", "PID 4001 (unbekannt)"), (_view.ProcessName, _view.Rows[0].ProgramPath));
+    }
+
     [Fact]
     public async Task Fehler_werden_angezeigt()
     {

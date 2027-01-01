@@ -84,7 +84,7 @@
 
   <data name="step.documentStartedInterpreter"><value>Aus der Dokumentanwendung {0} wurde der Interpreter {1} gestartet.</value></data>
   <data name="step.documentStartedUnknown"><value>Aus der Dokumentanwendung {0} wurde ein unbekanntes Programm gestartet.</value></data>
-  <data name="step.unfamiliarStartedInterpreter"><value>Ein unbekanntes Programm hat der Interpreter {0} gestartet.</value></data>
+  <data name="step.unfamiliarStartedInterpreter"><value>Ein unbekanntes Programm hat den Interpreter {0} gestartet.</value></data>
   <data name="step.command"><value>Auffälliger Befehl: {0}.</value></data>
   <data name="command.certutil"><value>certutil mit -urlcache</value></data>
   <data name="command.encoded"><value>PowerShell mit kodiertem Befehl</value></data>
@@ -181,8 +181,11 @@
   <data name="timeline.outbound"><value>{0} ausgehend</value></data>
   <data name="timeline.inbound"><value>{0} eingehend</value></data>
   <data name="timeline.bytesRead"><value>{0} Bytes gelesen</value></data>
+  <data name="timeline.bytesRead.One"><value>{0} Byte gelesen</value></data>
   <data name="timeline.bytesWritten"><value>{0} Bytes geschrieben</value></data>
+  <data name="timeline.bytesWritten.One"><value>{0} Byte geschrieben</value></data>
   <data name="timeline.traffic"><value>{0} Bytes gesendet, {1} empfangen</value></data>
+  <data name="timeline.traffic.One"><value>{0} Byte gesendet, {1} empfangen</value></data>
 
   <data name="action.created"><value>erstellt</value></data>
   <data name="action.overwritten"><value>überschrieben</value></data>
@@ -214,7 +217,8 @@
   <data name="report.id"><value>Kennung: {0}</value></data>
   <data name="report.level"><value>Stufe: {0} ({1} Punkte)</value></data>
   <data name="report.certainty"><value>Sicherheit der Einschätzung: {0}</value></data>
-  <data name="report.program"><value>Programm: {0} (PID {1})</value></data>
+  <data name="report.program"><value>Programm: {0}</value></data>
+  <data name="process.unknown"><value>PID {0} (unbekannt)</value></data>
   <data name="report.period"><value>Zeitraum: {0} bis {1}</value></data>
   <data name="report.repeats"><value>Wiederholungen: {0}</value></data>
   <data name="report.reason"><value>Begründung: {0}</value></data>

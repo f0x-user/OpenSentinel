@@ -27,6 +27,7 @@
   <data name="Main.Running"><value>Überwachung läuft</value></data>
   <data name="Main.Stale"><value>Die Anzeige ist veraltet. Letzter Stand: {0}</value></data>
   <data name="Main.ToolTipAlerts"><value>OpenSentinel – offene Warnungen ab Hoch: {0}</value></data>
+  <data name="Main.ToolTipCritical"><value>OpenSentinel – offene kritische Warnungen: {0}</value></data>
   <data name="Main.ToolTip"><value>OpenSentinel – {0}</value></data>
 
   <data name="App.AlreadyRunningTitle"><value>OpenSentinel wurde trotzdem gestartet</value></data>
@@ -102,7 +103,9 @@
   <data name="Overview.SourceFailed"><value>ausgefallen</value></data>
   <data name="Overview.StorageOf"><value>{0} von {1}</value></data>
   <data name="Overview.Days"><value>{0} Tage</value></data>
+  <data name="Overview.Days.One"><value>{0} Tag</value></data>
   <data name="Overview.AllowedPrograms"><value>{0} Programme sind per Prüfsumme als vertraut eingetragen.</value></data>
+  <data name="Overview.AllowedPrograms.One"><value>{0} Programm ist per Prüfsumme als vertraut eingetragen.</value></data>
 
   <data name="Alerts.Title"><value>Warnungen</value></data>
   <data name="Alerts.FilterLevel"><value>Nach Stufe filtern</value></data>
@@ -124,12 +127,13 @@
   <data name="Alerts.Caveats"><value>Einschränkungen</value></data>
   <data name="Alerts.NotLoaded"><value>Noch keine Warnungen geladen.</value></data>
   <data name="Alerts.Count"><value>{0} Warnungen</value></data>
+  <data name="Alerts.Count.One"><value>{0} Warnung</value></data>
   <data name="Alerts.CountTruncated"><value>{0} Warnungen geladen; ältere sind nicht enthalten.</value></data>
+  <data name="Alerts.CountTruncated.One"><value>{0} Warnung geladen; ältere sind nicht enthalten.</value></data>
   <data name="Alerts.StatusOpen"><value>offen</value></data>
   <data name="Alerts.StatusAcknowledged"><value>bestätigt</value></data>
   <data name="Alerts.Open"><value>Offen</value></data>
   <data name="Alerts.AcknowledgedAt"><value>Als gesehen bestätigt am {0}</value></data>
-  <data name="Alerts.Program"><value>{0} (PID {1})</value></data>
   <data name="Alerts.Period"><value>{0} bis {1}</value></data>
   <data name="Alerts.Repetitions"><value>({0} Wiederholungen)</value></data>
   <data name="Alerts.Total"><value>(insgesamt {0})</value></data>
@@ -137,6 +141,7 @@
   <data name="Alerts.Locations"><value>Fundstellen</value></data>
   <data name="Alerts.Files"><value>Dateien</value></data>
   <data name="Alerts.Bytes"><value>{0} ({1} Bytes)</value></data>
+  <data name="Alerts.Bytes.One"><value>{0} ({1} Byte)</value></data>
   <data name="Alerts.Changed"><value>Die Warnung hat sich geändert. Bitte erneut ansehen.</value></data>
 
   <data name="Popup.Title"><value>OpenSentinel – Warnung</value></data>
@@ -174,8 +179,9 @@
   <data name="Processes.Registry"><value>Registry</value></data>
   <data name="Processes.RegistryAccess"><value>Registry-Zugriffe</value></data>
   <data name="Processes.Count"><value>{0} laufende Prozesse</value></data>
+  <data name="Processes.Count.One"><value>{0} laufender Prozess</value></data>
   <data name="Processes.CountTruncated"><value>{0} Prozesse; weitere sind nicht enthalten.</value></data>
-  <data name="Processes.UnknownProcess"><value>PID {0} (unbekannt)</value></data>
+  <data name="Processes.CountTruncated.One"><value>{0} Prozess; weitere sind nicht enthalten.</value></data>
   <data name="Processes.Path"><value>Pfad</value></data>
   <data name="Processes.CommandLine"><value>Kommandozeile</value></data>
   <data name="Processes.Parent"><value>Elternprozess</value></data>
@@ -242,6 +248,7 @@
   <data name="Timeline.Truncated"><value>Weitere Treffer: Zeitraum oder Filter eingrenzen.</value></data>
   <data name="Timeline.NoMatches"><value>Keine Treffer.</value></data>
   <data name="Timeline.Matches"><value>{0} Treffer</value></data>
+  <data name="Timeline.Matches.One"><value>{0} Treffer</value></data>
   <data name="Timeline.NoKind"><value>Mindestens eine Art auswählen.</value></data>
   <data name="Timeline.BadInput"><value>Bitte Datum und Uhrzeit als TT.MM.JJJJ HH:MM eingeben.</value></data>
   <data name="Timeline.BadRange"><value>Der Zeitraum ist ungültig: „Von“ muss vor „Bis“ liegen.</value></data>

@@ -135,13 +135,13 @@ public sealed partial class OverviewViewModel : ObservableObject
         StoragePercent = status.StorageLimitBytes > 0
             ? Math.Clamp(100.0 * status.StorageBytes / status.StorageLimitBytes, 0, 100)
             : 0;
-        Retention = text.Format("Overview.Days", status.RetentionDays);
+        Retention = text.Count("Overview.Days", status.RetentionDays);
         Version = Format.Text(status.ServiceVersion);
         Uptime = Format.Duration(time.GetUtcNow().UtcDateTime - status.StartedUtc, text);
         Analysis = text[status.AnalysisEnabled ? "Common.On" : "Common.Off"];
         HasAllowedPrograms = status.AllowedPrograms > 0;
         AllowedPrograms = HasAllowedPrograms
-            ? text.Format("Overview.AllowedPrograms", Format.Number(status.AllowedPrograms, text))
+            ? text.Count("Overview.AllowedPrograms", status.AllowedPrograms)
             : "";
         ShowUnreported();
     }

@@ -118,6 +118,48 @@ public partial class CatalogTests
     }
 
 
+    [Fact]
+    public void Der_Interpreter_steht_im_richtigen_Fall() => Assert.Equal(
+        "Ein unbekanntes Programm hat den Interpreter cmd.exe gestartet.",
+        Texts.Format(Texts.German, "step.unfamiliarStartedInterpreter", "cmd.exe"));
+
+    [Theory]
+    [InlineData("Alerts.Count", "1 Warnung", "2 Warnungen", "1 alert", "2 alerts")]
+    [InlineData("Alerts.CountTruncated", "1 Warnung geladen;", "2 Warnungen geladen;", "1 alert loaded;", "2 alerts loaded;")]
+    [InlineData("Overview.Days", "1 Tag", "2 Tage", "1 day", "2 days")]
+    [InlineData("Overview.AllowedPrograms", "1 Programm ist", "2 Programme sind", "1 program is", "2 programs are")]
+    [InlineData("Processes.Count", "1 laufender Prozess", "2 laufende Prozesse", "1 running process", "2 running processes")]
+    [InlineData("Processes.CountTruncated", "1 Prozess;", "2 Prozesse;", "1 process;", "2 processes;")]
+    [InlineData("Timeline.Matches", "1 Treffer", "2 Treffer", "1 match", "2 matches")]
+    public void Zaehlangaben_kennen_die_Einzahl(string key, string one, string two, string englishOne, string englishTwo)
+    {
+        var text = new Localizer();
+        Check(one, text.Count(key, 1));
+        Check(two, text.Count(key, 2));
+
+        text.Language = "en";
+        Check(englishOne, text.Count(key, 1));
+        Check(englishTwo, text.Count(key, 2));
+
+        // Nach der Zahl und den Wörtern darf nur Satzzeichen oder Leerraum folgen, sonst stünde dort noch die Mehrzahl.
+        static void Check(string expected, string actual)
+        {
+            Assert.StartsWith(expected, actual, StringComparison.Ordinal);
+            Assert.False(actual.Length > expected.Length && char.IsLetter(actual[expected.Length]), actual);
+        }
+    }
+
+    [Fact]
+    public void Jede_Einzahl_hat_ihre_Mehrzahl()
+    {
+        var keys = Texts.Entries(Texts.Languages[0]).Keys.Concat(Entries(Texts.Languages[0]).Keys).ToHashSet(StringComparer.Ordinal);
+
+        var singular = keys.Where(key => key.EndsWith(".One", StringComparison.Ordinal)).ToList();
+
+        Assert.NotEmpty(singular);
+        Assert.DoesNotContain(singular, key => !keys.Contains(key[..^".One".Length]));
+    }
+
     private static void Compare(IReadOnlyDictionary<string, string> german, IReadOnlyDictionary<string, string> other)
     {
         Assert.NotEmpty(german);

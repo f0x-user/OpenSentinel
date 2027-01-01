@@ -75,7 +75,7 @@ public sealed record AlertDetail(
             text.Render(alert.Title),
             DisplayText.Level(alert.Level, text.Culture),
             DisplayText.Certainty(alert.Confidence, text.Culture),
-            text.Format("Alerts.Program", Format.Text(alert.Program), alert.Process.ProcessId),
+            DisplayText.ProgramWithPid(alert.Program, alert.Process.ProcessId, text.Culture),
             text.Format("Alerts.Period", Format.Time(alert.FirstUtc, time, text), Format.Time(alert.LastUtc, time, text))
                 + (alert.Occurrences > 1 ? $" {text.Format("Alerts.Repetitions", alert.Occurrences)}" : ""),
             text.Render(alert.Reason),
@@ -104,11 +104,11 @@ public sealed record AlertDetail(
             Format.Time(step.TimeUtc, time, text),
             DisplayText.Statement(step.Kind, text.Culture),
             text.Render(step.Text),
-            Format.Text(step.Program) + (step.Process is { } key ? $" (PID {key.ProcessId})" : ""),
+            step.Process is { } key ? DisplayText.ProgramWithPid(step.Program, key.ProcessId, text.Culture) : Format.Text(step.Program),
             text[sources ? "Alerts.Locations" : "Alerts.Files"],
             files,
             Format.Text(step.Target),
-            step.Bytes is { } bytes ? text.Format("Alerts.Bytes", Format.Bytes(bytes, text), Format.Number(bytes, text)) : "");
+            step.Bytes is { } bytes ? text.Format(bytes == 1 ? "Alerts.Bytes.One" : "Alerts.Bytes", Format.Bytes(bytes, text), Format.Number(bytes, text)) : "");
     }
 }
 
@@ -229,7 +229,7 @@ public sealed partial class AlertsViewModel : ObservableObject
         }
 
         _all = [.. response.Alerts.Select(alert => new AlertItem(alert, time, text))];
-        Summary = text.Format(response.IsTruncated ? "Alerts.CountTruncated" : "Alerts.Count", Format.Number(_all.Count, text));
+        Summary = text.Count(response.IsTruncated ? "Alerts.CountTruncated" : "Alerts.Count", _all.Count);
         ShowUnreported();
         Fill();
     }

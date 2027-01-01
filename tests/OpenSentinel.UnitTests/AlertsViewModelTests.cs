@@ -1,6 +1,8 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
+using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UnitTests;
@@ -128,5 +130,36 @@ public class AlertsViewModelTests
             "2", [SampleData.Alert(1, RiskLevel.High, title: "a‮b", program: "C:\\x\ny.exe")], false));
 
         Assert.Equal(("a�b", "x�y.exe"), (_view.Items[0].Title, _view.Items[0].Program));
+    }
+
+    [Fact]
+    public void Unbekanntes_Programm_nennt_die_Prozess_ID_nur_einmal()
+    {
+        var details = SampleData.Details(Critical.Id);
+        var unnamed = DisplayText.UnnamedProgram(details.Alert.Process.ProcessId);
+        var response = details with
+        {
+            Alert = details.Alert with
+            {
+                Program = unnamed,
+                Steps = [details.Alert.Steps[0] with { Program = unnamed, Process = details.Alert.Process }],
+            },
+        };
+
+        var detail = AlertDetail.From(response, new FixedTime(), new Localizer());
+
+        Assert.Equal(("PID 4001 (unbekannt)", "PID 4001 (unbekannt)"), (detail.Program, detail.Steps[0].Program));
+    }
+
+    [Fact]
+    public void Ein_Byte_und_eine_Warnung_stehen_in_der_Einzahl()
+    {
+        var details = SampleData.Details(Critical.Id);
+        var response = details with { Alert = details.Alert with { Steps = [details.Alert.Steps[0] with { Bytes = 1 }] } };
+
+        _view.SetAlerts(new AlertsResponse("2", [Critical], false));
+
+        Assert.Equal("1 Warnung", _view.Summary);
+        Assert.EndsWith("(1 Byte)", AlertDetail.From(response, new FixedTime(), new Localizer()).Steps[0].Bytes, StringComparison.Ordinal);
     }
 }

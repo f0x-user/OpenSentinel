@@ -60,6 +60,9 @@ public sealed class Localizer : INotifyPropertyChanged
 
     public string Format(string key, params object[] arguments) => string.Format(Culture, this[key], arguments);
 
+    /// <summary>Eine Zählangabe; bei genau einem gilt die Kennung mit „.One“.</summary>
+    public string Count(string key, long count) => Format(count == 1 ? $"{key}.One" : key, count.ToString("N0", Culture));
+
     /// <summary>Ein Text vom Dienst, bereinigt für die Anzeige.</summary>
     public string Render(LocalText? text) => text is null ? "" : DisplayText.Clean(text.Render(Culture));
 }

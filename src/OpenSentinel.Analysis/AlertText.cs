@@ -19,7 +19,7 @@ public static class AlertText
         Line(text, Rendered(alert.Title));
         Line(text, Catalog("report.level", DisplayText.Level(alert.Level, culture), alert.Score));
         Line(text, Catalog("report.certainty", DisplayText.Certainty(alert.Confidence, culture)));
-        Line(text, Catalog("report.program", DisplayText.Clean(alert.Program), alert.Process.ProcessId));
+        Line(text, Catalog("report.program", DisplayText.ProgramWithPid(alert.Program, alert.Process.ProcessId, culture)));
         Line(text, Catalog("report.period", Time(alert.FirstUtc, culture), Time(alert.LastUtc, culture)));
         if (alert.Occurrences > 1)
         {
@@ -50,7 +50,9 @@ public static class AlertText
         string Catalog(string id, params object[] values) => Texts.Format(culture, id, values);
 
         Line(text, $"{number}. {Time(step.TimeUtc, culture)} [{DisplayText.Statement(step.Kind, culture)}] {DisplayText.Clean(step.Text.Render(culture))}");
-        var program = $"{DisplayText.Clean(step.Program)}{(step.Process is { } key ? $" (PID {key.ProcessId})" : "")}";
+        var program = step.Process is { } key
+            ? DisplayText.ProgramWithPid(step.Program, key.ProcessId, culture)
+            : DisplayText.Clean(step.Program);
         Line(text, $"   {Catalog("report.stepProgram", program)}");
         if (step.Files.Count > 0)
         {

@@ -181,8 +181,11 @@
   <data name="timeline.outbound"><value>{0} outbound</value></data>
   <data name="timeline.inbound"><value>{0} inbound</value></data>
   <data name="timeline.bytesRead"><value>{0} bytes requested to read</value></data>
+  <data name="timeline.bytesRead.One"><value>{0} byte requested to read</value></data>
   <data name="timeline.bytesWritten"><value>{0} bytes written</value></data>
+  <data name="timeline.bytesWritten.One"><value>{0} byte written</value></data>
   <data name="timeline.traffic"><value>{0} bytes sent, {1} received</value></data>
+  <data name="timeline.traffic.One"><value>{0} byte sent, {1} received</value></data>
 
   <data name="action.created"><value>created</value></data>
   <data name="action.overwritten"><value>overwritten</value></data>
@@ -214,7 +217,8 @@
   <data name="report.id"><value>ID: {0}</value></data>
   <data name="report.level"><value>Level: {0} ({1} points)</value></data>
   <data name="report.certainty"><value>Confidence of the assessment: {0}</value></data>
-  <data name="report.program"><value>Program: {0} (PID {1})</value></data>
+  <data name="report.program"><value>Program: {0}</value></data>
+  <data name="process.unknown"><value>PID {0} (unknown)</value></data>
   <data name="report.period"><value>Period: {0} to {1}</value></data>
   <data name="report.repeats"><value>Repetitions: {0}</value></data>
   <data name="report.reason"><value>Reason: {0}</value></data>

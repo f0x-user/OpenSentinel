@@ -49,6 +49,33 @@ public sealed class HistoryReaderTests : IDisposable
         Assert.Contains("„1“ → „2“", Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.Configuration).Detail.De(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Timeline_uses_the_singular_for_one_byte()
+    {
+        _store.Save(
+            [],
+            [],
+            [
+                new FileActivity(
+                    new ActivityKey(7, Key.CreatedUtc, Now, @"C:\a.txt", "", "", AttributionQuality.Exact, false),
+                    FileCategory.Document, new FileCounters { Reads = 1, BytesRead = 1, Writes = 1, BytesWritten = 1 }),
+            ],
+            [],
+            [
+                new NetworkConnection(
+                    7, Key.CreatedUtc, Now, NetworkProtocol.Tcp, "::1", 5000, "2001:db8::1", 443, AttributionQuality.Exact,
+                    ConnectionDirection.Outbound, Now, Now, null, false, 1, 2, 1, 1, null),
+            ],
+            []);
+        using var reader = Open();
+
+        var entries = reader.ReadTimeline(Request([TimelineKind.File, TimelineKind.Connection])).Entries;
+
+        Assert.Equal(
+            ["1 Byte gelesen, 1 Byte geschrieben", "1 Byte gesendet, 2 empfangen"],
+            entries.OrderBy(entry => entry.Kind).Select(entry => entry.Detail.De()));
+    }
+
     [Theory]
     [InlineData("100%", 1)]
     [InlineData("a_b", 1)]
