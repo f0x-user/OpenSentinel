@@ -34,12 +34,36 @@ jobs:
       - name: Tests
         run: dotnet test --no-build --configuration Release
 
-      - name: Dienst veröffentlichen
-        run: dotnet publish src/OpenSentinel.Service --no-build --configuration Release --output artifacts/service
-      - name: Oberfläche veröffentlichen
-        run: dotnet publish src/OpenSentinel.UI --no-build --configuration Release --output artifacts/ui
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Installer bauen
+        shell: powershell
+        run: ./scripts/Build-Installer.ps1
+      - name: Installer mit höherer Version für die Updateprüfung bauen
+        shell: powershell
+        run: ./scripts/Build-Installer.ps1 -Version 99.0.0 -Output artifacts/test
+      # Installiert, aktualisiert, repariert und entfernt OpenSentinel auf dem Runner.
+      - name: Installation und Deinstallation prüfen
+        shell: powershell
+        run: >
+          ./scripts/Test-Installer.ps1
+          -Setup (Get-Item artifacts/installer/*-setup.exe).FullName
+          -Update (Get-Item artifacts/test/*-setup.exe).FullName
+          -Logs "$env:GITHUB_WORKSPACE/artifacts/logs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: OpenSentinel-${{ github.sha }}
-          path: artifacts/
+          path: |
+            artifacts/installer/
+            artifacts/logs/*.log
           if-no-files-found: error
