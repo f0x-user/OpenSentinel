@@ -2,6 +2,7 @@ using OpenSentinel.Processes;
 
 namespace OpenSentinel.UnitTests;
 
+[Collection(TimingTests.Name)]
 public class CommandLineRedactorTests
 {
     [Theory]
@@ -141,4 +142,14 @@ public class CommandLineRedactorTests
         Assert.DoesNotContain("heim", result, StringComparison.Ordinal);
         Assert.EndsWith("--host x", result, StringComparison.Ordinal);
     }
+}
+
+/// <summary>
+/// Testklassen mit Zeitgrenzen laufen ohne andere daneben: Auf Rechnern mit wenigen Kernen misst die Uhr sonst
+/// vor allem die Wartezeit auf die übrigen Tests.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TimingTests
+{
+    public const string Name = "Zeitmessungen";
 }
