@@ -288,6 +288,10 @@ public sealed class DesignTests : IDisposable
         popup.PropertyChanged += (_, _) => host.UpdatePopup();
         popup.AddAsync([SampleData.Alert(2, RiskLevel.High)]).GetAwaiter().GetResult();
         var window = host.PopupWindow!;
+        UiThread.Pump();
+
+        // Darunter bleibt Platz für den Hinweis von Windows.
+        Assert.InRange(window.Top + window.ActualHeight, 0, SystemParameters.WorkArea.Bottom - PopupWindowBase.HintHeight);
 
         window.Close();
 

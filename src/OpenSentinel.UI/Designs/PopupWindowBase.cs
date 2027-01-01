@@ -3,10 +3,14 @@ using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UI.Designs;
 
-/// <summary>Das Popup unten rechts: Platz und Verhalten beim Schließen, gleich in allen Designs.</summary>
+/// <summary>Das Popup unten rechts über dem Hinweis von Windows: Platz und Verhalten beim Schließen, gleich in allen Designs.</summary>
 public class PopupWindowBase : Window
 {
     private const double Gap = 16;
+
+    // Unten rechts zeigt Windows den Hinweis zur selben Warnung, höchstens rund 195 hoch. Er läge sonst über dem Popup.
+    internal const double HintHeight = 200;
+
     private bool _replaced;
 
     public PopupWindowBase() => SizeChanged += (_, _) => Place();
@@ -33,6 +37,6 @@ public class PopupWindowBase : Window
     {
         var area = SystemParameters.WorkArea;
         Left = area.Right - ActualWidth - Gap;
-        Top = area.Bottom - ActualHeight - Gap;
+        Top = Math.Max(area.Top, area.Bottom - HintHeight - ActualHeight - Gap);
     }
 }
