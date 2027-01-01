@@ -276,6 +276,31 @@ public sealed class DesignTests : IDisposable
         Assert.Null(host.PopupWindow);
     });
 
+    // Verdrahtet wie in der Anwendung: Jede Änderung gleicht das Fenster ab, auch mitten im Schließen.
+    [Theory]
+    [InlineData("classic")]
+    [InlineData("modern")]
+    public void Popup_laesst_sich_ueber_das_Fenster_schliessen_und_oeffnet_sich_wieder(string design) => UiThread.Run(() =>
+    {
+        UiThread.UseTheme("Light", design);
+        var popup = new PopupViewModel(_client, new FixedTime());
+        var host = new WindowHost(CreateMain(), popup, Design.Find(design));
+        popup.PropertyChanged += (_, _) => host.UpdatePopup();
+        popup.AddAsync([SampleData.Alert(2, RiskLevel.High)]).GetAwaiter().GetResult();
+        var window = host.PopupWindow!;
+
+        window.Close();
+
+        Assert.False(popup.HasItems);
+        Assert.False(window.IsVisible);
+        Assert.Null(host.PopupWindow);
+
+        popup.AddAsync([SampleData.Alert(2, RiskLevel.High)]).GetAwaiter().GetResult();
+        Assert.True(host.PopupWindow!.IsVisible);
+        popup.LaterCommand.Execute(null);
+        Assert.Null(host.PopupWindow);
+    });
+
     [Theory]
     [InlineData("classic")]
     [InlineData("modern")]

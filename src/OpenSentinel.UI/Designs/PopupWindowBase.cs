@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows;
 using OpenSentinel.UI.ViewModels;
 
@@ -19,10 +18,11 @@ public class PopupWindowBase : Window
         Close();
     }
 
-    // Schließen über das Fenster heißt „Später“.
-    protected override void OnClosing(CancelEventArgs e)
+    // Schließen über das Fenster heißt „Später“. Erst danach, denn das Verwerfen schließt ein noch offenes Fenster
+    // selbst, und mitten im Schließen lässt WPF das nicht zu.
+    protected override void OnClosed(EventArgs e)
     {
-        base.OnClosing(e);
+        base.OnClosed(e);
         if (!_replaced && DataContext is PopupViewModel { HasItems: true } popup)
         {
             popup.Later();
