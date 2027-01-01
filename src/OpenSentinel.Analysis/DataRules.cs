@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -102,10 +103,10 @@ internal static class DataRules
             }
 
             var files = reads.Select(read => read.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var more = reads.Any(read => read.Process.PersonalOverflow > 0) ? "mindestens " : "";
+            var id = reads.Any(read => read.Process.PersonalOverflow > 0) ? "step.manyFilesAtLeast" : "step.manyFiles";
             context.Add(new Finding(
                 IndicatorKind.ManyPersonalFiles, current.Process, current.Time, reads.Max(read => read.Read.LastUtc),
-                $"Viele persönliche Dateien gelesen: {more}{files.Length}.")
+                LocalText.Of(id, LocalText.Literal($"{files.Length}")))
             {
                 Files = Finding.Examples(files),
                 FileCount = files.Length,
@@ -126,7 +127,7 @@ internal static class DataRules
         var files = reads.Select(read => read.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         context.Add(new Finding(
             IndicatorKind.CredentialAccess, reads[0].Process, reads[0].Read.FirstUtc, reads.Max(read => read.Read.LastUtc),
-            "Gespeicherte Zugangsdaten von einem Programm gelesen, dem sie nicht gehören.")
+            LocalText.Of("step.credentials"))
         {
             Files = Finding.Examples(files),
             FileCount = files.Length,
@@ -167,7 +168,7 @@ internal static class DataRules
             .Min();
         context.Add(new Finding(
             IndicatorKind.ArchiveAfterRead, first.Process, time, archives.Max(archive => archive.Archive.LastUtc),
-            "Nach dem Lesen der Dateien wurde ein Archiv geschrieben.")
+            LocalText.Of("step.archive"))
         {
             Files = Finding.Examples(archives.Select(archive => archive.Path)),
             FileCount = archives.Length,
@@ -196,7 +197,7 @@ internal static class DataRules
 
             var read = reader.ReadArchives[path];
             context.Add(new Finding(
-                IndicatorKind.ArchiveHandover, reader, read.FirstUtc, read.LastUtc, "Ein anderer Prozess hat das Archiv gelesen.")
+                IndicatorKind.ArchiveHandover, reader, read.FirstUtc, read.LastUtc, LocalText.Of("step.handover"))
             {
                 Files = [path],
                 FileCount = 1,

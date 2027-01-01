@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -9,7 +10,7 @@ internal sealed record Finding(
     ProcessBehavior Process,
     DateTime TimeUtc,
     DateTime LastUtc,
-    string Text)
+    LocalText Text)
 {
     public StatementKind Kind { get; init; } = StatementKind.Observation;
 

@@ -2,6 +2,7 @@ using System.IO;
 using System.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenSentinel.Core.Messages;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 
 namespace OpenSentinel.UI.ViewModels;
@@ -16,11 +17,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IAutostart _autostart;
     private readonly IWindowsNotifications _notifications;
 
+    private readonly Localizer _text;
+    private bool? _reportSigned;
+    private string? _messageKey;
+
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
 
     [ObservableProperty]
     public partial bool NotifyMedium { get; set; }
+
+    [ObservableProperty]
+    public partial LanguageOption SelectedLanguage { get; set; }
 
     [ObservableProperty]
     public partial string Message { get; private set; } = "";
@@ -30,15 +38,16 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>„an“, „aus“ oder ohne Verbindung zum Dienst „unbekannt“.</summary>
     [ObservableProperty]
-    public partial string ReportSignedSystemProfiling { get; private set; } = Unknown;
+    public partial string ReportSignedSystemProfiling { get; private set; } = "";
 
-    private const string Unknown = "unbekannt";
-
-    public SettingsViewModel(UiSettingsStore store, IAutostart autostart, IWindowsNotifications notifications)
+    public SettingsViewModel(UiSettingsStore store, IAutostart autostart, IWindowsNotifications notifications, Localizer? text = null)
     {
         _store = store;
         _autostart = autostart;
         _notifications = notifications;
+        _text = text ?? new Localizer();
+        SelectedLanguage = Languages.First(language => language.Code == _text.Language);
+        SetServiceStatus(null);
         ReadWindowsNotifications();
         NotifyMedium = store.Load().NotifyMedium;
         try
@@ -47,8 +56,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception exception) when (IsAccessError(exception))
         {
-            Message = "Der Autostart-Eintrag kann nicht gelesen werden.";
+            Report("Settings.AutostartReadError");
         }
+    }
+
+    public IReadOnlyList<LanguageOption> Languages { get; } = Localizer.Languages;
+
+    internal Localizer Text => _text;
+
+    /// <summary>Bildet die angezeigten Texte in der neuen Sprache neu.</summary>
+    public void Relocalize()
+    {
+        ShowServiceStatus();
+        Report(_messageKey);
     }
 
     /// <summary>Liest den Stand von Windows neu; bei einem Lesefehler erscheint kein Hinweis.</summary>
@@ -65,8 +85,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Übernimmt die Angaben des Dienstes; ohne Angabe sind sie unbekannt.</summary>
-    public void SetServiceStatus(StatusResponse? status) =>
-        ReportSignedSystemProfiling = status is null ? Unknown : status.ReportSignedSystemProfiling ? "an" : "aus";
+    public void SetServiceStatus(StatusResponse? status)
+    {
+        _reportSigned = status?.ReportSignedSystemProfiling;
+        ShowServiceStatus();
+    }
+
+    private void ShowServiceStatus() => ReportSignedSystemProfiling = _text[_reportSigned switch
+    {
+        true => "Common.On",
+        false => "Common.Off",
+        null => "Common.Unknown",
+    }];
+
+    private void Report(string? key)
+    {
+        _messageKey = key;
+        Message = key is null ? "" : _text[key];
+    }
 
     partial void OnStartWithWindowsChanged(bool value)
     {
@@ -77,28 +113,43 @@ public sealed partial class SettingsViewModel : ObservableObject
                 _autostart.SetEnabled(value);
             }
 
-            Message = "";
+            Report(null);
         }
         catch (Exception exception) when (IsAccessError(exception))
         {
-            Message = "Der Autostart-Eintrag kann nicht geändert werden.";
+            Report("Settings.AutostartWriteError");
         }
     }
 
-    partial void OnNotifyMediumChanged(bool value)
+    partial void OnNotifyMediumChanged(bool value) => Save(settings => settings with { NotifyMedium = value });
+
+    partial void OnSelectedLanguageChanged(LanguageOption value)
+    {
+        // Beim Neuaufbau der Auswahlliste kann kurz nichts gewählt sein. Der Start selbst speichert nichts.
+        if (value is null || value.Code == _text.Language)
+        {
+            return;
+        }
+
+        _text.Language = value.Code;
+        Save(settings => settings with { Language = value.Code });
+    }
+
+    private void Save(Func<UiSettings, UiSettings> change)
     {
         try
         {
-            if (_store.Load().NotifyMedium != value)
+            var current = _store.Load();
+            if (change(current) is var changed && changed != current)
             {
-                _store.Save(new UiSettings(value));
+                _store.Save(changed);
             }
 
-            Message = "";
+            Report(null);
         }
         catch (Exception exception) when (IsAccessError(exception))
         {
-            Message = "Die Einstellung kann nicht gespeichert werden.";
+            Report("Settings.SaveError");
         }
     }
 

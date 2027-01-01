@@ -3,6 +3,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.ETW;
 using OpenSentinel.FileSystem;
 using OpenSentinel.Network;
@@ -80,7 +81,7 @@ internal sealed class ProcessRecorder(
             && _tracker.Find(new ProcessKey(process.ProcessId, process.CreatedUtc)) is { Inspection: null, ImagePath: { } path } info
             && !inspector.TryEnqueue(info.Key, path))
         {
-            Collect(_tracker.SetInspection(info.Key, new FileInspection(null, SignatureStatus.NotChecked, null, "Prüfwarteschlange voll.")));
+            Collect(_tracker.SetInspection(info.Key, new FileInspection(null, SignatureStatus.NotChecked, null, LocalText.Of("note.checkQueueFull"))));
         }
     }
 
@@ -156,7 +157,7 @@ internal sealed class ProcessRecorder(
 
     public void AddGap(MonitoringGap gap)
     {
-        ServiceLog.MonitoringGap(logger, gap.Kind, gap.Count, gap.Text);
+        ServiceLog.MonitoringGap(logger, gap.Kind, gap.Count, gap.Text.Render(Texts.German));
         _gaps.Add(gap);
 
         // Den eigenen Ausfall nicht zurückgeben, sonst kann er sich selbst wieder auslösen.
@@ -252,7 +253,7 @@ internal sealed class ProcessRecorder(
         IReadOnlyCollection<MonitoringGap> gaps = _discarded == 0
             ? _gaps
             : [.. _gaps, new MonitoringGap(
-                _discardedSince, GapKind.StorageUnavailable, _discarded, "Nicht speicherbare Datensätze wurden verworfen.", DateTime.UtcNow)];
+                _discardedSince, GapKind.StorageUnavailable, _discarded, LocalText.Of("gap.discarded"), DateTime.UtcNow)];
         string? maintenanceError = null;
         var saved = Guard(current =>
         {

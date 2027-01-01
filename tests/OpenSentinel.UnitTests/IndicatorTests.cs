@@ -181,8 +181,8 @@ public class IndicatorTests
         var step = Assert.Single(alert.Steps, step => step.Indicator == K.UploadAfterRead);
         Assert.Equal(StatementKind.Inference, step.Kind);
         Assert.Equal(Confidence.Medium, alert.Confidence);
-        Assert.Contains("Reihenfolge nicht eindeutig.", alert.Caveats);
-        Assert.Contains("Der Inhalt der Übertragung ist nicht bekannt.", alert.Caveats);
+        Assert.Contains("Reihenfolge nicht eindeutig.", alert.Caveats.De());
+        Assert.Contains("Der Inhalt der Übertragung ist nicht bekannt.", alert.Caveats.De());
     }
 
     [Theory]
@@ -345,7 +345,7 @@ public class IndicatorTests
         scenario.Process(2, PowerShell, Sig.Valid, process, 2, commandLine);
 
         Assert.Equal(expected, Found(scenario).Contains(K.HiddenCommand));
-        Assert.DoesNotContain(scenario.Alerts.Values.SelectMany(a => a.Steps), s => s.Text.Contains("SQBFAFgA", StringComparison.Ordinal));
+        Assert.DoesNotContain(scenario.Alerts.Values.SelectMany(a => a.Steps), s => s.Text.ToStorage().Contains("SQBFAFgA", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -487,7 +487,7 @@ public class IndicatorTests
         if (expected)
         {
             Assert.DoesNotContain(K.AutostartChange, found);
-            Assert.Contains("Der gesetzte Wert ist nicht bekannt.", scenario.Alerts.Values.Single().Caveats);
+            Assert.Contains("Der gesetzte Wert ist nicht bekannt.", scenario.Alerts.Values.Single().Caveats.De());
         }
     }
 

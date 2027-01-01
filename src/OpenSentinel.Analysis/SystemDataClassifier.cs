@@ -1,3 +1,5 @@
+using OpenSentinel.Core.Text;
+
 namespace OpenSentinel.Analysis;
 
 /// <summary>Art der ausgelesenen Computerdaten.</summary>
@@ -216,20 +218,9 @@ public static class SystemDataClassifier
         return Tools.GetValueOrDefault(toolName) ?? [];
     }
 
-    public static string Name(SystemDataKind kind) => kind switch
-    {
-        SystemDataKind.Processor => "Prozessor",
-        SystemDataKind.Memory => "Arbeitsspeicher",
-        SystemDataKind.Firmware => "Firmware und Hardware",
-        SystemDataKind.Tpm => "TPM",
-        SystemDataKind.Users => "Benutzerkonten",
-        SystemDataKind.Location => "Standort",
-        SystemDataKind.Network => "Netzwerk",
-        SystemDataKind.Security => "Sicherheitsstatus",
-        SystemDataKind.VirtualMachine => "virtuelle Maschine",
-        SystemDataKind.OperatingSystem => "Betriebssystem",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+    public static LocalText Name(SystemDataKind kind) => Enum.IsDefined(kind)
+        ? LocalText.Of($"data.{kind}")
+        : throw new ArgumentOutOfRangeException(nameof(kind));
 
     private static bool Under(ReadOnlySpan<char> path, ReadOnlySpan<char> pattern, out ReadOnlySpan<char> rest)
     {

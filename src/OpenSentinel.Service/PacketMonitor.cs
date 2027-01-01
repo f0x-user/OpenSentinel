@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Network.Capture;
 
 namespace OpenSentinel.Service;
@@ -30,7 +31,7 @@ internal sealed class PacketMonitor(
     private static readonly TimeSpan AdapterInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(60);
 
-    private readonly HashSet<string> _openFailures = [];
+    private readonly HashSet<LocalText> _openFailures = [];
     private long _full;
 
     private static DateTime Now => DateTime.UtcNow;
@@ -56,7 +57,7 @@ internal sealed class PacketMonitor(
     {
         var delay = TimeSpan.FromSeconds(1);
         DateTime? gapStart = null;
-        var gapReason = "";
+        var gapReason = LocalText.Empty;
         var accessChecked = false;
 
         while (!stoppingToken.IsCancellationRequested)
@@ -64,7 +65,7 @@ internal sealed class PacketMonitor(
             buffer.Running[GapSource.Packets] = false;
             using var capture = new PacketCapture(Forward, sources.Adapters, sources.NpcapDirectory);
             var requested = Now;
-            string? problem = null;
+            LocalText? problem = null;
             try
             {
                 var start = capture.Start();
@@ -77,18 +78,18 @@ internal sealed class PacketMonitor(
                 ReportOpenFailures(capture);
                 if (start == CaptureStart.NoAdapter)
                 {
-                    problem = "Kein Adapter kann mitgeschnitten werden.";
+                    problem = LocalText.Of("gap.noAdapter");
                 }
             }
             // SharpPcap und Npcap melden Fehler mit verschiedenen Ausnahmetypen; jeder führt zu einem neuen Versuch.
             catch (Exception exception)
             {
-                problem = exception.Message;
+                problem = LocalText.Literal(exception.Message);
             }
 
             if (problem is not null)
             {
-                PacketLog.StartFailed(logger, problem, delay.TotalSeconds);
+                PacketLog.StartFailed(logger, problem.Render(Texts.German), delay.TotalSeconds);
                 if (gapStart is null)
                 {
                     gapStart = requested;
@@ -116,7 +117,8 @@ internal sealed class PacketMonitor(
 
             var failure = await RunAsync(capture, stoppingToken).ConfigureAwait(false);
             buffer.Running[GapSource.Packets] = false;
-            PacketLog.Stopped(logger, failure ?? "Der Dienst wird beendet.");
+            var ending = failure?.Render(Texts.German) ?? "Der Dienst wird beendet.";
+            PacketLog.Stopped(logger, ending);
 
             if (failure is not null && !stoppingToken.IsCancellationRequested)
             {
@@ -162,7 +164,7 @@ internal sealed class PacketMonitor(
     }
 
     /// <returns>Grund des Ausfalls oder <see langword="null"/> beim regulären Ende.</returns>
-    private async Task<string?> RunAsync(PacketCapture capture, CancellationToken stoppingToken)
+    private async Task<LocalText?> RunAsync(PacketCapture capture, CancellationToken stoppingToken)
     {
         var reported = default(CaptureCounters);
         var nextFlows = Now + FlowInterval;
@@ -170,7 +172,7 @@ internal sealed class PacketMonitor(
         var suppressed = 0L;
         var suppressedSince = Now;
         var nextAdapters = Now + AdapterInterval;
-        string? failure = null;
+        LocalText? failure = null;
 
         while (!stoppingToken.IsCancellationRequested && (failure = capture.Failure) is null)
         {
@@ -201,7 +203,7 @@ internal sealed class PacketMonitor(
                 }
                 catch (Exception exception)
                 {
-                    failure = exception.Message;
+                    failure = LocalText.Literal(exception.Message);
                     break;
                 }
 
@@ -224,7 +226,7 @@ internal sealed class PacketMonitor(
                     suppressedSince,
                     GapKind.EventsDropped,
                     count - suppressed,
-                    $"Mehr als {PacketPipeline.MaxPacketsPerSecond} Pakete je Sekunde: Diese Pakete wurden nicht einzeln gespeichert, sie zählen nur in den Flüssen.",
+                    LocalText.Of("gap.packetsSuppressed", LocalText.Literal($"{PacketPipeline.MaxPacketsPerSecond}")),
                     Now,
                     GapSource.Packets));
             }
@@ -256,12 +258,12 @@ internal sealed class PacketMonitor(
     private CaptureCounters Report(PacketCapture capture, CaptureCounters previous)
     {
         var current = capture.ReadCounters();
-        Add(GapKind.EventsLost, current.Dropped - previous.Dropped, "Npcap hat Pakete verworfen.");
-        Add(GapKind.ReadError, current.ReadErrors - previous.ReadErrors, "Pakete konnten nicht gelesen werden.");
-        Add(GapKind.EventsDropped, Interlocked.Exchange(ref _full, 0), "Der interne Puffer war voll.");
+        Add(GapKind.EventsLost, current.Dropped - previous.Dropped, LocalText.Of("gap.packetsDropped"));
+        Add(GapKind.ReadError, current.ReadErrors - previous.ReadErrors, LocalText.Of("gap.packetsUnreadable"));
+        Add(GapKind.EventsDropped, Interlocked.Exchange(ref _full, 0), LocalText.Of("gap.bufferFull"));
         return current;
 
-        void Add(GapKind kind, long count, string text)
+        void Add(GapKind kind, long count, LocalText text)
         {
             if (count > 0)
             {
@@ -277,9 +279,9 @@ internal sealed class PacketMonitor(
         {
             if (_openFailures.Add(failure))
             {
-                PacketLog.AdapterFailed(logger, failure);
+                PacketLog.AdapterFailed(logger, failure.Render(Texts.German));
                 AddGap(new MonitoringGap(
-                    Now, GapKind.SessionEnded, 1, $"Adapter wird nicht mitgeschnitten: {failure}", Source: GapSource.Packets));
+                    Now, GapKind.SessionEnded, 1, LocalText.Of("gap.adapterFailed", failure), Source: GapSource.Packets));
             }
         }
     }

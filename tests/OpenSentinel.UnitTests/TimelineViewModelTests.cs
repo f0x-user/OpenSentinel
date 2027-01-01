@@ -13,7 +13,7 @@ public class TimelineViewModelTests
 
     private TimelineRequest Sent => (TimelineRequest)_client.Requests[^1];
 
-    private void Range(TimeRange range) => _view.SelectedRange = TimelineViewModel.Ranges.Single(option => option.Range == range);
+    private void Range(TimeRange range) => _view.SelectedRange = _view.Ranges.Single(option => option.Range == range);
 
     [Theory]
     [InlineData(TimeRange.QuarterHour, 15)]
@@ -73,14 +73,14 @@ public class TimelineViewModelTests
     {
         var time = new FixedTime();
         var view = new TimelineViewModel(_client, time);
-        var custom = TimelineViewModel.Ranges[^1];
+        var custom = view.Ranges[^1];
         time.Now = time.Now.AddDays(1);
 
         view.SelectedRange = custom;
         Assert.Equal(("01.01.2027 13:00", "01.01.2027 14:00"), (view.FromText, view.ToText));
 
         view.FromText = "01.01.2027 09:00";
-        view.SelectedRange = TimelineViewModel.Ranges[0];
+        view.SelectedRange = view.Ranges[0];
         time.Now = time.Now.AddHours(1);
         view.SelectedRange = custom;
         Assert.Equal("01.01.2027 09:00", view.FromText);
@@ -172,7 +172,7 @@ public class TimelineViewModelTests
     [Fact]
     public async Task Prozessfilter_setzen_und_entfernen()
     {
-        _view.SetProcess(SampleData.Key(4001), "a.exe");
+        _view.SetProcess(SampleData.Key(4001), @"C:\Tools\a.exe");
         await _view.SearchAsync();
         Assert.Equal((SampleData.Key(4001), "a.exe (PID 4001)"), (Sent.Process, _view.ProcessName));
 
@@ -196,7 +196,11 @@ public class TimelineViewModelTests
     [Fact]
     public async Task Fremde_Texte_werden_bereinigt()
     {
-        var entry = SampleData.Timeline().Entries[1] with { Target = "a\nb", Detail = "c‮d" };
+        var entry = SampleData.Timeline().Entries[1] with
+        {
+            Target = OpenSentinel.Core.Text.LocalText.Literal("a\nb"),
+            Detail = OpenSentinel.Core.Text.LocalText.Literal("c‮d"),
+        };
         _client.Answer = (_, _) => Task.FromResult<PipeResponse>(new TimelineResponse([entry], false));
 
         await _view.SearchAsync();

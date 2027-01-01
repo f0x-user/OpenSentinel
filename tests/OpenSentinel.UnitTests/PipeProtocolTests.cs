@@ -111,7 +111,8 @@ public class PipeProtocolTests
     [Fact]
     public void Too_large_answer_becomes_an_error()
     {
-        var entry = new TimelineEntry(Now, TimelineKind.File, 1, Now, new string('x', 9000), "", "", "", null, null, null);
+        var empty = OpenSentinel.Core.Text.LocalText.Empty;
+        var entry = new TimelineEntry(Now, TimelineKind.File, 1, Now, new string('x', 9000), empty, empty, empty, null, null, null);
 
         var frame = PipeProtocol.ToFrame(new TimelineResponse([.. Enumerable.Repeat(entry, 1000)], false));
 

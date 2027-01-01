@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -32,7 +33,7 @@ public sealed record Assessment(
     int Score,
     IReadOnlyList<AttackChain> Chains,
     IReadOnlyList<IndicatorKind> Essential,
-    IReadOnlyList<string> Limits);
+    IReadOnlyList<LocalText> Limits);
 
 /// <summary>Bestimmt aus den Merkmalen eines Vorgangs die Stufe.</summary>
 public static class RiskAssessment
@@ -90,19 +91,19 @@ public static class RiskAssessment
             level = RiskLevel.Low;
         }
 
-        var limits = new List<string>();
-        void Limit(bool applies, RiskLevel maximum, string reason)
+        var limits = new List<LocalText>();
+        void Limit(bool applies, RiskLevel maximum, string id)
         {
             if (applies && level > maximum)
             {
                 level = maximum;
-                limits.Add(reason);
+                limits.Add(LocalText.Of(id));
             }
         }
 
         bool Has(IndicatorKind indicator) => byKind.ContainsKey(indicator);
 
-        Limit(traits.OnlyProtected, RiskLevel.Information, "Nur Programme aus geschützten Ordnern sind beteiligt.");
+        Limit(traits.OnlyProtected, RiskLevel.Information, "limit.onlyProtected");
         if (traits.OnlyTrusted)
         {
             // Die Option hebt nur die Begrenzung auf Information auf; allein ergäbe das Merkmal zu wenig Punkte.
@@ -114,24 +115,24 @@ public static class RiskAssessment
 
             var notable = profiling || Has(IndicatorKind.CredentialAccess) || Has(IndicatorKind.InterpreterFromDocumentApp)
                 || Has(IndicatorKind.SystemNameElsewhere) || Has(IndicatorKind.NewProgram) || Has(IndicatorKind.ChangedProgram);
-            Limit(!notable, RiskLevel.Information, "Nur signierte oder geschützte Programme sind beteiligt.");
-            Limit(true, RiskLevel.Medium, "Nur signierte oder geschützte Programme sind beteiligt.");
+            Limit(!notable, RiskLevel.Information, "limit.onlyTrusted");
+            Limit(true, RiskLevel.Medium, "limit.onlyTrusted");
         }
 
         Limit(
             !traits.HasUnfamiliar && !Has(IndicatorKind.CredentialAccess) && !Has(IndicatorKind.InterpreterFromDocumentApp)
                 && !Has(IndicatorKind.HiddenCommand),
             RiskLevel.Medium,
-            "Kein unbekanntes Programm, kein Zugriff auf Zugangsdaten und kein auffälliger Start.");
+            "limit.noStrongSign");
         Limit(
             essential.Any(indicator => byKind[indicator].Attribution == AttributionQuality.Unknown),
             RiskLevel.Medium,
-            "Ein wesentlicher Schritt ist keinem Prozess sicher zugeordnet.");
-        Limit(essential.Any(indicator => byKind[indicator].CheckPending), RiskLevel.Medium, "Eine Programmprüfung steht noch aus.");
+            "limit.unattributed");
+        Limit(essential.Any(indicator => byKind[indicator].CheckPending), RiskLevel.Medium, "limit.checkPending");
         Limit(
             traits.HasLossGap || essential.Any(indicator => byKind[indicator].Attribution != AttributionQuality.Exact),
             RiskLevel.High,
-            "Für „kritisch“ fehlen eine exakte Zuordnung oder eine lückenlose Überwachung.");
+            "limit.notCritical");
 
         return new Assessment(level, score, chains, essential, limits);
     }

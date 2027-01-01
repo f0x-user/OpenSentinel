@@ -19,9 +19,15 @@ public class DisplayTextTests
     [Fact]
     public void Jede_Stufe_Sicherheit_und_Aussage_hat_ein_eigenes_Wort()
     {
-        Assert.Equal(["Information", "Niedrig", "Mittel", "Hoch", "Kritisch"], Enum.GetValues<RiskLevel>().Select(DisplayText.Level));
-        Assert.Equal(["Niedrig", "Mittel", "Hoch"], Enum.GetValues<Confidence>().Select(DisplayText.Certainty));
-        Assert.Equal(["Beobachtet", "Abgeleitet", "Hypothese"], Enum.GetValues<StatementKind>().Select(DisplayText.Statement));
+        Assert.Equal(["Information", "Niedrig", "Mittel", "Hoch", "Kritisch"],
+            Enum.GetValues<RiskLevel>().Select(level => DisplayText.Level(level, Texts.German)));
+        Assert.Equal(["Niedrig", "Mittel", "Hoch"],
+            Enum.GetValues<Confidence>().Select(confidence => DisplayText.Certainty(confidence, Texts.German)));
+        Assert.Equal(["Beobachtet", "Abgeleitet", "Hypothese"],
+            Enum.GetValues<StatementKind>().Select(kind => DisplayText.Statement(kind, Texts.German)));
+        var english = Texts.Culture("en")!;
+        Assert.Equal(5, Enum.GetValues<RiskLevel>().Select(level => DisplayText.Level(level, english)).Distinct().Count());
+        Assert.Equal("1.5 MB", DisplayText.Bytes(1_572_864, english));
     }
 
     [Theory]
@@ -31,5 +37,5 @@ public class DisplayTextTests
     [InlineData(1_572_864L, "1,5 MB")]
     [InlineData(2_147_483_648L, "2 GB")]
     [InlineData(5_497_558_138_880L, "5.120 GB")]
-    public void Bytes_in_Schritten_von_1024(long bytes, string expected) => Assert.Equal(expected, DisplayText.Bytes(bytes));
+    public void Bytes_in_Schritten_von_1024(long bytes, string expected) => Assert.Equal(expected, DisplayText.Bytes(bytes, Texts.German));
 }

@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace OpenSentinel.UI.Settings;
 
 /// <param name="NotifyMedium">Hinweise auch für die Stufe Mittel.</param>
-public sealed record UiSettings(bool NotifyMedium = true);
+/// <param name="Language">Kürzel der gewählten Sprache; ohne Wahl gilt die Anzeigesprache von Windows.</param>
+public sealed record UiSettings(bool NotifyMedium = true, string? Language = null);
 
 /// <summary>Einstellungen der Oberfläche als JSON-Datei des Benutzers.</summary>
 public sealed class UiSettingsStore(string path)

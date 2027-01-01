@@ -522,9 +522,10 @@ public sealed class PipeTests : IAsyncDisposable
     {
         var now = DateTime.UtcNow;
         var key = new ProcessKey(5, now);
+        static Core.Text.LocalText L(string text) => Core.Text.LocalText.Literal(text);
         return new Alert(
-            Guid.NewGuid(), now, now, now, level, Confidence.Medium, 75, "Titel", key, @"C:\a.exe", "Grund",
-            [new AlertStep(now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 20, key, "p", "t", ["f"], 1, "z", 5, AttributionQuality.Exact)],
-            ["Einschränkung"], 1);
+            Guid.NewGuid(), now, now, now, level, Confidence.Medium, 75, L("Titel"), key, @"C:\a.exe", L("Grund"),
+            [new AlertStep(now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 20, key, "p", L("t"), ["f"], 1, "z", 5, AttributionQuality.Exact)],
+            [L("Einschränkung")], 1);
     }
 }

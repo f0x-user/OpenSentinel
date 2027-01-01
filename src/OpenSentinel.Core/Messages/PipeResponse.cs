@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Core.Messages;
 
@@ -104,7 +105,7 @@ public enum TimelineKind
 
 /// <param name="TimeUtc">Bei Dateien, Registry und DNS der Beginn der Minute, sonst der genaue Zeitpunkt.</param>
 /// <param name="Program">Programmpfad; fehlt, wenn kein Prozess zugeordnet ist.</param>
-/// <param name="Action">Was geschah, als deutscher Text.</param>
+/// <param name="Action">Was geschah.</param>
 /// <param name="Attribution">Güte der Prozesszuordnung; fehlt, wo es keine gibt.</param>
 public sealed record TimelineEntry(
     DateTime TimeUtc,
@@ -112,9 +113,9 @@ public sealed record TimelineEntry(
     int? ProcessId,
     DateTime? ProcessCreatedUtc,
     string? Program,
-    string Action,
-    string Target,
-    string Detail,
+    LocalText Action,
+    LocalText Target,
+    LocalText Detail,
     AttributionQuality? Attribution,
     RiskLevel? Level,
     Guid? AlertId);
@@ -129,10 +130,10 @@ public sealed record AlertSummary(
     DateTime LastUtc,
     RiskLevel Level,
     Confidence Confidence,
-    string Title,
+    LocalText Title,
     int ProcessId,
     string Program,
-    string Reason,
+    LocalText Reason,
     DateTime? AcknowledgedUtc);
 
 /// <param name="Alerts">Neueste zuerst.</param>

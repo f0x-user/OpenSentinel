@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -12,8 +13,11 @@ internal sealed record Candidate(Alert Alert, IReadOnlyList<string> Programs, Da
 /// <summary>Baut aus Merkmalen und Einstufung die Warnung.</summary>
 internal static class AlertBuilder
 {
-    public const string OrderCaveat = "Reihenfolge nicht eindeutig.";
-    public const string GapCaveat = "Im Zeitraum gibt es eine Überwachungslücke.";
+    /// <summary>Kennung des Satzes, der später hinzugekommene Merkmale nennt.</summary>
+    public const string AdditionalId = "reason.additional";
+
+    public static readonly LocalText OrderCaveat = LocalText.Of("caveat.order");
+    public static readonly LocalText GapCaveat = LocalText.Of("caveat.gap");
 
     private const int MaxStarts = 20;
 
@@ -84,17 +88,17 @@ internal static class AlertBuilder
         return ends.Select(context.Findings.GetValueOrDefault).OfType<Finding>().MaxBy(finding => finding.LastUtc);
     }
 
-    private static (Confidence Confidence, List<string> Caveats) Confidence(RuleContext context, Finding[] findings, bool gap)
+    private static (Confidence Confidence, List<LocalText> Caveats) Confidence(RuleContext context, Finding[] findings, bool gap)
     {
-        var weaknesses = new List<string>();
+        var weaknesses = new List<LocalText>();
         if (findings.Any(finding => finding.Attribution != AttributionQuality.Exact))
         {
-            weaknesses.Add("Die Zuordnung zu Prozessen ist nicht durchgehend exakt.");
+            weaknesses.Add(LocalText.Of("caveat.attribution"));
         }
 
         if (findings.Any(finding => !IsChecked(finding.Process)))
         {
-            weaknesses.Add("Die Programmprüfung ist nicht für alle beteiligten Programme bestätigt.");
+            weaknesses.Add(LocalText.Of("caveat.unchecked"));
         }
 
         if (findings.Any(finding => finding.Ambiguous))
@@ -110,22 +114,22 @@ internal static class AlertBuilder
         var confidence = FromWeaknesses(weaknesses.Count);
         if (context.Findings.ContainsKey(IndicatorKind.UploadAfterRead))
         {
-            weaknesses.Add("Der Inhalt der Übertragung ist nicht bekannt.");
+            weaknesses.Add(LocalText.Of("caveat.uploadContent"));
         }
 
         if (context.Findings.ContainsKey(IndicatorKind.SystemDataStored))
         {
-            weaknesses.Add("Der Inhalt der geschriebenen Dateien ist nicht bekannt.");
+            weaknesses.Add(LocalText.Of("caveat.fileContent"));
         }
 
         if (context.Findings.ContainsKey(IndicatorKind.SecurityChange))
         {
-            weaknesses.Add("Der gesetzte Wert ist nicht bekannt.");
+            weaknesses.Add(LocalText.Of("caveat.setValue"));
         }
 
         if (context.Findings.ContainsKey(IndicatorKind.NoDomain))
         {
-            weaknesses.Add("Programme mit eigener Namensauflösung erscheinen ebenfalls ohne Domain.");
+            weaknesses.Add(LocalText.Of("caveat.ownResolver"));
         }
 
         return (confidence, weaknesses);
@@ -159,22 +163,18 @@ internal static class AlertBuilder
         }
 
         steps.AddRange(started.Values.Select(process => new AlertStep(
-            process.Key.CreatedUtc, StatementKind.Observation, null, 0, process.Key, process.Program, "Prozess gestartet.", [], 0, null,
+            process.Key.CreatedUtc, StatementKind.Observation, null, 0, process.Key, process.Program, LocalText.Of("step.started"), [], 0, null,
             null, process.Info?.ParentAttribution ?? AttributionQuality.Unknown)));
         steps = [.. steps.OrderBy(step => step.TimeUtc).ThenBy(step => step.Indicator ?? 0)];
         steps = [.. steps.Select(step => step.Process is { } key && members.TryGetValue(key, out var member) && member.IsRenamedTool
-            ? step with { Text = $"{step.Text} (umbenanntes Werkzeug {member.ToolName})" }
+            ? step with { Text = LocalText.Of("step.renamed", step.Text, LocalText.Literal(member.ToolName)) }
             : step)];
 
         if (chain is { } present && Closing(context, present) is { } closing)
         {
-            var text = present switch
-            {
-                AttackChain.DataExfiltration => $"Vermutlich wurden die gelesenen Dateien an {closing.Target} übertragen.",
-                AttackChain.ProtectionDisabled => "Vermutlich wurde der Schutz abgeschaltet, um weitere Schritte zu verbergen.",
-                AttackChain.Persistence => "Vermutlich richtet sich das Programm dauerhaft im System ein.",
-                _ => "Vermutlich führt ein Dokument ein Programm aus, das Inhalte aus dem Internet nachlädt.",
-            };
+            var text = present == AttackChain.DataExfiltration
+                ? LocalText.Of($"chain.{present}", LocalText.Literal(closing.Target ?? ""))
+                : LocalText.Of($"chain.{present}");
             steps.Add(new AlertStep(
                 last, StatementKind.Hypothesis, null, 0, closing.Process.Key, closing.Process.Program, text, [], 0, closing.Target, null,
                 closing.Attribution));
@@ -183,56 +183,31 @@ internal static class AlertBuilder
         return steps;
     }
 
-    private static string Title(AttackChain? chain, Finding? strongest) => chain switch
-    {
-        AttackChain.DataExfiltration => "Gelesene Daten wurden ins Internet gesendet",
-        AttackChain.ProtectionDisabled => "Schutzfunktion geändert und weitere auffällige Schritte",
-        AttackChain.Persistence => "Auffällige Ausführung mit dauerhafter Änderung am System",
-        AttackChain.DocumentExecution => "Dokumentanwendung startet Ablauf mit Internetverbindung",
-        _ => strongest is null ? "Auffälliges Programm" : Label(strongest.Indicator),
-    };
+    private static LocalText Title(AttackChain? chain, Finding? strongest) => chain is { } present
+        ? LocalText.Of($"title.{present}")
+        : strongest is null ? LocalText.Of("title.Program") : Label(strongest.Indicator);
 
-    private static string Reason(Finding[] findings, Assessment assessment)
+    private static LocalText Reason(Finding[] findings, Assessment assessment)
     {
         if (findings.Length == 0)
         {
-            return "Es liegen keine auffälligen Merkmale mehr vor.";
+            return LocalText.Of("reason.none");
         }
 
-        var labels = string.Join(", ", findings.Select(finding => Label(finding.Indicator)));
-        var reason = $"Zusammen traten auf: {labels} ({assessment.Score} Punkte).";
+        var labels = LocalText.List(findings.Select(finding => Label(finding.Indicator)));
+        List<LocalText> sentences = [LocalText.Of("reason.together", labels, LocalText.Literal($"{assessment.Score}"))];
         if (assessment.Chains.Count > 0)
         {
-            reason += " Die zeitliche Abfolge passt zu einem zusammenhängenden Ablauf.";
+            sentences.Add(LocalText.Of("reason.related"));
         }
 
-        return assessment.Limits.Count > 0 ? $"{reason} Begrenzt, weil: {string.Join(' ', assessment.Limits)}" : reason;
+        if (assessment.Limits.Count > 0)
+        {
+            sentences.Add(LocalText.Of("reason.limited", LocalText.Sentences(assessment.Limits)));
+        }
+
+        return LocalText.Sentences(sentences);
     }
 
-    internal static string Label(IndicatorKind indicator) => indicator switch
-    {
-        IndicatorKind.UnfamiliarProgram => "Unbekanntes Programm",
-        IndicatorKind.NewProgram => "Neues Programm",
-        IndicatorKind.ChangedProgram => "Geänderte Programmdatei",
-        IndicatorKind.ManyPersonalFiles => "Viele persönliche Dateien gelesen",
-        IndicatorKind.CredentialAccess => "Zugriff auf Zugangsdaten",
-        IndicatorKind.ArchiveAfterRead => "Archiv nach dem Lesen erstellt",
-        IndicatorKind.ArchiveHandover => "Archiv an anderen Prozess übergeben",
-        IndicatorKind.SystemProfiling => "Computerdaten ausgelesen",
-        IndicatorKind.SystemDataStored => "Computerdaten vermutlich in Datei gespeichert",
-        IndicatorKind.UploadAfterRead => "Senden nach dem Lesen",
-        IndicatorKind.LargeUpload => "Große Datenmenge gesendet",
-        IndicatorKind.NewDestination => "Neues Ziel",
-        IndicatorKind.NoDomain => "Verbindung ohne Domain",
-        IndicatorKind.ManyDestinations => "Viele Adressen ohne Domain",
-        IndicatorKind.ExternalContactAfterInterpreter => "Internetverbindung nach Start aus Dokument",
-        IndicatorKind.InterpreterFromDocumentApp => "Start aus einer Dokumentanwendung",
-        IndicatorKind.InterpreterFromUnfamiliar => "Interpreter von unbekanntem Programm gestartet",
-        IndicatorKind.HiddenCommand => "Versteckter oder kodierter Befehl",
-        IndicatorKind.SystemNameElsewhere => "Name einer Windows-Komponente am falschen Ort",
-        IndicatorKind.UnusualModule => "Ungewöhnlich geladene Bibliothek",
-        IndicatorKind.AutostartChange => "Autostart geändert",
-        IndicatorKind.SecurityChange => "Sicherheitseinstellung geändert",
-        _ => indicator.ToString(),
-    };
+    internal static LocalText Label(IndicatorKind indicator) => LocalText.Of($"indicator.{indicator}");
 }

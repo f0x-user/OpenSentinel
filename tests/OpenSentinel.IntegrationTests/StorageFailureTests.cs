@@ -79,14 +79,14 @@ public sealed class StorageFailureTests : IDisposable
             while (!File.Exists(Copy))
             {
                 Assert.True(rounds++ < 20, "Die Datenbank wurde nicht ersetzt: " + string.Join(" / ", _log.Entries));
-                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, "offen " + rounds));
+                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, Core.Text.LocalText.Literal("offen " + rounds)));
                 recorder.Handle(new ProcessStarted(now.AddSeconds(1), 1000 + (rounds * 90), 1, now.AddSeconds(1), 0, null, 1, false, @"C:\b.exe", false), now);
                 recorder.Flush();
             }
 
             var gaps = recorder.Store!.ReadGaps();
             Assert.Contains(gaps, gap => gap.Kind == GapKind.DatabaseReplaced);
-            Assert.Contains(gaps, gap => gap.Text == "offen " + rounds);
+            Assert.Contains(gaps, gap => gap.Text == Core.Text.LocalText.Literal("offen " + rounds));
             Assert.Contains(recorder.Store.ReadProcesses(), process => process.Key.ProcessId == 5);
         }
         finally
@@ -110,14 +110,14 @@ public sealed class StorageFailureTests : IDisposable
             Execute(connection, "CREATE TRIGGER full BEFORE INSERT ON monitoring_gaps BEGIN SELECT RAISE(ABORT, 'voll'); END");
             for (var i = 0; i < 20_001; i++)
             {
-                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, "verworfen"));
+                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, Core.Text.LocalText.Literal("verworfen")));
             }
 
             Assert.False(recorder.Flush());
             Execute(connection, "DROP TRIGGER full");
         }
 
-        recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, "danach"));
+        recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, Core.Text.LocalText.Literal("danach")));
         Assert.True(recorder.Flush());
 
         var gaps = store.ReadGaps();

@@ -1,6 +1,7 @@
 <UserControl x:Class="OpenSentinel.UI.Views.AlertsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <UserControl.Resources>
     <!-- Zusatzangabe eines Zeitleisteneintrags; leer wird sie ausgeblendet. -->
     <DataTemplate x:Key="StepExtra">
@@ -17,14 +18,14 @@
     </DataTemplate>
   </UserControl.Resources>
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="Warnungen" />
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{l:T Alerts.Title}" />
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <ComboBox Width="150" Margin="0,0,12,4" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}"
-                AutomationProperties.Name="Nach Stufe filtern" />
-      <CheckBox Margin="0,0,12,4" VerticalAlignment="Center" Content="Nur offene" IsChecked="{Binding OnlyOpen}" />
-      <TextBlock Margin="0,0,6,4" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Suche" />
+      <ComboBox Width="150" Margin="0,0,12,4" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" DisplayMemberPath="Name"
+                AutomationProperties.Name="{l:T Alerts.FilterLevel}" />
+      <CheckBox Margin="0,0,12,4" VerticalAlignment="Center" Content="{l:T Alerts.OnlyOpen}" IsChecked="{Binding OnlyOpen}" />
+      <TextBlock Margin="0,0,6,4" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Alerts.Search}" />
       <TextBox Width="220" Margin="0,0,12,4" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-               AutomationProperties.Name="Warnungen durchsuchen" />
+               AutomationProperties.Name="{l:T Alerts.SearchName}" />
       <TextBlock Margin="0,0,0,4" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Summary}" />
     </WrapPanel>
 
@@ -37,7 +38,7 @@
 
       <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
-               VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Warnungsliste">
+               VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="{l:T Alerts.List}">
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel Margin="0,6">
@@ -55,7 +56,7 @@
       </ListBox>
 
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"
-                    AutomationProperties.Name="Breite der Liste ändern" />
+                    AutomationProperties.Name="{l:T Alerts.Splitter}" />
 
       <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
         <DockPanel>
@@ -74,15 +75,15 @@
 
           <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0"
                       Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
-            <Button Content="Als gesehen bestätigen" Command="{Binding AcknowledgeCommand}" HorizontalAlignment="Left" />
+            <Button Content="{l:T Alerts.Acknowledge}" Command="{Binding AcknowledgeCommand}" HorizontalAlignment="Left" />
             <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}"
-                       Text="Bestätigen markiert die Warnung nur als gesehen. Es wird nichts gelöscht." />
+                       Text="{l:T Alerts.AcknowledgeHint}" />
           </StackPanel>
 
           <Grid>
-            <TextBlock Style="{StaticResource Secondary}" Text="Warnung in der Liste auswählen."
+            <TextBlock Style="{StaticResource Secondary}" Text="{l:T Alerts.SelectHint}"
                        Visibility="{Binding HasNoDetail, Converter={StaticResource Visible}}" />
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="Einzelheiten zur Warnung">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="{l:T Alerts.Details}">
               <StackPanel DataContext="{Binding Detail}" Margin="0,0,8,0">
                 <StackPanel.Style>
                   <Style TargetType="StackPanel">
@@ -99,12 +100,12 @@
                 <TextBlock Margin="0,8,0,0" Style="{StaticResource Body}" Text="{Binding Program}" />
                 <TextBlock Style="{StaticResource Body}" Text="{Binding Period}" />
                 <TextBlock Style="{StaticResource Body}">
-                  <Run Text="Sicherheit der Einschätzung:" />
+                  <Run Text="{l:T Alerts.Certainty}" />
                   <Run Text="{Binding Certainty, Mode=OneWay}" />
                 </TextBlock>
-                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="Begründung" />
+                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Reason}" />
                 <TextBlock Style="{StaticResource Body}" Text="{Binding Reason}" />
-                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="Zeitleiste" />
+                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Timeline}" />
                 <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -119,15 +120,15 @@
                           <TextBlock Style="{StaticResource Body}" Text="{Binding Text}" />
                           <TextBlock Style="{StaticResource Secondary}" Text="{Binding Program}" />
                           <ContentControl Content="{Binding Files}" Tag="{Binding FilesLabel}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
-                          <ContentControl Content="{Binding Target}" Tag="Ziel" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
-                          <ContentControl Content="{Binding Bytes}" Tag="Datenmenge" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
+                          <ContentControl Content="{Binding Target}" Tag="{l:T Alerts.Target}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
+                          <ContentControl Content="{Binding Bytes}" Tag="{l:T Alerts.DataAmount}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                         </StackPanel>
                       </Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <StackPanel Visibility="{Binding HasCaveats, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
-                  <TextBlock Margin="0,8,0,4" Style="{StaticResource Heading}" Text="Einschränkungen" />
+                  <TextBlock Margin="0,8,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Caveats}" />
                   <ItemsControl ItemsSource="{Binding Caveats}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>

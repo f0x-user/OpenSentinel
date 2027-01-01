@@ -1,10 +1,11 @@
 <UserControl x:Class="OpenSentinel.UI.Views.OverviewView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
-      <TextBlock Style="{StaticResource PageTitle}" Text="Übersicht" />
-      <TextBlock Text="Noch keine Angaben vom Dienst.">
+      <TextBlock Style="{StaticResource PageTitle}" Text="{l:T Overview.Title}" />
+      <TextBlock Text="{l:T Overview.NoStatus}">
         <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
             <Setter Property="Margin" Value="0,0,0,12" />
@@ -19,14 +20,14 @@
 
       <Border Style="{StaticResource Notice}" Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
         <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
-                   Text="Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht." />
+                   Text="{l:T Overview.NotificationsDisabled}" />
       </Border>
 
       <StackPanel Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
         <WrapPanel>
           <Border Style="{StaticResource Card}" Width="220">
             <StackPanel>
-              <TextBlock Style="{StaticResource Heading}" Text="Offene Warnungen" />
+              <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.OpenAlerts}" />
               <ItemsControl ItemsSource="{Binding Levels}" Focusable="False">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
@@ -43,7 +44,7 @@
 
           <Border Style="{StaticResource Card}" Width="260">
             <StackPanel>
-              <TextBlock Style="{StaticResource Heading}" Text="Überwachung" />
+              <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Monitoring}" />
               <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
@@ -85,23 +86,23 @@
                   <Setter Property="Margin" Value="0,2,12,2" />
                 </Style>
               </Grid.Resources>
-              <TextBlock Grid.ColumnSpan="2" Style="{StaticResource Heading}" Text="Dienst" />
-              <TextBlock Grid.Row="1" Text="Laufende Prozesse" />
+              <TextBlock Grid.ColumnSpan="2" Style="{StaticResource Heading}" Text="{l:T Overview.Service}" />
+              <TextBlock Grid.Row="1" Text="{l:T Overview.RunningProcesses}" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RunningProcesses}" />
-              <TextBlock Grid.Row="2" Text="Lücken (24 Stunden)" />
+              <TextBlock Grid.Row="2" Text="{l:T Overview.Gaps}" />
               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Gaps}" />
-              <TextBlock Grid.Row="3" Text="Analyse" />
+              <TextBlock Grid.Row="3" Text="{l:T Overview.Analysis}" />
               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Analysis}" />
-              <TextBlock Grid.Row="4" Text="Aufbewahrung" />
+              <TextBlock Grid.Row="4" Text="{l:T Overview.Retention}" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Retention}" />
-              <TextBlock Grid.Row="5" Text="Version" />
+              <TextBlock Grid.Row="5" Text="{l:T Overview.Version}" />
               <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Version}" />
-              <TextBlock Grid.Row="6" Text="Laufzeit" />
+              <TextBlock Grid.Row="6" Text="{l:T Overview.Uptime}" />
               <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Uptime}" />
-              <TextBlock Grid.Row="7" Text="Speicher" />
+              <TextBlock Grid.Row="7" Text="{l:T Overview.Storage}" />
               <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Storage}" />
               <ProgressBar Grid.Row="8" Grid.ColumnSpan="2" Margin="0,8,0,0" Minimum="0" Maximum="100"
-                           Value="{Binding StoragePercent, Mode=OneWay}" AutomationProperties.Name="Belegter Speicher" />
+                           Value="{Binding StoragePercent, Mode=OneWay}" AutomationProperties.Name="{l:T Overview.StorageBar}" />
             </Grid>
           </Border>
         </WrapPanel>
@@ -113,7 +114,7 @@
 
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Style="{StaticResource Heading}" Text="Neueste offene Warnungen" />
+          <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Newest}" />
           <TextBlock Style="{StaticResource Secondary}" Text="{Binding NoNewestText}"
                      Visibility="{Binding HasNoNewest, Converter={StaticResource Visible}}" />
           <ItemsControl ItemsSource="{Binding Newest}" Focusable="False">
@@ -121,7 +122,7 @@
               <DataTemplate>
                 <Button Margin="0,2" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                         Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="Warnung öffnen">
+                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{l:T Overview.OpenAlert}">
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="100" />

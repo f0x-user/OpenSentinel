@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32.SafeHandles;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Processes;
 
@@ -142,7 +143,7 @@ public sealed unsafe partial class WinTrustSignatureVerifier : ISignatureVerifie
             {
                 0 => new(SignatureStatus.Valid, GetSigner(data.State), null),
                 TrustNoSignature or TrustSubjectFormUnknown or TrustProviderUnknown => new(SignatureStatus.NotSigned, null, null),
-                _ => new(SignatureStatus.Invalid, GetSigner(data.State), $"0x{error:X8}"),
+                _ => new(SignatureStatus.Invalid, GetSigner(data.State), LocalText.Literal($"0x{error:X8}")),
             };
         }
         finally

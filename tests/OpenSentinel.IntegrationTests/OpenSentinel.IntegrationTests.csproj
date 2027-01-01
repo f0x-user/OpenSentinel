@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\OpenSentinel.UnitTests\PacketBytes.cs" Link="PacketBytes.cs" />
+    <Compile Include="..\OpenSentinel.UnitTests\Rendering.cs" Link="Rendering.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSentinel.Service\OpenSentinel.Service.csproj" />

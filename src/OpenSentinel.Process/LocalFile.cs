@@ -59,7 +59,7 @@ internal static unsafe partial class LocalFile
     {
         if (name.Length > 32_000)
         {
-            throw new IOException("Pfad ist zu lang.");
+            throw new PathTooLongException("Pfad ist zu lang.");
         }
 
         fixed (char* pointer = name)
@@ -86,7 +86,7 @@ internal static unsafe partial class LocalFile
         }
     }
 
-    private sealed class OplockException() : IOException("Datei wird von einem anderen Programm zurückgehalten.");
+    internal sealed class OplockException() : IOException("Datei wird von einem anderen Programm zurückgehalten.");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct UnicodeString

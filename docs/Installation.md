@@ -108,7 +108,10 @@ Warnungen erscheinen im Ereignisprotokoll des Dienstes, sobald sie mindestens St
 
 ```powershell
 OpenSentinel.Service.exe alerts
+OpenSentinel.Service.exe alerts --language en
 ```
+
+Ohne `--language` sind die Warnungen deutsch; vorhanden sind `de` und `en`. Eine unbekannte Sprache ist ein Fehler mit Exit-Code 1. Meldungen zum Befehl selbst bleiben deutsch.
 
 Der Befehl braucht Administratorrechte, weil der Datenordner nur für SYSTEM und Administratoren zugänglich ist. Er gibt alle gespeicherten Warnungen aus, die älteste zuerst. Jede beginnt mit ihrer Kennung, dann folgen Titel, Stufe, Sicherheit der Einschätzung, Programm, Zeitraum, Begründung, Zeitleiste und Einschränkungen. Er startet weder Dienst noch Überwachung und legt keine Datenbank an. Ohne Daten endet er mit Exit-Code 0 und meldet „Keine Daten vorhanden.“. Bei einem Fehler, etwa fehlenden Rechten, endet er mit Exit-Code 1.
 

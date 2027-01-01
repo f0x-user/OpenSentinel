@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -54,7 +55,7 @@ internal static class SystemDataRules
             foreach (var kind in kinds)
             {
                 yield return new Access(
-                    starter, kind, $"Programm: {member.ToolName}", started, started, member.Info!.ParentAttribution, true);
+                    starter, kind, $"{DisplayText.ProgramSource}{member.ToolName}", started, started, member.Info!.ParentAttribution, true);
             }
         }
     }
@@ -80,7 +81,7 @@ internal static class SystemDataRules
         var sources = accesses.Select(access => access.Source).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         context.Add(new Finding(
             IndicatorKind.SystemProfiling, reached[0].Process, reached[0].TimeUtc, accesses.Max(access => access.LastUtc),
-            $"Computerdaten ausgelesen: {string.Join(", ", kinds)}.")
+            LocalText.Of("step.profiling", LocalText.List(kinds)))
         {
             // Beim Auskunftsprogramm ist nur der Start beobachtet, nicht das Lesen.
             Kind = accesses.Any(access => access.FromTool) ? StatementKind.Inference : StatementKind.Observation,
@@ -170,8 +171,7 @@ internal static class SystemDataRules
         context.Add(new Finding(
             IndicatorKind.SystemDataStored, writer, first.FirstUtc > after ? first.FirstUtc : after,
             written.Max(file => file.Write.LastUtc),
-            "Kurz nach dem Auslesen wurden Datendateien geschrieben; vermutlich stehen die Angaben darin. "
-            + "Den Inhalt sieht OpenSentinel nicht.")
+            LocalText.Of("step.dataStored"))
         {
             Kind = StatementKind.Inference,
             Files = Finding.Examples(written.Select(file => file.Path)),

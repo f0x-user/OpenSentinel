@@ -98,12 +98,12 @@ public class PopupViewModelTests
     {
         _client.Answer = (_, _) => Task.FromException<PipeResponse>(new ConnectionException(ConnectionFailure.Broken));
         await _popup.AddAsync([High(2)]);
-        Assert.Equal(PopupItem.UnknownTarget, _popup.Current!.Target);
+        Assert.Equal("nicht bekannt", _popup.Current!.Target);
 
         _client.Answer = (request, _) => Task.FromResult(SampleData.Answer(request));
         await _popup.UpdateAsync([High(2)]);
 
-        Assert.NotEqual(PopupItem.UnknownTarget, _popup.Current.Target);
+        Assert.NotEqual("nicht bekannt", _popup.Current.Target);
     }
 
     [Fact]

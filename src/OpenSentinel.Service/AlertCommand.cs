@@ -1,6 +1,8 @@
+using System.Globalization;
 using OpenSentinel.Analysis;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.Service;
@@ -13,10 +15,19 @@ internal static class AlertCommand
 {
     public const string Name = "alerts";
 
-    /// <param name="args">Die Argumente nach dem Befehl.</param>
+    private const string LanguageOption = "--language";
+
+    /// <param name="args">Die Argumente nach dem Befehl; <c>--language &lt;kürzel&gt;</c> wählt die Sprache, sonst Deutsch.</param>
     /// <returns>Exitcode: 0, auch ohne Daten; 1 bei einem Fehler.</returns>
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (!TryTakeLanguage(ref args, out var culture))
+        {
+            error.WriteLine(
+                $"Unbekannte Sprache. Möglich: {LanguageOption} {string.Join(" | ", Texts.Languages.Select(language => language.Name))}");
+            return 1;
+        }
+
         StorageOptions options;
         try
         {
@@ -46,7 +57,7 @@ internal static class AlertCommand
                 return 0;
             }
 
-            Print(AlertReader.Read(directory), output);
+            Print(AlertReader.Read(directory), output, culture);
             return 0;
         }
         catch (UnauthorizedAccessException)
@@ -61,7 +72,41 @@ internal static class AlertCommand
         }
     }
 
-    private static void Print(IReadOnlyList<Alert> alerts, TextWriter output)
+    // Nimmt die Option heraus, damit die Konfiguration die übrigen Argumente allein sieht.
+    private static bool TryTakeLanguage(ref string[] args, out CultureInfo culture)
+    {
+        culture = Texts.German;
+        List<string> rest = [];
+        for (var i = 0; i < args.Length; i++)
+        {
+            string? language;
+            if (args[i].Equals(LanguageOption, StringComparison.OrdinalIgnoreCase))
+            {
+                language = ++i < args.Length ? args[i] : "";
+            }
+            else if (args[i].StartsWith(LanguageOption + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                language = args[i][(LanguageOption.Length + 1)..];
+            }
+            else
+            {
+                rest.Add(args[i]);
+                continue;
+            }
+
+            if (Texts.Culture(language) is not { } chosen)
+            {
+                return false;
+            }
+
+            culture = chosen;
+        }
+
+        args = [.. rest];
+        return true;
+    }
+
+    private static void Print(IReadOnlyList<Alert> alerts, TextWriter output, CultureInfo culture)
     {
         if (alerts.Count == 0)
         {
@@ -71,8 +116,8 @@ internal static class AlertCommand
         foreach (var alert in alerts)
         {
             // Die Kennung verbindet die Ausgabe mit der Zeile im Ereignisprotokoll.
-            output.WriteLine($"Kennung: {alert.Id}");
-            output.WriteLine(AlertText.Format(alert));
+            output.WriteLine(Texts.Format(culture, "report.id", alert.Id));
+            output.WriteLine(AlertText.Format(alert, culture));
         }
     }
 }

@@ -20,7 +20,7 @@ public sealed class PacketCaptureTests : IDisposable
 
         capture.Refresh();
         capture.Stop();
-        Assert.Equal((0, (string?)null), (capture.AdapterCount, capture.Failure));
+        Assert.Equal((0, (OpenSentinel.Core.Text.LocalText?)null), (capture.AdapterCount, capture.Failure));
         Assert.Empty(capture.TakeFlows());
         Assert.Equal(default, capture.ReadCounters());
     }

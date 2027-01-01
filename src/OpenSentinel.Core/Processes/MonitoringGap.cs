@@ -1,3 +1,5 @@
+using OpenSentinel.Core.Text;
+
 namespace OpenSentinel.Core.Processes;
 
 public enum GapKind
@@ -41,4 +43,4 @@ public enum GapSource
 
 /// <summary>Zeitraum oder Zeitpunkt, zu dem Ereignisse fehlen können.</summary>
 public sealed record MonitoringGap(
-    DateTime TimeUtc, GapKind Kind, long Count, string Text, DateTime? EndUtc = null, GapSource Source = GapSource.Process);
+    DateTime TimeUtc, GapKind Kind, long Count, LocalText Text, DateTime? EndUtc = null, GapSource Source = GapSource.Process);

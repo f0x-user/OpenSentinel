@@ -1,5 +1,7 @@
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Notifications;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UnitTests;
@@ -50,18 +52,19 @@ public class NotificationCoordinatorTests
     {
         var long1 = SampleData.Alert(1, RiskLevel.High, title: new string('t', 100), program: "C:\\a‮.exe") with
         {
-            Reason = string.Concat(Enumerable.Repeat("😀", 300)),
+            Reason = LocalText.Literal(string.Concat(Enumerable.Repeat("😀", 300))),
         };
+        var german = new Localizer();
 
-        var single = NotificationCoordinator.Compose([new AlertNotification(long1, true)])!;
+        var single = NotificationCoordinator.Compose([new AlertNotification(long1, true)], german)!;
         var several = NotificationCoordinator.Compose(
-            [new AlertNotification(long1, true), new AlertNotification(SampleData.Alert(2, RiskLevel.Critical), true)])!;
+            [new AlertNotification(long1, true), new AlertNotification(SampleData.Alert(2, RiskLevel.Critical), true)], german)!;
 
         Assert.True(single.Title.Length <= 63 && single.Text.Length <= 255);
         Assert.StartsWith("Hoch: ", single.Title, StringComparison.Ordinal);
         Assert.StartsWith("a�.exe: ", single.Text, StringComparison.Ordinal);
         Assert.False(char.IsHighSurrogate(single.Text[^2]));
         Assert.Equal(("2 neue Warnungen, höchste Stufe Kritisch", (Guid?)null), (several.Title, several.AlertId));
-        Assert.Null(NotificationCoordinator.Compose([]));
+        Assert.Null(NotificationCoordinator.Compose([], german));
     }
 }

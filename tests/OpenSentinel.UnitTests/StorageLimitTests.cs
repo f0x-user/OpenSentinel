@@ -6,6 +6,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.UnitTests;
@@ -103,7 +104,7 @@ public sealed class StorageLimitTests : IDisposable
 
         var oldest = ArchiveFiles()[0];
         Assert.True(oldest.Day > DateOnly.FromDateTime(Now), $"Älteste Archivdatei: {oldest.Day}");
-        Assert.Contains(store.ReadGaps(), gap => gap.Kind == GapKind.DataDeleted && gap.Text.Contains("Archivdateien", StringComparison.Ordinal));
+        Assert.Contains(store.ReadGaps(), gap => gap.Kind == GapKind.DataDeleted && gap.Text.De().Contains("Archivdateien", StringComparison.Ordinal));
         var alerts = store.ReadAlerts();
         Assert.Equal(severe.Select(alert => alert.Id).Order(), alerts.Select(alert => alert.Id).Order());
         Assert.All(alerts, alert => Assert.Single(alert.Steps));
@@ -181,7 +182,7 @@ public sealed class StorageLimitTests : IDisposable
     {
         var alert = Alert(RiskLevel.High, Now, @"C:\Büro\a.exe", "Text „ü“");
         var process = new ProcessInfo { Key = new ProcessKey(7, Now), CommandLine = "a b", EndedUtc = Now };
-        var gap = new MonitoringGap(Now, GapKind.EventsLost, 3, "Lücke", Now.AddSeconds(1), GapSource.File);
+        var gap = new MonitoringGap(Now, GapKind.EventsLost, 3, LocalText.Literal("Lücke"), Now.AddSeconds(1), GapSource.File);
         using (var current = Open(100 * MiB))
         {
             SaveRows(current, 0, 5, Now, Readable);
@@ -209,7 +210,7 @@ public sealed class StorageLimitTests : IDisposable
             Assert.Equivalent(alert, Assert.Single(store.ReadAlerts()), strict: true);
         }
 
-        Assert.Equal(7L, Scalar("PRAGMA user_version"));
+        Assert.Equal(8L, Scalar("PRAGMA user_version"));
         Assert.Equal("blob", Scalar("SELECT typeof(details) FROM alerts"));
         Assert.Equal(before, Snapshot());
         Assert.Equivalent(alert, Assert.Single(AlertReader.Read(_temp.Path)), strict: true);
@@ -267,7 +268,7 @@ public sealed class StorageLimitTests : IDisposable
         Assert.Empty(ArchiveFiles());
         Assert.Contains(
             store.ReadGaps(),
-            gap => gap.Kind == GapKind.DataDeleted && gap.Text.Contains("nicht beschreibbar", StringComparison.Ordinal));
+            gap => gap.Kind == GapKind.DataDeleted && gap.Text.De().Contains("nicht beschreibbar", StringComparison.Ordinal));
         Assert.DoesNotContain(store.ReadGaps(), gap => gap.Kind == GapKind.DataArchived);
     }
 
@@ -362,7 +363,7 @@ public sealed class StorageLimitTests : IDisposable
             {
                 var alert = Alert(RiskLevel.High, Now.AddSeconds(i), "flut");
                 var steps = Enumerable.Range(0, 30)
-                    .Select(_ => alert.Steps[0] with { Text = random.GetString(Alphabet, 1000), Target = random.GetString(Alphabet, 800) });
+                    .Select(_ => alert.Steps[0] with { Text = LocalText.Literal(random.GetString(Alphabet, 1000)), Target = random.GetString(Alphabet, 800) });
                 return alert with { Steps = [.. steps] };
             })
             .ToArray();
@@ -374,9 +375,9 @@ public sealed class StorageLimitTests : IDisposable
         Assert.Single(kept[single.Id].Steps);
         Assert.Equal(30, kept[flood[^1].Id].Steps.Count);
         Assert.Empty(kept[flood[0].Id].Steps);
-        Assert.Contains("Zeitleiste wurde entfernt", Assert.Single(kept[flood[0].Id].Caveats), StringComparison.Ordinal);
+        Assert.Contains("Zeitleiste wurde entfernt", Assert.Single(kept[flood[0].Id].Caveats).De(), StringComparison.Ordinal);
         var gap = Assert.Single(store.ReadGaps(), gap => gap.Kind == GapKind.StateEvicted);
-        Assert.Contains("Zeitleisten", gap.Text, StringComparison.Ordinal);
+        Assert.Contains("Zeitleisten", gap.Text.De(), StringComparison.Ordinal);
         Assert.Equal(kept.Values.Count(alert => alert.Steps.Count == 0), gap.Count);
     }
 
@@ -461,9 +462,10 @@ public sealed class StorageLimitTests : IDisposable
     {
         var process = new ProcessKey(5, Now.AddMinutes(-3));
         var step = new AlertStep(
-            Now, StatementKind.Observation, null, 0, process, program, text, [], 0, null, null, AttributionQuality.Exact);
+            Now, StatementKind.Observation, null, 0, process, program, LocalText.Literal(text), [], 0, null, null, AttributionQuality.Exact);
         return new Alert(
-            Guid.NewGuid(), Now, Now, last, level, Confidence.Medium, 75, "Titel", process, program, "Grund", [step], ["Einschränkung"], 1);
+            Guid.NewGuid(), Now, Now, last, level, Confidence.Medium, 75, LocalText.Literal("Titel"), process, program,
+            LocalText.Literal("Grund"), [step], [LocalText.Literal("Einschränkung")], 1);
     }
 
     private long FolderBytes() => Directory.GetFiles(_temp.Path).Sum(path => new FileInfo(path).Length);

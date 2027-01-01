@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.UnitTests;
@@ -32,7 +33,7 @@ public sealed class AlertStoreTests : IDisposable
         using var store = Open();
         var path = new string('ü', 30_000);
         var step = new AlertStep(
-            Now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 15, null, path, path, [.. Enumerable.Repeat(path, 20)], 20,
+            Now, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 15, null, path, LocalText.Literal(path), [.. Enumerable.Repeat(path, 20)], 20,
             path, null, AttributionQuality.Exact);
         var high = Alert(RiskLevel.High) with { LastUtc = Now.AddHours(-1) };
         // Zufällige Texte, denn gleiche würden auf fast nichts komprimiert.
@@ -43,7 +44,7 @@ public sealed class AlertStoreTests : IDisposable
             {
                 LastUtc = Now.AddSeconds(i),
                 Program = path,
-                Steps = [.. Enumerable.Range(0, 80).Select(_ => step with { Text = Text(), Target = Text() })],
+                Steps = [.. Enumerable.Range(0, 80).Select(_ => step with { Text = LocalText.Literal(Text()), Target = Text() })],
             })
             .ToArray();
 
@@ -127,7 +128,7 @@ public sealed class AlertStoreTests : IDisposable
         store.Save([], [], alerts: [Alert(RiskLevel.High)], baseline: [Entry("a", Now)]);
         Assert.Single(store.ReadAlerts());
         Assert.Single(store.ReadBaseline());
-        Assert.Equal(7L, Execute("PRAGMA user_version"));
+        Assert.Equal(8L, Execute("PRAGMA user_version"));
     }
 
     [Fact]
@@ -226,18 +227,20 @@ public sealed class AlertStoreTests : IDisposable
 
     private static BaselineEntry Entry(string program, DateTime time) => new(BaselineKind.Program, program, "hash", time, time);
 
+    private static LocalText L(string text) => LocalText.Literal(text);
+
     private static Alert Alert(RiskLevel level)
     {
         var process = new ProcessKey(5, Now.AddMinutes(-3));
         var step = new AlertStep(
-            Now.AddMinutes(-2), StatementKind.Inference, IndicatorKind.UploadAfterRead, 30, process, @"C:\a.exe", "Text „ü“",
+            Now.AddMinutes(-2), StatementKind.Inference, IndicatorKind.UploadAfterRead, 30, process, @"C:\a.exe", L("Text „ü“"),
             [@"C:\x.docx"], 25, "93.184.216.34", 4096, AttributionQuality.Exact);
         var start = new AlertStep(
-            Now.AddMinutes(-3), StatementKind.Observation, null, 0, null, "PID 5", "Prozess gestartet.", [], 0, null, null,
+            Now.AddMinutes(-3), StatementKind.Observation, null, 0, null, "PID 5", L("Prozess gestartet."), [], 0, null, null,
             AttributionQuality.Unknown);
         return new Alert(
-            Guid.NewGuid(), Now, Now.AddMinutes(-3), Now, level, Confidence.Medium, 75, "Titel", process, @"C:\a.exe", "Grund",
-            [start, step], ["Einschränkung"], 1);
+            Guid.NewGuid(), Now, Now.AddMinutes(-3), Now, level, Confidence.Medium, 75, L("Titel"), process, @"C:\a.exe", L("Grund"),
+            [start, step], [L("Einschränkung")], 1);
     }
 
     private object? Execute(string sql)

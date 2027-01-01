@@ -1,5 +1,6 @@
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.ETW;
 
@@ -23,7 +24,7 @@ public readonly record struct TraceCounters(long ReadErrors, long Dropped, long 
 /// </summary>
 public abstract class TraceSessionBase : IDisposable
 {
-    private readonly TaskCompletionSource<string> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<LocalText> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<TraceEventSession> _owned = [];
     private readonly List<(TraceEventSession Session, Thread Thread)> _running = [];
     private readonly EventClock _clock = new();
@@ -33,7 +34,7 @@ public abstract class TraceSessionBase : IDisposable
     private volatile bool _stopping;
 
     /// <summary>Wird erfüllt, wenn eine Sitzung ohne eigenes Zutun endet; das Ergebnis beschreibt den Grund.</summary>
-    public Task<string> Ended => _ended.Task;
+    public Task<LocalText> Ended => _ended.Task;
 
     public abstract void Start();
 
@@ -122,20 +123,20 @@ public abstract class TraceSessionBase : IDisposable
         var name = session.SessionName;
         var thread = new Thread(() =>
         {
-            var reason = "Sitzung wurde von außen beendet";
+            var reason = LocalText.Of("gap.stoppedExternally");
             try
             {
                 session.Source.Process();
             }
             catch (Exception exception)
             {
-                reason = exception.Message;
+                reason = LocalText.Literal(exception.Message);
             }
 
             if (!_stopping)
             {
                 session.StopOnDispose = false;
-                _ended.TrySetResult($"{name}: {reason}");
+                _ended.TrySetResult(LocalText.Of("gap.sessionEnded", LocalText.Literal(name), reason));
             }
         })
         {

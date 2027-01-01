@@ -128,7 +128,7 @@ public sealed class ActivityStoreTests : IDisposable
         const long limit = 2 * 1024 * 1024;
         using var store = new ProcessStore(_temp.Path, limit, 100_000, TimeProvider.System);
         var process = new ProcessInfo { Key = new ProcessKey(1, Now), EndedUtc = Now.AddMinutes(8) };
-        store.Save([process], [new MonitoringGap(Now, GapKind.EventsLost, 1, "Text")]);
+        store.Save([process], [new MonitoringGap(Now, GapKind.EventsLost, 1, OpenSentinel.Core.Text.LocalText.Literal("Text"))]);
 
         for (var batch = 0; batch < 8; batch++)
         {
@@ -179,7 +179,7 @@ public sealed class ActivityStoreTests : IDisposable
         var process = Assert.Single(store.ReadProcesses());
         Assert.Equal(new ProcessKey(7, Now), process.Key);
         Assert.Equal(new FileInspection("ab", SignatureStatus.Valid, null, null), process.Inspection);
-        Assert.Equal(new MonitoringGap(Now, GapKind.EventsLost, 3, "alt"), Assert.Single(store.ReadGaps()));
+        Assert.Equal(new MonitoringGap(Now, GapKind.EventsLost, 3, OpenSentinel.Core.Text.LocalText.Literal("alt")), Assert.Single(store.ReadGaps()));
         store.Save([], [], [File(1, Now)], [Registry(1, Now)]);
         Assert.Single(store.ReadFileActivity());
         Assert.Single(store.ReadRegistryActivity());

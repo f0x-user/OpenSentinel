@@ -5,68 +5,74 @@ using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
-/// <summary>Warnung als deutscher Klartext.</summary>
+/// <summary>Warnung als Klartext.</summary>
 public static class AlertText
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
-    public static string Format(Alert alert)
+    public static string Format(Alert alert, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(alert);
+        ArgumentNullException.ThrowIfNull(culture);
         var text = new StringBuilder();
-        Line(text, DisplayText.Clean(alert.Title));
-        Line(text, $"Stufe: {DisplayText.Level(alert.Level)} ({alert.Score} Punkte)");
-        Line(text, $"Sicherheit der Einschätzung: {DisplayText.Certainty(alert.Confidence)}");
-        Line(text, $"Programm: {DisplayText.Clean(alert.Program)} (PID {alert.Process.ProcessId})");
-        Line(text, $"Zeitraum: {Time(alert.FirstUtc)} bis {Time(alert.LastUtc)}");
+        string Catalog(string id, params object[] values) => Texts.Format(culture, id, values);
+        string Rendered(LocalText value) => DisplayText.Clean(value.Render(culture));
+
+        Line(text, Rendered(alert.Title));
+        Line(text, Catalog("report.level", DisplayText.Level(alert.Level, culture), alert.Score));
+        Line(text, Catalog("report.certainty", DisplayText.Certainty(alert.Confidence, culture)));
+        Line(text, Catalog("report.program", DisplayText.Clean(alert.Program), alert.Process.ProcessId));
+        Line(text, Catalog("report.period", Time(alert.FirstUtc, culture), Time(alert.LastUtc, culture)));
         if (alert.Occurrences > 1)
         {
-            Line(text, $"Wiederholungen: {alert.Occurrences}");
+            Line(text, Catalog("report.repeats", alert.Occurrences));
         }
 
-        Line(text, $"Begründung: {DisplayText.Clean(alert.Reason)}");
-        Line(text, "Zeitleiste:");
+        Line(text, Catalog("report.reason", Rendered(alert.Reason)));
+        Line(text, Catalog("report.timeline"));
         for (var i = 0; i < alert.Steps.Count; i++)
         {
-            Step(text, i + 1, alert.Steps[i]);
+            Step(text, i + 1, alert.Steps[i], culture);
         }
 
         if (alert.Caveats.Count > 0)
         {
-            Line(text, "Einschränkungen:");
+            Line(text, Catalog("report.caveats"));
             foreach (var caveat in alert.Caveats)
             {
-                Line(text, $"- {DisplayText.Clean(caveat)}");
+                Line(text, $"- {Rendered(caveat)}");
             }
         }
 
         return text.ToString();
     }
 
-    private static void Step(StringBuilder text, int number, AlertStep step)
+    private static void Step(StringBuilder text, int number, AlertStep step, CultureInfo culture)
     {
-        Line(text, $"{number}. {Time(step.TimeUtc)} [{DisplayText.Statement(step.Kind)}] {DisplayText.Clean(step.Text)}");
-        Line(text, $"   Programm: {DisplayText.Clean(step.Program)}{(step.Process is { } key ? $" (PID {key.ProcessId})" : "")}");
+        string Catalog(string id, params object[] values) => Texts.Format(culture, id, values);
+
+        Line(text, $"{number}. {Time(step.TimeUtc, culture)} [{DisplayText.Statement(step.Kind, culture)}] {DisplayText.Clean(step.Text.Render(culture))}");
+        var program = $"{DisplayText.Clean(step.Program)}{(step.Process is { } key ? $" (PID {key.ProcessId})" : "")}";
+        Line(text, $"   {Catalog("report.stepProgram", program)}");
         if (step.Files.Count > 0)
         {
-            var more = step.FileCount > step.Files.Count ? $" (insgesamt {step.FileCount})" : "";
-            var label = step.Indicator == IndicatorKind.SystemProfiling ? "Fundstellen" : "Dateien";
-            Line(text, $"   {label}{more}: {string.Join(", ", step.Files.Select(DisplayText.Clean))}");
+            var more = step.FileCount > step.Files.Count ? $" {Catalog("report.total", step.FileCount)}" : "";
+            var profiling = step.Indicator == IndicatorKind.SystemProfiling;
+            var files = step.Files.Select(file => DisplayText.Clean(profiling ? DisplayText.Source(file, culture) : file));
+            Line(text, $"   {Catalog(profiling ? "report.locations" : "report.files")}{more}: {string.Join(", ", files)}");
         }
 
         if (step.Target is { } target)
         {
-            Line(text, $"   Ziel: {DisplayText.Clean(target)}");
+            Line(text, $"   {Catalog("report.target", DisplayText.Clean(target))}");
         }
 
         if (step.Bytes is { } bytes)
         {
-            Line(text, $"   Bytes: {bytes.ToString("N0", German)}");
+            Line(text, $"   {Catalog("report.bytes", bytes.ToString("N0", culture))}");
         }
     }
 
     private static void Line(StringBuilder text, string line) => text.Append(line).Append('\n');
 
-    private static string Time(DateTime utc) =>
-        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", German);
+    private static string Time(DateTime utc, CultureInfo culture) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("G", culture);
 }

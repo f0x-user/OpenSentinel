@@ -35,13 +35,13 @@ public class SystemDataRulesTests
 
         var alert = scenario.Single(30);
         Assert.Equal(RiskLevel.Low, alert.Level);
-        Assert.Equal("Computerdaten ausgelesen", alert.Title);
+        Assert.Equal("Computerdaten ausgelesen", alert.Title.De());
         var step = Assert.Single(alert.Steps, step => step.Indicator == IndicatorKind.SystemProfiling);
-        Assert.Equal("Computerdaten ausgelesen: Prozessor, TPM, Benutzerkonten, Netzwerk.", step.Text);
+        Assert.Equal("Computerdaten ausgelesen: Prozessor, TPM, Benutzerkonten, Netzwerk.", step.Text.De());
         Assert.Equal(StatementKind.Observation, step.Kind);
         Assert.Equal(4, step.FileCount);
         Assert.Contains(Scenario.CpuKey, step.Files);
-        var text = AlertText.Format(alert);
+        var text = AlertText.Format(alert, OpenSentinel.Core.Text.Texts.German);
         Assert.Contains("Fundstellen: ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Dateien", text, StringComparison.Ordinal);
     }
@@ -90,11 +90,11 @@ public class SystemDataRulesTests
         Assert.Equal(50, alert.Score);
         var step = Assert.Single(alert.Steps, step => step.Indicator == IndicatorKind.SystemDataStored);
         Assert.Equal(StatementKind.Inference, step.Kind);
-        Assert.Contains("Den Inhalt sieht OpenSentinel nicht.", step.Text, StringComparison.Ordinal);
+        Assert.Contains("Den Inhalt sieht OpenSentinel nicht.", step.Text.De(), StringComparison.Ordinal);
         Assert.Equal([Report], step.Files);
         Assert.Equal(500, step.Bytes);
-        Assert.Contains("Der Inhalt der geschriebenen Dateien ist nicht bekannt.", alert.Caveats);
-        Assert.Contains("Dateien: " + Report, AlertText.Format(alert), StringComparison.Ordinal);
+        Assert.Contains("Der Inhalt der geschriebenen Dateien ist nicht bekannt.", alert.Caveats.De());
+        Assert.Contains("Dateien: " + Report, AlertText.Format(alert, OpenSentinel.Core.Text.Texts.German), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -191,7 +191,7 @@ public class SystemDataRulesTests
         {
             var alert = Assert.Single(scenario.Alerts.Values);
             Assert.Equal(RiskLevel.Low, alert.Level);
-            Assert.Equal("Computerdaten ausgelesen", alert.Title);
+            Assert.Equal("Computerdaten ausgelesen", alert.Title.De());
         }
         else
         {
@@ -280,7 +280,7 @@ public class SystemDataRulesTests
         var step = Assert.Single(alert.Steps, step => step.Indicator == IndicatorKind.SystemProfiling);
         Assert.Equal(StatementKind.Inference, step.Kind);
         Assert.Equal(["Programm: ipconfig", "Programm: systeminfo", "Programm: whoami"], step.Files);
-        Assert.Contains("Benutzerkonten", step.Text, StringComparison.Ordinal);
+        Assert.Contains("Benutzerkonten", step.Text.De(), StringComparison.Ordinal);
     }
 
     [Fact]

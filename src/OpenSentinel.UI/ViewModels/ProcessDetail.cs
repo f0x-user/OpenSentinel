@@ -1,6 +1,7 @@
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -22,80 +23,80 @@ public sealed record ProcessDetail(
     IReadOnlyList<AccessRow> Registry,
     bool IsTruncated)
 {
-    private const string Summarized = "zusammengefasst";
-
-    public static ProcessDetail From(ProcessDetailsResponse response, TimeProvider time)
+    public static ProcessDetail From(ProcessDetailsResponse response, TimeProvider time, Localizer text)
     {
         ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(text);
         var process = response.Process;
         var parent = process.ParentKey?.ProcessId ?? process.ParentProcessId;
         List<Fact> facts =
         [
-            new("Pfad", process.ImagePath is null ? "unbekannt" : Format.Text(process.ImagePath)),
-            new("Kommandozeile", process.CommandLine is null ? "nicht bekannt" : Format.Text(process.CommandLine)),
-            new("Elternprozess", parent is null ? "unbekannt" : $"PID {parent} (Zuordnung {Format.Quality(process.ParentAttribution)})"),
-            new("Start", Format.Time(process.Key.CreatedUtc, time)),
-            new("Sitzung", process.SessionId is { } session ? $"{session}" : "unbekannt"),
-            new("Erhöht", Format.Elevated(process.IsElevated)),
-            new("SHA-256", process.Inspection?.Sha256 is { } hash ? Format.Text(hash) : "nicht bekannt"),
-            new("Signatur", Format.Signature(process.Inspection?.SignatureStatus)
+            new(text["Processes.Path"], process.ImagePath is null ? text["Common.Unknown"] : Format.Text(process.ImagePath)),
+            new(text["Processes.CommandLine"], process.CommandLine is null ? text["Common.NotKnown"] : Format.Text(process.CommandLine)),
+            new(text["Processes.Parent"], parent is null
+                ? text["Common.Unknown"]
+                : text.Format("Processes.ParentValue", parent, Format.Quality(process.ParentAttribution, text))),
+            new(text["Processes.Started"], Format.Time(process.Key.CreatedUtc, time, text)),
+            new(text["Processes.Session"], process.SessionId is { } session ? $"{session}" : text["Common.Unknown"]),
+            new(text["Processes.ColumnElevated"], Format.Elevated(process.IsElevated, text)),
+            new("SHA-256", process.Inspection?.Sha256 is { } hash ? Format.Text(hash) : text["Common.NotKnown"]),
+            new(text["Processes.ColumnSignature"], Format.Signature(process.Inspection?.SignatureStatus, text)
                 + (process.Inspection?.Signer is { } signer ? $", {Format.Text(signer)}" : "")),
-            new("Prüfvermerk", Note(process.Inspection)),
+            new(text["Processes.Note"], Note(process.Inspection, text)),
         ];
         if (process.EndedUtc is { } ended)
         {
-            facts.Add(new("Beendet", Format.Time(ended, time)));
+            facts.Add(new(text["Processes.Ended"], Format.Time(ended, time, text)));
         }
 
         return new ProcessDetail(
-            $"{Format.Program(process.ImagePath)} (PID {process.Key.ProcessId})",
+            $"{Format.Program(process.ImagePath, text)} (PID {process.Key.ProcessId})",
             facts,
-            [.. response.Connections.Select(connection => Connection(connection, time))],
+            [.. response.Connections.Select(connection => Connection(connection, time, text))],
             [.. response.DnsQueries.Select(query => new DnsRow(
-                Format.Time(query.MinuteUtc, time), Format.Text(query.Name),
-                query.Status == 0 ? Format.Text(query.Results) : $"ohne Ergebnis ({query.Status})",
-                Format.Number(query.Count), Format.Quality(query.Attribution)))],
-            [.. response.Files.Select(file => Access(file.Key, Category(file.Category), Actions(file.Counters), time))],
-            [.. response.Registry.Select(entry => Access(entry.Key, Category(entry.Category), Actions(entry.Counters), time))],
+                Format.Time(query.MinuteUtc, time, text), Format.Text(query.Name),
+                query.Status == 0 ? Format.Text(query.Results) : text.Format("Processes.NoResult", query.Status),
+                Format.Number(query.Count, text), Format.Quality(query.Attribution, text)))],
+            [.. response.Files.Select(file => Access(file.Key, Category(file.Category, text), Actions(file.Counters, text), time, text))],
+            [.. response.Registry.Select(entry => Access(entry.Key, Category(entry.Category, text), Actions(entry.Counters, text), time, text))],
             response.IsTruncated);
     }
 
-    private static string Note(Core.Processes.FileInspection? inspection)
+    private static string Note(Core.Processes.FileInspection? inspection, Localizer text)
     {
         if (inspection is null)
         {
-            return "nicht geprüft";
+            return text["Processes.NotChecked"];
         }
 
-        var confirmed = inspection.ImageConfirmed
-            ? "Die geprüfte Datei gehört nachweislich zum Prozess."
-            : "Nicht bestätigt, dass die geprüfte Datei die des Prozesses ist.";
-        return inspection.Note is { } note ? $"{Format.Text(note)} {confirmed}" : confirmed;
+        var confirmed = text[inspection.ImageConfirmed ? "Processes.Confirmed" : "Processes.NotConfirmed"];
+        return inspection.Note is { } note ? $"{text.Render(note)} {confirmed}" : confirmed;
     }
 
-    private static ConnectionRow Connection(NetworkConnection connection, TimeProvider time)
+    private static ConnectionRow Connection(NetworkConnection connection, TimeProvider time, Localizer text)
     {
         var address = Format.Text(connection.RemoteAddress);
         var endpoint = address.Contains(':', StringComparison.Ordinal) ? $"[{address}]" : address;
-        var direction = connection.Direction switch
+        var protocol = connection.Protocol == NetworkProtocol.Tcp ? "TCP" : "UDP";
+        protocol = connection.Direction switch
         {
-            ConnectionDirection.Outbound => " ausgehend",
-            ConnectionDirection.Inbound => " eingehend",
-            _ => "",
+            ConnectionDirection.Outbound => Texts.Format(text.Culture, "timeline.outbound", protocol),
+            ConnectionDirection.Inbound => Texts.Format(text.Culture, "timeline.inbound", protocol),
+            _ => protocol,
         };
         return new ConnectionRow(
-            Format.Time(connection.FirstUtc, time),
-            $"{(connection.Protocol == NetworkProtocol.Tcp ? "TCP" : "UDP")}{direction}{(connection.Failed ? ", fehlgeschlagen" : "")}",
+            Format.Time(connection.FirstUtc, time, text),
+            connection.Failed ? $"{protocol}, {text["action.failed"]}" : protocol,
             $"{endpoint}:{connection.RemotePort}",
             // Aus DNS-Antworten abgeleitet.
             Format.Text(connection.HostName),
-            $"{DisplayText.Bytes(connection.BytesSent)} gesendet, {DisplayText.Bytes(connection.BytesReceived)} empfangen",
-            Format.Quality(connection.Attribution));
+            text.Format("Processes.Traffic", Format.Bytes(connection.BytesSent, text), Format.Bytes(connection.BytesReceived, text)),
+            Format.Quality(connection.Attribution, text));
     }
 
-    private static AccessRow Access(ActivityKey key, string category, string actions, TimeProvider time)
+    private static AccessRow Access(ActivityKey key, string category, string actions, TimeProvider time, Localizer text)
     {
-        var target = key.IsSummary ? $"{Summarized}: {category}" : Format.Text(key.Path);
+        var target = key.IsSummary ? text.Format("Processes.Summarized", category) : Format.Text(key.Path);
         if (!key.IsSummary && key.NewPath.Length > 0)
         {
             target += $" → {Format.Text(key.NewPath)}";
@@ -103,61 +104,53 @@ public sealed record ProcessDetail(
 
         if (!key.IsSummary && key.ValueName.Length > 0)
         {
-            target += $" (Wert „{Format.Text(key.ValueName)}“)";
+            target += $" {text.Format("Processes.Value", Format.Text(key.ValueName))}";
         }
 
-        return new AccessRow(Format.Time(key.MinuteUtc, time), target, actions, Format.Quality(key.Attribution));
+        return new AccessRow(Format.Time(key.MinuteUtc, time, text), target, actions, Format.Quality(key.Attribution, text));
     }
 
-    private static string Category(FileCategory category) => category switch
+    private static string Category(FileCategory category, Localizer text) => text[category switch
     {
-        FileCategory.UserDirectory => "Benutzerordner",
-        FileCategory.Configuration => "Konfiguration",
-        FileCategory.Archive => "Archive",
-        FileCategory.Image => "Bilder",
-        FileCategory.Document => "Dokumente",
-        FileCategory.Pdf => "PDF-Dateien",
-        FileCategory.KnowledgeBase => "Notizsammlung",
-        FileCategory.BrowserProfile => "Browserprofil",
-        FileCategory.Credential => "Zugangsdaten",
-        _ => "sonstige Dateien",
-    };
+        FileCategory.UserDirectory or FileCategory.Configuration or FileCategory.Archive or FileCategory.Image
+            or FileCategory.Document or FileCategory.Pdf or FileCategory.KnowledgeBase or FileCategory.BrowserProfile
+            or FileCategory.Credential => $"FileCategory.{category}",
+        _ => "FileCategory.Other",
+    }];
 
-    private static string Category(RegistryCategory category) => category switch
+    private static string Category(RegistryCategory category, Localizer text) => text[category switch
     {
-        RegistryCategory.Autostart => "Autostart",
-        RegistryCategory.Service => "Dienste",
-        RegistryCategory.ScheduledTask => "geplante Aufgaben",
-        RegistryCategory.Defender => "Defender",
-        RegistryCategory.Firewall => "Firewall",
-        RegistryCategory.SecurityPolicy => "Sicherheitsrichtlinien",
-        _ => "sonstige Schlüssel",
-    };
+        RegistryCategory.Autostart or RegistryCategory.Service or RegistryCategory.ScheduledTask or RegistryCategory.Defender
+            or RegistryCategory.Firewall or RegistryCategory.SecurityPolicy => $"RegistryCategory.{category}",
+        _ => "RegistryCategory.Other",
+    }];
 
-    private static string Actions(FileCounters counters) => Join(
-        ("erstellt", counters.Creates),
-        ("überschrieben", counters.Overwrites),
-        ("geschrieben", counters.Writes),
-        ("umbenannt", counters.Renames),
-        ("gelöscht", counters.Deletes),
-        ("Attribute geändert", counters.AttributeChanges),
-        ("Lesen angefordert", counters.Reads),
-        ("geöffnet", counters.Opens),
-        ("Zugriff verweigert", counters.Denied),
-        ("fehlgeschlagen", counters.Failed),
-        ("nicht gefunden", counters.NotFound));
+    private static string Actions(FileCounters counters, Localizer text) => Join(
+        text,
+        ("action.created", counters.Creates),
+        ("action.overwritten", counters.Overwrites),
+        ("action.written", counters.Writes),
+        ("action.renamed", counters.Renames),
+        ("action.deleted", counters.Deletes),
+        ("action.attributes", counters.AttributeChanges),
+        ("action.readRequested", counters.Reads),
+        ("action.opened", counters.Opens),
+        ("action.denied", counters.Denied),
+        ("action.failed", counters.Failed),
+        ("action.notFound", counters.NotFound));
 
-    private static string Actions(RegistryCounters counters) => Join(
-        ("Schlüssel erstellt", counters.Creates),
-        ("Schlüssel gelöscht", counters.Deletes),
-        ("Wert gesetzt", counters.SetValues),
-        ("Wert gelöscht", counters.DeleteValues),
-        ("Wert gelesen", counters.ReadValues),
-        ("Schlüssel geöffnet", counters.Opens),
-        ("Zugriff verweigert", counters.Denied),
-        ("fehlgeschlagen", counters.Failed),
-        ("nicht gefunden", counters.NotFound));
+    private static string Actions(RegistryCounters counters, Localizer text) => Join(
+        text,
+        ("action.keyCreated", counters.Creates),
+        ("action.keyDeleted", counters.Deletes),
+        ("action.valueSet", counters.SetValues),
+        ("action.valueDeleted", counters.DeleteValues),
+        ("action.valueRead", counters.ReadValues),
+        ("action.keyOpened", counters.Opens),
+        ("action.denied", counters.Denied),
+        ("action.failed", counters.Failed),
+        ("action.notFound", counters.NotFound));
 
-    private static string Join(params (string Name, long Count)[] actions) =>
-        string.Join(", ", actions.Where(action => action.Count > 0).Select(action => $"{action.Name} {Format.Number(action.Count)}×"));
+    private static string Join(Localizer text, params (string Key, long Count)[] actions) => string.Join(
+        ", ", actions.Where(action => action.Count > 0).Select(action => $"{text[action.Key]} {Format.Number(action.Count, text)}×"));
 }

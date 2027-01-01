@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.Service;
@@ -43,7 +44,7 @@ internal sealed class StoreOpener(Func<string> directory, Func<string, ProcessSt
         }
 
         var replaced = new MonitoringGap(
-            DateTime.UtcNow, GapKind.DatabaseReplaced, 1, "Die Datenbank war beschädigt und wurde ersetzt. Frühere Einträge und Warnungen fehlen.");
+            DateTime.UtcNow, GapKind.DatabaseReplaced, 1, LocalText.Of("gap.databaseReplaced"));
         var store = Create(gap is null ? [replaced] : [gap, replaced]);
         _setAside = false;
         ServiceLog.DatabaseReplaced(logger);

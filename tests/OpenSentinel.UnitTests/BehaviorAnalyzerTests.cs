@@ -55,9 +55,9 @@ public class BehaviorAnalyzerTests
         Assert.Equal(100, alert.Score);
         Assert.Equal(Confidence.High, alert.Confidence);
         Assert.Equal(Sender, alert.Program);
-        Assert.Equal("Gelesene Daten wurden ins Internet gesendet", alert.Title);
+        Assert.Equal("Gelesene Daten wurden ins Internet gesendet", alert.Title.De());
         Assert.Equal(StatementKind.Hypothesis, alert.Steps[^1].Kind);
-        Assert.Contains(Scenario.Ip, alert.Steps[^1].Text, StringComparison.Ordinal);
+        Assert.Contains(Scenario.Ip, alert.Steps[^1].Text.De(), StringComparison.Ordinal);
         Assert.Equal(2, alert.Steps.Count(step => step.Indicator is null && step.Kind == StatementKind.Observation));
         Assert.Equal(alert.Steps.Select(step => step.TimeUtc).Order(), alert.Steps.Select(step => step.TimeUtc));
         var files = Assert.Single(alert.Steps, step => step.Indicator == K.ManyPersonalFiles);
@@ -134,7 +134,7 @@ public class BehaviorAnalyzerTests
 
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(RiskLevel.Information, after.Level);
-        Assert.Contains("Nach Abschluss der Programmprüfung herabgestuft.", after.Reason, StringComparison.Ordinal);
+        Assert.Contains("Nach Abschluss der Programmprüfung herabgestuft.", after.Reason.De(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -321,7 +321,7 @@ public class BehaviorAnalyzerTests
         Assert.Equal((before.Level, before.Score), (alert.Level, alert.Score));
         var added = Assert.Single(alert.Steps, step => step.Indicator == IndicatorKind.SecurityChange);
         Assert.Equal(0, added.Points);
-        Assert.EndsWith("Außerdem in diesem Vorgang: Sicherheitseinstellung geändert.", alert.Reason, StringComparison.Ordinal);
+        Assert.EndsWith("Außerdem in diesem Vorgang: Sicherheitseinstellung geändert.", alert.Reason.De(), StringComparison.Ordinal);
         Assert.Equal(alert.Score, alert.Steps.Sum(step => step.Points));
     }
 
@@ -346,12 +346,12 @@ public class BehaviorAnalyzerTests
     public void Ueberwachungsluecke_im_Zeitraum(GapKind kind, RiskLevel expected)
     {
         var scenario = Run(Chain());
-        scenario.Analyzer.Observe(new MonitoringGap(Scenario.At(15), kind, 1, "Lücke"));
+        scenario.Analyzer.Observe(new MonitoringGap(Scenario.At(15), kind, 1, OpenSentinel.Core.Text.LocalText.Literal("Lücke")));
 
         var alert = scenario.Single();
 
         Assert.Equal(expected, alert.Level);
-        Assert.Equal(expected == RiskLevel.High, alert.Caveats.Contains("Im Zeitraum gibt es eine Überwachungslücke."));
+        Assert.Equal(expected == RiskLevel.High, alert.Caveats.De().Contains("Im Zeitraum gibt es eine Überwachungslücke."));
     }
 
     [Fact]
@@ -360,7 +360,7 @@ public class BehaviorAnalyzerTests
         var scenario = Run(Chain());
         scenario.Single(60);
 
-        scenario.Analyzer.Observe(new MonitoringGap(Scenario.At(15), GapKind.EventsDropped, 1, "Lücke"));
+        scenario.Analyzer.Observe(new MonitoringGap(Scenario.At(15), GapKind.EventsDropped, 1, OpenSentinel.Core.Text.LocalText.Literal("Lücke")));
         var alert = scenario.Single(62);
 
         Assert.Equal((RiskLevel.High, Confidence.Medium), (alert.Level, alert.Confidence));
@@ -437,7 +437,7 @@ public class BehaviorAnalyzerTests
 
         var files = alert.Steps.Single(s => s.Indicator == K.ManyPersonalFiles);
         Assert.Equal((500, 20), (files.FileCount, files.Files.Count));
-        Assert.Contains("mindestens 500", files.Text, StringComparison.Ordinal);
+        Assert.Contains("mindestens 500", files.Text.De(), StringComparison.Ordinal);
         Assert.Equal(50, alert.Steps.Single(s => s.Indicator == K.CredentialAccess).FileCount);
     }
 

@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -16,8 +18,14 @@ public enum TimeRange
     Custom,
 }
 
-public sealed record RangeOption(TimeRange Range, string Name)
+/// <summary>Ein Eintrag der Zeitraumauswahl; verglichen wird der Bereich, nicht der Text.</summary>
+public sealed partial class RangeOption(TimeRange range) : ObservableObject
 {
+    [ObservableProperty]
+    public partial string Name { get; internal set; } = "";
+
+    public TimeRange Range { get; } = range;
+
     public override string ToString() => Name;
 }
 
@@ -26,47 +34,38 @@ public sealed partial class KindOption(TimelineKind kind) : ObservableObject
     [ObservableProperty]
     public partial bool IsChecked { get; set; } = true;
 
-    public TimelineKind Kind { get; } = kind;
+    [ObservableProperty]
+    public partial string Name { get; internal set; } = "";
 
-    public string Name { get; } = TimelineRow.KindName(kind);
+    public TimelineKind Kind { get; } = kind;
 }
 
 /// <summary>Ein Eintrag der Zeitleiste in Anzeigeform.</summary>
-public sealed class TimelineRow(TimelineEntry entry, TimeProvider time)
+public sealed class TimelineRow(TimelineEntry entry, TimeProvider time, Localizer text)
 {
     public Guid? AlertId { get; } = entry.AlertId;
 
-    public string Time { get; } = Format.Time(entry.TimeUtc, time);
+    public string Time { get; } = Format.Time(entry.TimeUtc, time, text);
 
     public string Kind { get; } = entry.Level is { } level
-        ? $"{KindName(entry.Kind)} ({Core.Text.DisplayText.Level(level)})"
-        : KindName(entry.Kind);
+        ? text.Format("Timeline.KindWithLevel", KindName(entry.Kind, text), DisplayText.Level(level, text.Culture))
+        : KindName(entry.Kind, text);
 
-    public string Program { get; } = entry.Program is null && entry.ProcessId is null ? "" : Format.Program(entry.Program);
+    public string Program { get; } = entry.Program is null && entry.ProcessId is null ? "" : Format.Program(entry.Program, text);
 
     public string ProgramPath { get; } = Format.Text(entry.Program)
         + (entry.ProcessId is { } pid ? $" (PID {pid})" : "");
 
-    public string Action { get; } = Format.Text(entry.Action);
+    public string Action { get; } = text.Render(entry.Action);
 
-    public string Target { get; } = Format.Text(entry.Target);
+    public string Target { get; } = text.Render(entry.Target);
 
-    public string Detail { get; } = Format.Text(entry.Detail);
+    public string Detail { get; } = text.Render(entry.Detail);
 
-    public string Attribution { get; } = entry.Attribution is { } quality ? Format.Quality(quality) : "";
+    public string Attribution { get; } = entry.Attribution is { } quality ? Format.Quality(quality, text) : "";
 
-    public static string KindName(TimelineKind kind) => kind switch
-    {
-        TimelineKind.ProcessStart => "Prozessstart",
-        TimelineKind.ProcessEnd => "Prozessende",
-        TimelineKind.File => "Datei",
-        TimelineKind.Registry => "Registry",
-        TimelineKind.Connection => "Verbindung",
-        TimelineKind.Dns => "DNS",
-        TimelineKind.Alert => "Warnung",
-        TimelineKind.Gap => "Überwachungslücke",
-        _ => "Einstellungsänderung",
-    };
+    public static string KindName(TimelineKind kind, Localizer text) =>
+        text[$"TimelineKind.{(Enum.IsDefined(kind) ? kind : TimelineKind.Configuration)}"];
 
     public override string ToString() => $"{Time}, {Kind}, {Program}, {Action}, {Target}";
 }
@@ -75,18 +74,25 @@ public sealed class TimelineRow(TimelineEntry entry, TimeProvider time)
 public sealed partial class TimelineViewModel : ObservableObject
 {
     public const int Limit = 500;
-    private const string TimeFormat = "dd.MM.yyyy HH:mm";
-    private static readonly string[] InputFormats = ["d.M.yyyy H:mm", "d.M.yyyy H:mm:ss"];
 
     private readonly ISentinelClient _client;
     private readonly TimeProvider _time;
+    private readonly Localizer _text;
     private CancellationTokenSource? _search;
     private ProcessKey? _process;
+    private string? _processPath;
+    private IReadOnlyList<TimelineEntry> _entries = [];
+    private Func<string> _message = () => "";
     private (string From, string To) _suggested;
+
+    // Die Sprache, in deren Schreibweise die Felder „Von“ und „Bis“ gerade stehen.
+    private CultureInfo _inputCulture;
+    private string _inputFormat = "";
+    private string[] _inputFormats = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCustom))]
-    public partial RangeOption SelectedRange { get; set; } = Ranges[1];
+    public partial RangeOption SelectedRange { get; set; }
 
     [ObservableProperty]
     public partial string FromText { get; set; }
@@ -115,24 +121,23 @@ public sealed partial class TimelineViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
-    public TimelineViewModel(ISentinelClient client, TimeProvider time)
+    public TimelineViewModel(ISentinelClient client, TimeProvider time, Localizer? text = null)
     {
         _client = client;
         _time = time;
+        _text = text ?? new Localizer();
+        Ranges = [.. Enum.GetValues<TimeRange>().Select(range => new RangeOption(range))];
+        Kinds = [.. Enum.GetValues<TimelineKind>().Select(kind => new KindOption(kind))];
+        SelectedRange = Ranges[(int)TimeRange.Hour];
+        _inputCulture = _text.Culture;
+        Name();
         FromText = ToText = "";
         Suggest();
     }
 
-    public static IReadOnlyList<RangeOption> Ranges { get; } =
-    [
-        new(TimeRange.QuarterHour, "Letzte 15 Minuten"),
-        new(TimeRange.Hour, "Letzte Stunde"),
-        new(TimeRange.Day, "Letzte 24 Stunden"),
-        new(TimeRange.Week, "Letzte 7 Tage"),
-        new(TimeRange.Custom, "Von – bis"),
-    ];
+    public IReadOnlyList<RangeOption> Ranges { get; }
 
-    public IReadOnlyList<KindOption> Kinds { get; } = [.. Enum.GetValues<TimelineKind>().Select(kind => new KindOption(kind))];
+    public IReadOnlyList<KindOption> Kinds { get; }
 
     public bool IsCustom => SelectedRange.Range == TimeRange.Custom;
 
@@ -156,22 +161,82 @@ public sealed partial class TimelineViewModel : ObservableObject
     private void Suggest()
     {
         var now = _time.GetLocalNow().DateTime;
-        _suggested = (now.AddHours(-1).ToString(TimeFormat, Format.German), now.ToString(TimeFormat, Format.German));
+        _suggested = (Input(now.AddHours(-1)), Input(now));
         (FromText, ToText) = _suggested;
     }
 
-    public void SetProcess(ProcessKey process, string name)
+    /// <param name="imagePath">Programmpfad, sofern bekannt.</param>
+    public void SetProcess(ProcessKey process, string? imagePath)
     {
         _process = process;
-        ProcessName = $"{name} (PID {process.ProcessId})";
+        _processPath = imagePath;
+        ShowProcess();
         OnPropertyChanged(nameof(HasProcess));
     }
+
+    /// <summary>Bildet alles Angezeigte in der neuen Sprache neu, ohne den Dienst zu fragen.</summary>
+    public void Relocalize()
+    {
+        // Eingaben in die neue Schreibweise übertragen, ehe sie gelesen werden; Unverständliches bleibt stehen.
+        var from = Read(FromText);
+        var to = Read(ToText);
+        var suggested = (From: Read(_suggested.From), To: Read(_suggested.To));
+        Name();
+        FromText = from is { } start ? Input(start) : FromText;
+        ToText = to is { } end ? Input(end) : ToText;
+        if (suggested is { From: { } suggestedFrom, To: { } suggestedTo })
+        {
+            _suggested = (Input(suggestedFrom), Input(suggestedTo));
+        }
+
+        ShowProcess();
+        var selected = Selected is null ? -1 : Rows.ToList().IndexOf(Selected);
+        Build();
+        Selected = selected >= 0 && selected < Rows.Count ? Rows[selected] : null;
+        Message = _message();
+    }
+
+    private void Name()
+    {
+        _inputCulture = _text.Culture;
+        _inputFormat = _text["Timeline.InputFormat"];
+        _inputFormats = _text["Timeline.InputFormats"].Split(';');
+        foreach (var range in Ranges)
+        {
+            range.Name = _text[$"Timeline.{range.Range}"];
+        }
+
+        foreach (var kind in Kinds)
+        {
+            kind.Name = TimelineRow.KindName(kind.Kind, _text);
+        }
+    }
+
+    private void ShowProcess() => ProcessName = _process is { } process
+        ? $"{(string.IsNullOrEmpty(_processPath) ? _text.Format("Processes.UnknownProcess", process.ProcessId) : Format.Program(_processPath, _text))} (PID {process.ProcessId})"
+        : "";
+
+    private void Build() => Rows = [.. _entries.Select(entry => new TimelineRow(entry, _time, _text))];
+
+    private void Report(Func<string> message)
+    {
+        _message = message;
+        Message = message();
+    }
+
+    private void Report(string key) => Report(() => _text[key]);
+
+    private string Input(DateTime local) => local.ToString(_inputFormat, _inputCulture);
+
+    private DateTime? Read(string input) =>
+        DateTime.TryParseExact(input.Trim(), _inputFormats, _inputCulture, DateTimeStyles.None, out var local) ? local : null;
 
     [RelayCommand]
     private void RemoveProcess()
     {
         _process = null;
-        ProcessName = "";
+        _processPath = null;
+        ShowProcess();
         OnPropertyChanged(nameof(HasProcess));
         _ = SearchAsync();
     }
@@ -201,7 +266,7 @@ public sealed partial class TimelineViewModel : ObservableObject
         var token = search.Token;
         _search = search;
         IsLoading = true;
-        Message = "Wird geladen …";
+        Report("Timeline.Loading");
         try
         {
             var response = await _client.SendAsync<TimelineResponse>(request, token);
@@ -211,17 +276,25 @@ public sealed partial class TimelineViewModel : ObservableObject
             }
 
             Selected = null;
-            Rows = [.. response.Entries.Select(entry => new TimelineRow(entry, _time))];
-            Message = response.IsTruncated
-                ? "Weitere Treffer: Zeitraum oder Filter eingrenzen."
-                : Rows.Count == 0 ? "Keine Treffer." : $"{Format.Number(Rows.Count)} Treffer";
+            _entries = response.Entries;
+            Build();
+            var count = Rows.Count;
+            if (response.IsTruncated || count == 0)
+            {
+                Report(response.IsTruncated ? "Timeline.Truncated" : "Timeline.NoMatches");
+            }
+            else
+            {
+                Report(() => _text.Format("Timeline.Matches", Format.Number(count, _text)));
+            }
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception, token))
         {
             if (!token.IsCancellationRequested)
             {
-                Rows = [];
-                Message = ErrorText.For(exception);
+                _entries = [];
+                Build();
+                Report(ErrorText.For(exception));
             }
         }
         catch (OperationCanceledException)
@@ -244,7 +317,7 @@ public sealed partial class TimelineViewModel : ObservableObject
         var kinds = Kinds.Where(option => option.IsChecked).Select(option => option.Kind).ToList();
         if (kinds.Count == 0)
         {
-            Message = "Mindestens eine Art auswählen.";
+            Report("Timeline.NoKind");
             return null;
         }
 
@@ -254,7 +327,7 @@ public sealed partial class TimelineViewModel : ObservableObject
         {
             if (ToUtc(FromText) is not { } start || ToUtc(ToText) is not { } end)
             {
-                Message = "Bitte Datum und Uhrzeit als TT.MM.JJJJ HH:MM eingeben.";
+                Report("Timeline.BadInput");
                 return null;
             }
 
@@ -279,7 +352,7 @@ public sealed partial class TimelineViewModel : ObservableObject
             _process, Limit);
         if (!request.IsValid)
         {
-            Message = "Der Zeitraum ist ungültig: „Von“ muss vor „Bis“ liegen.";
+            Report("Timeline.BadRange");
             return null;
         }
 
@@ -288,7 +361,7 @@ public sealed partial class TimelineViewModel : ObservableObject
 
     private DateTime? ToUtc(string text)
     {
-        if (!DateTime.TryParseExact(text.Trim(), InputFormats, Format.German, DateTimeStyles.None, out var local)
+        if (Read(text) is not { } local
             || local.Year is < 2000 or >= 2199
             // Bei der Umstellung auf Sommerzeit gibt es eine Stunde nicht.
             || _time.LocalTimeZone.IsInvalidTime(local))

@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Core.Alerts;
 
@@ -13,7 +14,7 @@ public sealed record AlertStep(
     int Points,
     ProcessKey? Process,
     string Program,
-    string Text,
+    LocalText Text,
     IReadOnlyList<string> Files,
     int FileCount,
     string? Target,
@@ -31,10 +32,10 @@ public sealed record Alert(
     RiskLevel Level,
     Confidence Confidence,
     int Score,
-    string Title,
+    LocalText Title,
     ProcessKey Process,
     string Program,
-    string Reason,
+    LocalText Reason,
     IReadOnlyList<AlertStep> Steps,
-    IReadOnlyList<string> Caveats,
+    IReadOnlyList<LocalText> Caveats,
     int Occurrences);

@@ -168,7 +168,7 @@ public sealed class AnalysisEtwTests : IDisposable
             .ToList();
         foreach (var alert in alerts)
         {
-            TestContext.Current.TestOutputHelper?.WriteLine(Analysis.AlertText.Format(alert));
+            TestContext.Current.TestOutputHelper?.WriteLine(Analysis.AlertText.Format(alert, Core.Text.Texts.German));
         }
 
         return new Run(program.Id, sender, port, received, alerts);

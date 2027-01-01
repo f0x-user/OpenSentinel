@@ -1,4 +1,5 @@
 using Microsoft.Win32.SafeHandles;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Core.Processes;
 
@@ -11,7 +12,7 @@ public enum SignatureStatus
     Error,
 }
 
-public sealed record SignatureResult(SignatureStatus Status, string? Signer, string? Note);
+public sealed record SignatureResult(SignatureStatus Status, string? Signer, LocalText? Note);
 
 /// <summary>
 /// Hash und Signaturstand einer Programmdatei. <see cref="FileInspection.ImageConfirmed"/> ist wahr, wenn der
@@ -20,7 +21,7 @@ public sealed record SignatureResult(SignatureStatus Status, string? Signer, str
 /// nicht gespeichert.
 /// </summary>
 public sealed record FileInspection(
-    string? Sha256, SignatureStatus SignatureStatus, string? Signer, string? Note, bool ImageConfirmed = false,
+    string? Sha256, SignatureStatus SignatureStatus, string? Signer, LocalText? Note, bool ImageConfirmed = false,
     string? OriginalName = null);
 
 public interface ISignatureVerifier

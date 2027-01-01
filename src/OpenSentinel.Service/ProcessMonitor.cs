@@ -4,6 +4,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.ETW;
 using OpenSentinel.Processes;
 using OpenSentinel.Storage;
@@ -123,7 +124,7 @@ internal sealed class ProcessMonitor(
             try
             {
                 var store = opener.Open(failedSince is { } since
-                    ? new MonitoringGap(since, GapKind.StorageUnavailable, 1, "Der Speicher war nicht verfügbar, es wurde nicht überwacht.", Now)
+                    ? new MonitoringGap(since, GapKind.StorageUnavailable, 1, LocalText.Of("gap.storageUnavailable"), Now)
                     : null);
                 if (failedSince is not null)
                 {
@@ -165,7 +166,7 @@ internal sealed class ProcessMonitor(
     {
         var delay = TimeSpan.FromSeconds(1);
         DateTime? gapStart = null;
-        var gapReason = "";
+        var gapReason = LocalText.Empty;
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -183,7 +184,7 @@ internal sealed class ProcessMonitor(
                 if (gapStart is null)
                 {
                     gapStart = requested;
-                    gapReason = exception.Message;
+                    gapReason = LocalText.Literal(exception.Message);
                 }
 
                 await IdleAsync(recorder, delay, stoppingToken).ConfigureAwait(false);
@@ -201,7 +202,7 @@ internal sealed class ProcessMonitor(
             if (session.CommandLineError is { } error)
             {
                 ServiceLog.CommandLinesUnavailable(logger, error);
-                recorder.AddGap(new MonitoringGap(requested, GapKind.CommandLinesUnavailable, 1, error));
+                recorder.AddGap(new MonitoringGap(requested, GapKind.CommandLinesUnavailable, 1, LocalText.Literal(error)));
             }
 
             activities.Running[GapSource.Process] = true;
@@ -232,7 +233,7 @@ internal sealed class ProcessMonitor(
 
                 gapStart = Now;
                 gapReason = await session.Ended.ConfigureAwait(false);
-                ServiceLog.SessionEnded(logger, gapReason, delay.TotalSeconds);
+                ServiceLog.SessionEnded(logger, gapReason.Render(Texts.German), delay.TotalSeconds);
                 await IdleAsync(recorder, delay, stoppingToken).ConfigureAwait(false);
                 delay = Next(delay);
             }
@@ -395,12 +396,12 @@ internal sealed class ProcessMonitor(
     private static TraceCounters ReportCounters(ProcessTraceSession session, ProcessRecorder recorder, TraceCounters previous)
     {
         var current = session.ReadCounters();
-        Report(GapKind.EventsLost, current.EventsLost - previous.EventsLost, "ETW hat Ereignisse verworfen.");
-        Report(GapKind.EventsDropped, current.Dropped - previous.Dropped, "Der interne Puffer war voll.");
-        Report(GapKind.ReadError, current.ReadErrors - previous.ReadErrors, "Ereignisse konnten nicht gelesen werden.");
+        Report(GapKind.EventsLost, current.EventsLost - previous.EventsLost, LocalText.Of("gap.eventsLost"));
+        Report(GapKind.EventsDropped, current.Dropped - previous.Dropped, LocalText.Of("gap.bufferFull"));
+        Report(GapKind.ReadError, current.ReadErrors - previous.ReadErrors, LocalText.Of("gap.eventsUnreadable"));
         return current;
 
-        void Report(GapKind kind, long count, string text)
+        void Report(GapKind kind, long count, LocalText text)
         {
             if (count > 0)
             {

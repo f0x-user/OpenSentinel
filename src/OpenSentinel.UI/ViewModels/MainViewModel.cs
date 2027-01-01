@@ -3,6 +3,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -46,13 +47,14 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _alertsRevision;
     private DateTime? _lastUpdateUtc;
     private int _openSevere;
+    private Func<(string Title, string Detail)> _statusText;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentPage), nameof(SelectedIndex))]
     public partial PageKind SelectedPage { get; set; }
 
     [ObservableProperty]
-    public partial string StatusTitle { get; private set; } = "Verbindung wird hergestellt";
+    public partial string StatusTitle { get; private set; } = "";
 
     [ObservableProperty]
     public partial string StatusDetail { get; private set; } = "";
@@ -75,10 +77,14 @@ public sealed partial class MainViewModel : ObservableObject
         _poll = poll;
         _time = time;
         Settings = settings;
-        Overview = new OverviewViewModel(time);
-        Alerts = new AlertsViewModel(action, time);
-        Processes = new ProcessesViewModel(poll, action, time);
-        Timeline = new TimelineViewModel(action, time);
+        Text = settings.Text;
+        Overview = new OverviewViewModel(time, Text);
+        Alerts = new AlertsViewModel(action, time, Text);
+        Processes = new ProcessesViewModel(poll, action, time, Text);
+        Timeline = new TimelineViewModel(action, time, Text);
+        _statusText = () => (Text["Main.Connecting"], "");
+        ShowStatus();
+        Text.Changed += Relocalize;
         Overview.AlertRequested += ShowAlert;
         Timeline.AlertRequested += ShowAlert;
         Processes.TimelineRequested += ShowInTimeline;
@@ -102,6 +108,8 @@ public sealed partial class MainViewModel : ObservableObject
     public TimelineViewModel Timeline { get; }
 
     public SettingsViewModel Settings { get; }
+
+    internal Localizer Text { get; }
 
     /// <summary>Ausgeblendet werden keine Prozesse abgefragt.</summary>
     public bool IsWindowVisible { get; set; }
@@ -130,8 +138,8 @@ public sealed partial class MainViewModel : ObservableObject
     public TimeSpan NextDelay { get; private set; } = PollInterval;
 
     public string ToolTip => TrayState == TrayState.Alert
-        ? $"OpenSentinel – offene Warnungen ab Hoch: {_openSevere}"
-        : $"OpenSentinel – {StatusTitle}";
+        ? Text.Format("Main.ToolTipAlerts", _openSevere)
+        : Text.Format("Main.ToolTip", StatusTitle);
 
     public void ShowAlert(Guid id)
     {
@@ -139,9 +147,9 @@ public sealed partial class MainViewModel : ObservableObject
         Alerts.Show(id);
     }
 
-    public void ShowInTimeline(ProcessKey process, string name)
+    public void ShowInTimeline(ProcessKey process, string? imagePath)
     {
-        Timeline.SetProcess(process, name);
+        Timeline.SetProcess(process, imagePath);
         if (SelectedPage == PageKind.Timeline)
         {
             _ = Timeline.SearchAsync();
@@ -168,7 +176,7 @@ public sealed partial class MainViewModel : ObservableObject
             // Auch ein unerwarteter Fehler darf die Abfrage nicht still beenden; er wird angezeigt.
             catch (Exception exception)
             {
-                Fail("Unerwarteter Fehler", ErrorText.For(exception));
+                Fail("Main.Unexpected", ErrorText.For(exception));
             }
 
             try
@@ -206,9 +214,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (status.ProtocolVersion != PipeProtocol.Version)
             {
                 NextDelay = RetryInterval;
-                Fail(
-                    "Dienst und Oberfläche passen nicht zusammen",
-                    "Beide müssen aus derselben Version stammen. Bitte gemeinsam aktualisieren.");
+                Fail("Main.MismatchTitle", "Main.MismatchDetail");
                 return;
             }
 
@@ -240,7 +246,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception exception) when (ErrorText.IsExpected(exception))
         {
             NextDelay = RetryInterval;
-            Fail("Stand unbekannt", ErrorText.For(exception));
+            Fail("Main.Unknown", ErrorText.For(exception));
         }
     }
 
@@ -248,19 +254,23 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _lastUpdateUtc = _time.GetUtcNow().UtcDateTime;
         IsStale = false;
-        StaleText = "";
 
-        var stopped = status.Sources.Where(source => !source.IsRunning).Select(source => OverviewViewModel.SourceName(source.Source)).ToList();
-        (Health, StatusTitle, StatusDetail) = status.Monitoring switch
+        var stopped = status.Sources.Where(source => !source.IsRunning).Select(source => source.Source).ToList();
+        var state = status.Monitoring;
+        var none = status.Sources.All(source => !source.IsRunning);
+        Health = state is MonitoringState.Starting or MonitoringState.Unavailable || none ? Health.Down
+            : stopped.Count > 0 ? Health.Limited
+            : Health.Ok;
+        _statusText = () => state switch
         {
-            MonitoringState.Starting => (Health.Down, "Überwachung startet", "Der Dienst bereitet die Überwachung vor."),
-            MonitoringState.Unavailable => (Health.Down, "Es wird nicht überwacht",
-                "Dem Dienst fehlen Rechte oder Speicher. Einzelheiten stehen in seinem Protokoll."),
-            _ when status.Sources.All(source => !source.IsRunning) => (Health.Down, "Es wird nicht überwacht",
-                "Keine Überwachung läuft."),
-            _ when stopped.Count > 0 => (Health.Limited, "Überwachung eingeschränkt", $"Ausgefallen: {string.Join(", ", stopped)}."),
-            _ => (Health.Ok, "Überwachung läuft", ""),
+            MonitoringState.Starting => (Text["Main.Starting"], Text["Main.StartingDetail"]),
+            MonitoringState.Unavailable => (Text["Main.NotMonitoring"], Text["Main.UnavailableDetail"]),
+            _ when none => (Text["Main.NotMonitoring"], Text["Main.NoSourceDetail"]),
+            _ when stopped.Count > 0 => (Text["Main.Limited"],
+                Text.Format("Main.Stopped", string.Join(", ", stopped.Select(source => OverviewViewModel.SourceName(source, Text))))),
+            _ => (Text["Main.Running"], ""),
         };
+        ShowStatus();
 
         Overview.Update(status);
         Settings.SetServiceStatus(status);
@@ -269,20 +279,34 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ToolTip));
     }
 
+    private void ShowStatus()
+    {
+        (StatusTitle, StatusDetail) = _statusText();
+        StaleText = IsStale && _lastUpdateUtc is { } last ? Text.Format("Main.Stale", Format.Time(last, _time, Text)) : "";
+    }
+
+    // Nur neu anzeigen: kein Abruf und keine erneute Meldung vorhandener Warnungen.
+    private void Relocalize()
+    {
+        ShowStatus();
+        Overview.Relocalize();
+        Alerts.Relocalize();
+        Processes.Relocalize();
+        Timeline.Relocalize();
+        Settings.Relocalize();
+        OnPropertyChanged(nameof(ToolTip));
+    }
+
     private void ShowNotificationState() => Overview.NotificationsDisabled = Settings.NotificationsDisabled;
 
-    private void Fail(string title, string detail)
+    private void Fail(string titleKey, string detailKey)
     {
         Settings.SetServiceStatus(null);
         Health = Health.Down;
-        StatusTitle = title;
-        StatusDetail = detail;
+        _statusText = () => (Text[titleKey], Text[detailKey]);
+        IsStale = _lastUpdateUtc is not null;
+        ShowStatus();
         TrayState = TrayState.NoMonitoring;
-        if (_lastUpdateUtc is { } last)
-        {
-            IsStale = true;
-            StaleText = $"Die Anzeige ist veraltet. Letzter Stand: {Format.Time(last, _time)}";
-        }
 
         OnPropertyChanged(nameof(ToolTip));
     }

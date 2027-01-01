@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -24,25 +25,30 @@ internal static class ExecutionRules
             var parent = context.Parent(process);
             if (IsFromDocumentApp(context, process))
             {
+                var application = LocalText.Literal(parent!.Name);
                 AddStart(context, IndicatorKind.InterpreterFromDocumentApp, process,
-                    $"Aus der Dokumentanwendung {parent!.Name} wurde {Describe(process)} gestartet.", process.Info!.ParentAttribution);
+                    process.Role == ProgramRole.Tool
+                        ? LocalText.Of("step.documentStartedInterpreter", application, LocalText.Literal(process.ToolName))
+                        : LocalText.Of("step.documentStartedUnknown", application),
+                    process.Info!.ParentAttribution);
             }
 
             if (process.Role == ProgramRole.Tool && parent?.Role == ProgramRole.Unfamiliar)
             {
                 AddStart(context, IndicatorKind.InterpreterFromUnfamiliar, process,
-                    $"Ein unbekanntes Programm hat {Describe(process)} gestartet.", process.Info!.ParentAttribution);
+                    LocalText.Of("step.unfamiliarStartedInterpreter", LocalText.Literal(process.ToolName)),
+                    process.Info!.ParentAttribution);
             }
 
             if (CommandPatterns.Find(process.ToolName, process.Info?.CommandLine) is { } pattern)
             {
-                AddStart(context, IndicatorKind.HiddenCommand, process, $"Auffälliger Befehl: {pattern}.");
+                AddStart(context, IndicatorKind.HiddenCommand, process, LocalText.Of("step.command", pattern));
             }
 
             if (IsSystemNameElsewhere(context, process))
             {
                 AddStart(context, IndicatorKind.SystemNameElsewhere, process,
-                    $"Das Programm trägt den Namen der Windows-Komponente {process.Name}, liegt aber nicht im Windows-Ordner.");
+                    LocalText.Of("step.systemName", LocalText.Literal(process.Name)));
             }
         }
 
@@ -70,9 +76,9 @@ internal static class ExecutionRules
         }
 
         Change(context, IndicatorKind.AutostartChange, member => member.Autostart,
-            "Ein Eintrag für den automatischen Start wurde angelegt oder geändert.", StatementKind.Observation);
+            LocalText.Of("step.autostart"), StatementKind.Observation);
         Change(context, IndicatorKind.SecurityChange, member => member.Security,
-            "Eine Sicherheitseinstellung wurde geändert.", StatementKind.Inference);
+            LocalText.Of("step.security"), StatementKind.Inference);
     }
 
     /// <summary>Entfernt Merkmale, die allein nicht zählen.</summary>
@@ -112,11 +118,8 @@ internal static class ExecutionRules
         && ProgramClassifier.IsPlainPath(path)
         && !ProgramClassifier.IsUnder(path, context.Settings.WindowsDirectory);
 
-    private static string Describe(ProcessBehavior process) =>
-        process.Role == ProgramRole.Tool ? $"der Interpreter {process.ToolName}" : "ein unbekanntes Programm";
-
     private static void AddStart(
-        RuleContext context, IndicatorKind indicator, ProcessBehavior process, string text,
+        RuleContext context, IndicatorKind indicator, ProcessBehavior process, LocalText text,
         Core.Processes.AttributionQuality attribution = Core.Processes.AttributionQuality.Exact)
     {
         // Die Mitglieder sind nach Startzeit geordnet: Es bleibt der früheste Treffer.
@@ -148,7 +151,7 @@ internal static class ExecutionRules
         var (process, first) = modules[0];
         context.Add(new Finding(
             IndicatorKind.UnusualModule, process, first.TimeUtc, modules.Max(module => module.Module.TimeUtc),
-            "Eine Bibliothek wurde von einem ungewöhnlichen Ort geladen.")
+            LocalText.Of("step.module"))
         {
             Kind = StatementKind.Inference,
             Files = [first.Path],
@@ -158,7 +161,7 @@ internal static class ExecutionRules
     }
 
     private static void Change(
-        RuleContext context, IndicatorKind indicator, Func<ProcessBehavior, List<ChangeFact>> select, string text, StatementKind kind)
+        RuleContext context, IndicatorKind indicator, Func<ProcessBehavior, List<ChangeFact>> select, LocalText text, StatementKind kind)
     {
         var changes = context.Members
             .SelectMany(member => select(member)

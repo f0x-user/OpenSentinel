@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -9,7 +10,7 @@ namespace OpenSentinel.Analysis;
 /// </summary>
 internal static partial class CommandPatterns
 {
-    public static string? Find(string programName, string? commandLine)
+    public static LocalText? Find(string programName, string? commandLine)
     {
         if (commandLine is null)
         {
@@ -21,11 +22,11 @@ internal static partial class CommandPatterns
             ?? Find(programName, commandLine, Arguments(commandLine, staysQuoted: true));
     }
 
-    private static string? Find(string programName, string commandLine, List<string> arguments)
+    private static LocalText? Find(string programName, string commandLine, List<string> arguments)
     {
         if (programName == "certutil")
         {
-            return arguments.Any(argument => Option(argument) == "urlcache") ? "certutil mit -urlcache" : null;
+            return arguments.Any(argument => Option(argument) == "urlcache") ? LocalText.Of("command.certutil") : null;
         }
 
         if (programName is not ("powershell" or "pwsh"))
@@ -53,7 +54,7 @@ internal static partial class CommandPatterns
 
             if (option == "ec" || "encodedcommand".StartsWith(option, StringComparison.Ordinal))
             {
-                return "PowerShell mit kodiertem Befehl";
+                return LocalText.Of("command.encoded");
             }
 
             hidden |= "windowstyle".StartsWith(option, StringComparison.Ordinal)
@@ -61,7 +62,7 @@ internal static partial class CommandPatterns
                 && value.Length > 0 && (value == "1" || "hidden".StartsWith(value, StringComparison.OrdinalIgnoreCase));
         }
 
-        return hidden && Download().IsMatch(commandLine) ? "PowerShell mit verstecktem Fenster und Download" : null;
+        return hidden && Download().IsMatch(commandLine) ? LocalText.Of("command.hiddenDownload") : null;
     }
 
     // PowerShell behandelt Halbgeviert-, Geviert- und waagerechten Strich wie „-“.

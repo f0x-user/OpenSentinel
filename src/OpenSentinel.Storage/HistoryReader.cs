@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using SQLitePCL;
 
 namespace OpenSentinel.Storage;
@@ -138,8 +139,9 @@ public sealed class HistoryReader : IDisposable
                 .Select(entry => entry with
                 {
                     Program = Shorten(entry.Program),
-                    Target = Shorten(entry.Target)!,
-                    Detail = Shorten(entry.Detail)!,
+                    Action = entry.Action.Shorten(MaxPath),
+                    Target = entry.Target.Shorten(MaxPath),
+                    Detail = entry.Detail.Shorten(MaxPath),
                 })
                 .ToList();
             return new TimelineResponse(Take(entries, request.Limit, out var truncated), truncated);
@@ -166,10 +168,10 @@ public sealed class HistoryReader : IDisposable
                 DateTime.FromFileTimeUtc(reader.GetInt64(2)),
                 (RiskLevel)reader.GetInt32(3),
                 (Confidence)reader.GetInt32(4),
-                reader.GetString(5),
+                LocalText.FromStorage(reader.GetString(5)).Shorten(MaxPath),
                 reader.GetInt32(6),
                 Shorten(reader.GetString(7))!,
-                Shorten(reader.GetString(8))!,
+                LocalText.FromStorage(reader.GetString(8)).Shorten(MaxPath),
                 reader.IsDBNull(9) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(9))));
         }
 

@@ -2,6 +2,7 @@ using System.Windows.Controls;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UI.Shell;
@@ -14,13 +15,18 @@ internal sealed class TrayController : IDisposable
     private TrayState? _state;
     private Guid? _hintAlert;
 
-    public TrayController(Action open, Action warnings, Action<Guid> alert, Action exit)
+    public TrayController(Localizer text, Action open, Action warnings, Action<Guid> alert, Action exit)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = "Öffnen", Command = new RelayCommand(open) });
-        menu.Items.Add(new MenuItem { Header = "Warnungen", Command = new RelayCommand(warnings) });
+        var openItem = new MenuItem { Command = new RelayCommand(open) };
+        var alertsItem = new MenuItem { Command = new RelayCommand(warnings) };
+        var exitItem = new MenuItem { Command = new RelayCommand(exit) };
+        menu.Items.Add(openItem);
+        menu.Items.Add(alertsItem);
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "Beenden", Command = new RelayCommand(exit) });
+        menu.Items.Add(exitItem);
+        text.Changed += Name;
+        Name();
         _icon.ContextMenu = menu;
         _icon.DoubleClickCommand = new RelayCommand(open);
         _icon.TrayBalloonTipClicked += (_, _) =>
@@ -34,6 +40,13 @@ internal sealed class TrayController : IDisposable
                 warnings();
             }
         };
+
+        void Name()
+        {
+            openItem.Header = text["Tray.Open"];
+            alertsItem.Header = text["Tray.Alerts"];
+            exitItem.Header = text["Tray.Exit"];
+        }
     }
 
     public void Update(TrayState state, string toolTip)

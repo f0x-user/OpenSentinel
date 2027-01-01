@@ -1,36 +1,40 @@
 <UserControl x:Class="OpenSentinel.UI.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-      <TextBlock Style="{StaticResource PageTitle}" Text="Einstellungen" />
+      <TextBlock Style="{StaticResource PageTitle}" Text="{l:T Settings.Title}" />
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Style="{StaticResource Heading}" Text="Oberfläche" />
-          <CheckBox Content="Mit Windows starten" IsChecked="{Binding StartWithWindows}" />
+          <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.Interface}" />
+          <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.Language}" />
+          <ComboBox Width="180" Margin="0,4,0,10" HorizontalAlignment="Left" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
+                    SelectedItem="{Binding SelectedLanguage}" AutomationProperties.Name="{l:T Settings.Language}" />
+          <CheckBox Content="{l:T Settings.StartWithWindows}" IsChecked="{Binding StartWithWindows}" />
           <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,10"
-                     Text="Startet die Oberfläche nach der Anmeldung ausgeblendet im Infobereich." />
-          <CheckBox Content="Benachrichtigungen ab Stufe Mittel" IsChecked="{Binding NotifyMedium}" />
-          <TextBlock Style="{StaticResource Secondary}" Text="Warnungen ab Stufe Hoch werden immer als Popup gemeldet." />
+                     Text="{l:T Settings.StartWithWindowsHint}" />
+          <CheckBox Content="{l:T Settings.NotifyMedium}" IsChecked="{Binding NotifyMedium}" />
+          <TextBlock Style="{StaticResource Secondary}" Text="{l:T Settings.NotifyHint}" />
           <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
                   Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
             <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
-                       Text="Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht. Das Popup ab Hoch ist davon unabhängig. Einschalten lassen sie sich in Windows unter Einstellungen → System → Benachrichtigungen." />
+                       Text="{l:T Settings.NotificationsDisabled}" />
           </Border>
           <TextBlock Style="{StaticResource Body}" Margin="0,10,0,0" Text="{Binding Message}" />
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Style="{StaticResource Heading}" Text="Dienst" />
+          <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.Service}" />
           <TextBlock Style="{StaticResource Body}"
-                     Text="Einstellungen des Dienstes, etwa Aufbewahrung, Analyse und Paketmitschnitt, kann nur ein Administrator in der Datei opensentinel.json ändern. Die Oberfläche kann die Überwachung weder ändern noch anhalten." />
+                     Text="{l:T Settings.ServiceHint}" />
           <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,10,0,0">
-            <Run Text="Signierte Programme beim Auslesen von Computerdaten melden:" />
+            <Run Text="{l:T Settings.ReportSigned}" />
             <Run Text="{Binding ReportSignedSystemProfiling, Mode=OneWay}" />
           </TextBlock>
           <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                     Text="Ändern kann das ein Administrator mit dem Schlüssel OpenSentinel:Analysis:ReportSignedSystemProfiling in der Datei opensentinel.json; er gilt nach einem Neustart des Dienstes." />
+                     Text="{l:T Settings.ReportSignedHint}" />
         </StackPanel>
       </Border>
     </StackPanel>

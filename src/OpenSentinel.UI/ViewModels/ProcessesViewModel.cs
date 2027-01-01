@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -46,19 +47,22 @@ public sealed partial class ProcessRow : ObservableObject
 
     public int Pid => Key.ProcessId;
 
+    internal string? ImagePath { get; private set; }
+
     internal ProcessKey? ParentKey { get; private set; }
 
     internal List<ProcessRow> Children { get; } = [];
 
     internal void SetDepth(int depth) => Indent = Math.Min(depth, MaxIndentDepth) * IndentStep;
 
-    internal void Update(ProcessSummary summary)
+    internal void Update(ProcessSummary summary, Localizer text)
     {
         ParentKey = summary.ParentKey;
-        Name = summary.ImagePath is null ? $"PID {Pid} (unbekannt)" : Format.Program(summary.ImagePath);
+        ImagePath = summary.ImagePath;
+        Name = summary.ImagePath is null ? text.Format("Processes.UnknownProcess", Pid) : Format.Program(summary.ImagePath, text);
         Path = Format.Text(summary.ImagePath);
-        Elevated = Format.Elevated(summary.IsElevated);
-        Signature = Format.Signature(summary.Signature);
+        Elevated = Format.Elevated(summary.IsElevated, text);
+        Signature = Format.Signature(summary.Signature, text);
         Signer = Format.Text(summary.Signer);
     }
 
@@ -66,8 +70,16 @@ public sealed partial class ProcessRow : ObservableObject
 }
 
 /// <summary>Seite „Prozesse“. Der Baum wird als flache Liste gezeigt, damit sie auch groß flüssig bleibt.</summary>
-public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelClient action, TimeProvider time) : ObservableObject
+public sealed partial class ProcessesViewModel : ObservableObject
 {
+    private readonly ISentinelClient poll;
+    private readonly ISentinelClient action;
+    private readonly TimeProvider time;
+    private readonly Localizer text;
+    private ProcessesResponse? _response;
+    private ProcessDetailsResponse? _detailResponse;
+    private string? _messageKey;
+    private string? _detailMessageKey;
     private readonly Dictionary<ProcessKey, ProcessRow> _rows = [];
     private List<ProcessRow> _roots = [];
     private Task? _refresh;
@@ -101,7 +113,34 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
 
     public bool HasNoDetail => Detail is null;
 
-    public event Action<ProcessKey, string>? TimelineRequested;
+    public ProcessesViewModel(ISentinelClient poll, ISentinelClient action, TimeProvider time, Localizer? text = null)
+    {
+        this.poll = poll;
+        this.action = action;
+        this.time = time;
+        this.text = text ?? new Localizer();
+    }
+
+    /// <summary>Prozess und Programmpfad, sofern bekannt.</summary>
+    public event Action<ProcessKey, string?>? TimelineRequested;
+
+    /// <summary>Bildet alles Angezeigte in der neuen Sprache neu, ohne den Dienst zu fragen.</summary>
+    public void Relocalize()
+    {
+        if (_response is not null)
+        {
+            Build(_response.Processes);
+            Summarize(_response);
+        }
+
+        if (Detail is not null && _detailResponse?.Process.Key == _selectedKey)
+        {
+            Detail = ProcessDetail.From(_detailResponse!, time, text);
+        }
+
+        Report(_messageKey);
+        ReportDetail(_detailMessageKey);
+    }
 
     /// <summary>Lädt die Prozessliste; läuft schon eine Abfrage, wird auf sie gewartet.</summary>
     public Task RefreshAsync() => _refresh is { IsCompleted: false } running ? running : _refresh = LoadListAsync();
@@ -124,16 +163,30 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
         try
         {
             var response = await poll.SendAsync<ProcessesResponse>(new ProcessesRequest());
+            _response = response;
             Build(response.Processes);
-            Message = "";
-            Summary = response.IsTruncated
-                ? $"{Format.Number(response.Processes.Count)} Prozesse; weitere sind nicht enthalten."
-                : $"{Format.Number(response.Processes.Count)} laufende Prozesse";
+            Report(null);
+            Summarize(response);
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception))
         {
-            Message = ErrorText.For(exception);
+            Report(ErrorText.For(exception));
         }
+    }
+
+    private void Summarize(ProcessesResponse response) => Summary = text.Format(
+        response.IsTruncated ? "Processes.CountTruncated" : "Processes.Count", Format.Number(response.Processes.Count, text));
+
+    private void Report(string? key)
+    {
+        _messageKey = key;
+        Message = key is null ? "" : text[key];
+    }
+
+    private void ReportDetail(string? key)
+    {
+        _detailMessageKey = key;
+        DetailMessage = key is null ? "" : text[key];
     }
 
     private void Build(IReadOnlyList<ProcessSummary> processes)
@@ -155,7 +208,7 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
                 _rows.Add(summary.Key, row);
             }
 
-            row.Update(summary);
+            row.Update(summary, text);
             row.Children.Clear();
         }
 
@@ -290,20 +343,21 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
     private async Task LoadDetailAsync(ProcessKey key)
     {
         var load = ++_load;
-        DetailMessage = "";
+        ReportDetail(null);
         try
         {
             var response = await action.SendAsync<ProcessDetailsResponse>(new ProcessDetailsRequest(key));
             if (load == _load)
             {
-                Detail = ProcessDetail.From(response, time);
+                _detailResponse = response;
+                Detail = ProcessDetail.From(response, time, text);
             }
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception))
         {
             if (load == _load)
             {
-                DetailMessage = ErrorText.For(exception);
+                ReportDetail(ErrorText.For(exception));
             }
         }
     }
@@ -318,7 +372,7 @@ public sealed partial class ProcessesViewModel(ISentinelClient poll, ISentinelCl
     {
         if (_selectedKey is { } key)
         {
-            TimelineRequested?.Invoke(key, _rows.TryGetValue(key, out var row) ? row.Name : $"PID {key.ProcessId}");
+            TimelineRequested?.Invoke(key, _rows.TryGetValue(key, out var row) ? row.ImagePath : null);
         }
     }
 }

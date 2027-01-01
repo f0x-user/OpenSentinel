@@ -56,10 +56,10 @@ public class RenamedToolTests
         Assert.Contains(K.InterpreterFromUnfamiliar, found);
         Assert.Contains(K.UploadAfterRead, found);
         var step = Assert.Single(alert.Steps, step => step.Indicator == K.HiddenCommand);
-        Assert.Contains("(umbenanntes Werkzeug powershell)", step.Text, StringComparison.Ordinal);
+        Assert.Contains("(umbenanntes Werkzeug powershell)", step.Text.De(), StringComparison.Ordinal);
         Assert.DoesNotContain(
             alert.Steps.Where(step => step.Process?.ProcessId == 1),
-            step => step.Text.Contains("umbenannt", StringComparison.Ordinal));
+            step => step.Text.De().Contains("umbenannt", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -75,7 +75,7 @@ public class RenamedToolTests
         var alert = scenario.Single();
 
         Assert.Contains(K.HiddenCommand, Scenario.Indicators(alert));
-        Assert.DoesNotContain(alert.Steps, step => step.Text.Contains("umbenannt", StringComparison.Ordinal));
+        Assert.DoesNotContain(alert.Steps, step => step.Text.De().Contains("umbenannt", StringComparison.Ordinal));
     }
 
     [Fact]

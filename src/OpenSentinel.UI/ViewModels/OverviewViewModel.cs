@@ -4,6 +4,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.Core.Text;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -12,8 +13,12 @@ public sealed record SourceRow(string Name, string State, Health Health);
 public sealed record LevelCount(RiskLevel Level, string Name, int Open);
 
 /// <summary>Seite „Übersicht“.</summary>
-public sealed partial class OverviewViewModel(TimeProvider time) : ObservableObject
+public sealed partial class OverviewViewModel : ObservableObject
 {
+    private readonly TimeProvider time;
+    private readonly Localizer text;
+    private StatusResponse? _status;
+    private IReadOnlyList<AlertSummary>? _alerts;
     private const int NewestAlerts = 5;
 
     private static readonly GapSource[] AllSources =
@@ -71,56 +76,71 @@ public sealed partial class OverviewViewModel(TimeProvider time) : ObservableObj
 
     /// <summary>Ohne geladene Warnungen darf nicht „keine“ dastehen.</summary>
     [ObservableProperty]
-    public partial string NoNewestText { get; private set; } = "Warnungen noch nicht geladen.";
+    public partial string NoNewestText { get; private set; } = "";
+
+    public OverviewViewModel(TimeProvider time, Localizer? text = null)
+    {
+        this.time = time;
+        this.text = text ?? new Localizer();
+        NoNewestText = this.text["Overview.NotLoaded"];
+    }
 
     public event Action<Guid>? AlertRequested;
 
-    public static string SourceName(GapSource source) => source switch
+    public static string SourceName(GapSource source, Localizer text) => text[$"source.{source}"];
+
+    /// <summary>Bildet alles Angezeigte in der neuen Sprache neu.</summary>
+    public void Relocalize()
     {
-        GapSource.Process => "Prozesse",
-        GapSource.File => "Dateien",
-        GapSource.Registry => "Registry",
-        GapSource.Network => "Netzwerk",
-        GapSource.Modules => "Bibliotheken",
-        GapSource.Wmi => "WMI-Abfragen",
-        _ => "Paketmitschnitt",
-    };
+        NoNewestText = text["Overview.NotLoaded"];
+        if (_status is not null)
+        {
+            Update(_status);
+        }
+
+        if (_alerts is not null)
+        {
+            SetAlerts(_alerts);
+        }
+    }
 
     public void Update(StatusResponse status)
     {
         ArgumentNullException.ThrowIfNull(status);
+        _status = status;
         HasStatus = true;
         Sources = [.. AllSources.Select(source => status.Sources.FirstOrDefault(entry => entry.Source == source) switch
         {
-            null => new SourceRow(SourceName(source), "aus", Health.Off),
-            { IsRunning: true } => new SourceRow(SourceName(source), "läuft", Health.Ok),
-            _ => new SourceRow(SourceName(source), "ausgefallen", Health.Limited),
+            null => new SourceRow(SourceName(source, text), text["Overview.SourceOff"], Health.Off),
+            { IsRunning: true } => new SourceRow(SourceName(source, text), text["Overview.SourceRunning"], Health.Ok),
+            _ => new SourceRow(SourceName(source, text), text["Overview.SourceFailed"], Health.Limited),
         })];
         Levels = [.. Enum.GetValues<RiskLevel>().OrderDescending().Select(level => new LevelCount(
-            level, DisplayText.Level(level), status.Alerts.Where(count => count.Level == level).Sum(count => count.Open)))];
-        RunningProcesses = Format.Number(status.RunningProcesses);
-        Gaps = Format.Number(status.GapsLastDay);
-        Storage = $"{DisplayText.Bytes(status.StorageBytes)} von {DisplayText.Bytes(status.StorageLimitBytes)}";
+            level, DisplayText.Level(level, text.Culture), status.Alerts.Where(count => count.Level == level).Sum(count => count.Open)))];
+        RunningProcesses = Format.Number(status.RunningProcesses, text);
+        Gaps = Format.Number(status.GapsLastDay, text);
+        Storage = text.Format("Overview.StorageOf", Format.Bytes(status.StorageBytes, text), Format.Bytes(status.StorageLimitBytes, text));
         StoragePercent = status.StorageLimitBytes > 0
             ? Math.Clamp(100.0 * status.StorageBytes / status.StorageLimitBytes, 0, 100)
             : 0;
-        Retention = $"{status.RetentionDays} Tage";
+        Retention = text.Format("Overview.Days", status.RetentionDays);
         Version = Format.Text(status.ServiceVersion);
-        Uptime = Format.Duration(time.GetUtcNow().UtcDateTime - status.StartedUtc);
-        Analysis = status.AnalysisEnabled ? "an" : "aus";
+        Uptime = Format.Duration(time.GetUtcNow().UtcDateTime - status.StartedUtc, text);
+        Analysis = text[status.AnalysisEnabled ? "Common.On" : "Common.Off"];
         HasAllowedPrograms = status.AllowedPrograms > 0;
         AllowedPrograms = HasAllowedPrograms
-            ? $"{Format.Number(status.AllowedPrograms)} Programme sind per Prüfsumme als vertraut eingetragen."
+            ? text.Format("Overview.AllowedPrograms", Format.Number(status.AllowedPrograms, text))
             : "";
     }
 
     public void SetAlerts(IReadOnlyList<AlertSummary> alerts)
     {
-        NoNewestText = "Keine offenen Warnungen.";
+        _alerts = alerts;
+        NoNewestText = text["Overview.NoOpenAlerts"];
         Newest = [.. alerts.Where(alert => alert.AcknowledgedUtc is null)
             .OrderByDescending(alert => alert.LastUtc)
             .Take(NewestAlerts)
-            .Select(alert => new AlertItem(alert, time))];
+            .Select(alert => new AlertItem(alert, time, text))];
     }
 
     [RelayCommand]

@@ -50,7 +50,7 @@ public sealed class PacketStoreTests : IDisposable
         time.Now = Now.AddHours(1).AddSeconds(1);
         store.ApplyRetention(Now);
         time.Now = Now.AddHours(1).AddMinutes(2);
-        store.Save([], [new MonitoringGap(Now, GapKind.ReadError, 1, "x")]);
+        store.Save([], [new MonitoringGap(Now, GapKind.ReadError, 1, OpenSentinel.Core.Text.LocalText.Literal("x"))]);
 
         Assert.Equal(Now, Assert.Single(store.ReadPackets()).TimeUtc);
         Assert.Empty(store.ReadPacketFlows());

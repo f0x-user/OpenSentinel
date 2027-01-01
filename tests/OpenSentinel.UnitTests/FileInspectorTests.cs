@@ -107,7 +107,7 @@ public sealed partial class FileInspectorTests : IDisposable
 
         Assert.False(result.ImageConfirmed);
         Assert.Equal((AbcHash, SignatureStatus.Valid), (result.Sha256, result.SignatureStatus));
-        Assert.Contains("Nicht bestätigt", result.Note, StringComparison.Ordinal);
+        Assert.Contains("Nicht bestätigt", result.Note.De(), StringComparison.Ordinal);
         Assert.All(checkedPaths, checkedPath => Assert.Equal(path, checkedPath));
     }
 
@@ -277,7 +277,7 @@ public sealed partial class FileInspectorTests : IDisposable
         var result = inspector.Inspect(path);
 
         Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
-        Assert.Contains("4 GB", result.Note, StringComparison.Ordinal);
+        Assert.Contains("4 GB", result.Note.De(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public sealed partial class FileInspectorTests : IDisposable
         var result = inspector.Inspect(Write("a.exe", "abc"));
 
         Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
-        Assert.Contains("zu lange", result.Note, StringComparison.Ordinal);
+        Assert.Contains("zu lange", result.Note.De(), StringComparison.Ordinal);
         Assert.Equal(AbcHash, result.Sha256);
     }
 
@@ -337,7 +337,7 @@ public sealed partial class FileInspectorTests : IDisposable
                 .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             Assert.Equal(SignatureStatus.Error, result.SignatureStatus);
-            Assert.Contains("zurückgehalten", result.Note, StringComparison.Ordinal);
+            Assert.Contains("zurückgehalten", result.Note.De(), StringComparison.Ordinal);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
         }
         finally

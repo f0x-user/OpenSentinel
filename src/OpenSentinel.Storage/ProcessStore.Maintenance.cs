@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Storage;
 
@@ -23,10 +24,10 @@ public sealed partial class ProcessStore
 
     private static readonly TimeSpan NoteInterval = TimeSpan.FromHours(1);
 
-    private const string ArchivedText = "Ältere Einträge wurden wegen der Größengrenze ins Archiv verschoben.";
-    private const string DeletedText = "Ältere Einträge wurden wegen einer Obergrenze gelöscht.";
-    private const string ArchiveDeletedText = "Alte Archivdateien wurden wegen der Größengrenze gelöscht.";
-    private const string NotArchivedText = "Ältere Einträge wurden wegen der Größengrenze gelöscht, das Archiv ist nicht beschreibbar.";
+    private static readonly LocalText ArchivedText = LocalText.Of("gap.archived");
+    private static readonly LocalText DeletedText = LocalText.Of("gap.deleted");
+    private static readonly LocalText ArchiveDeletedText = LocalText.Of("gap.archiveDeleted");
+    private static readonly LocalText NotArchivedText = LocalText.Of("gap.notArchived");
 
     private static readonly Aged[] Packets =
         [new("packets", "time", GapSource.Packets), new("packet_flows", "minute", GapSource.Packets)];
@@ -48,7 +49,7 @@ public sealed partial class ProcessStore
 
     private static readonly JsonWriterOptions ArchiveJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private readonly Dictionary<(GapKind, GapSource, string), (long Id, DateTime Until)> _notes = [];
+    private readonly Dictionary<(GapKind, GapSource, LocalText), (long Id, DateTime Until)> _notes = [];
     private readonly EventArchive _archive;
     private readonly long _maxArchiveBytes;
     private DateTime _nextRetention;
@@ -343,7 +344,7 @@ public sealed partial class ProcessStore
     /// <param name="fromUtc">Beginn des betroffenen Zeitraums; fehlt er, gilt der Augenblick.</param>
     /// <returns>Immer wahr.</returns>
     private bool NoteLoss(
-        GapKind kind, GapSource source, string text, long count, DateTime? fromUtc, DateTime? toUtc, SqliteTransaction? transaction)
+        GapKind kind, GapSource source, LocalText text, long count, DateTime? fromUtc, DateTime? toUtc, SqliteTransaction? transaction)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         (string, object?)[] parameters =
@@ -351,7 +352,7 @@ public sealed partial class ProcessStore
             ("$time", (fromUtc ?? now).ToFileTimeUtc()),
             ("$kind", (int)kind),
             ("$count", count),
-            ("$text", text),
+            ("$text", text.ToStorage()),
             ("$end", (toUtc ?? now).ToFileTimeUtc()),
             ("$source", (int)source),
         ];

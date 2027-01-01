@@ -101,6 +101,8 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
 - **Zeitleiste:** Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess.
 - **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
+- **Suche nach Sätzen:** Begründungen und Lücken werden seit Phase 8b als Kennung mit Werten gespeichert. Die Suche der Zeitleiste findet sie in jeder Sprache, aber nur innerhalb des festen Satzes oder eines eingesetzten Wertes, nicht über die Grenze hinweg (gefunden wird „umbenanntes Werkzeug“, nicht „Werkzeug powershell“).
+- **Sprache:** Warnungen und Lücken aus der Zeit vor Phase 8b bleiben deutsch. Fehlertexte von Windows und .NET, das Ereignisprotokoll und die Konsolenmeldungen der Befehle werden nicht übersetzt.
 - **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
 - **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre ([Decisions.md](Decisions.md#10-ergänzungen-aus-phase-6)). Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
 

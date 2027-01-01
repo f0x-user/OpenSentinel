@@ -2,6 +2,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.UnitTests;
@@ -38,14 +39,14 @@ public sealed class HistoryReaderTests : IDisposable
         Assert.Equal(result.Entries.OrderByDescending(entry => entry.TimeUtc), result.Entries);
         var file = Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.File);
         Assert.Equal((@"C:\Programme\ä.exe", "geschrieben, Lesen angefordert", @"C:\100%\a_b.txt", 7),
-            (file.Program, file.Action, file.Target, file.ProcessId));
-        Assert.Equal("1.500 Bytes gelesen, 20 Bytes geschrieben", file.Detail);
+            (file.Program, file.Action.De(), file.Target.De(), file.ProcessId));
+        Assert.Equal("1.500 Bytes gelesen, 20 Bytes geschrieben", file.Detail.De());
         var connection = Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.Connection);
-        Assert.Equal(("TCP ausgehend", "ziel.example ([2001:db8::1]:443)"), (connection.Action, connection.Target));
+        Assert.Equal(("TCP ausgehend", "ziel.example ([2001:db8::1]:443)"), (connection.Action.De(), connection.Target.De()));
         var alert = Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.Alert);
         Assert.Equal(RiskLevel.High, alert.Level);
         Assert.NotNull(alert.AlertId);
-        Assert.Contains("„1“ → „2“", Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.Configuration).Detail, StringComparison.Ordinal);
+        Assert.Contains("„1“ → „2“", Assert.Single(result.Entries, entry => entry.Kind == TimelineKind.Configuration).Detail.De(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -223,7 +224,7 @@ public sealed class HistoryReaderTests : IDisposable
         [
             new ProcessInfo { Key = Key, ImagePath = @"C:\Programme\ä.exe", CommandLine = "--geheim ***", EndedUtc = Now, ExitCode = 0 },
         ],
-        [new MonitoringGap(Now, GapKind.EventsLost, 3, "Verlust.")],
+        [new MonitoringGap(Now, GapKind.EventsLost, 3, LocalText.Literal("Verlust."))],
         [
             File(Key, Now.AddMinutes(-5), @"C:\100%\a_b.txt"),
             new FileActivity(new ActivityKey(7, Key.CreatedUtc, Now, "", "", "", AttributionQuality.Exact, true), FileCategory.Other, new FileCounters { Reads = 9 }),
@@ -247,5 +248,5 @@ public sealed class HistoryReaderTests : IDisposable
         new FileCounters { Opens = 1, Reads = 2, BytesRead = 1500, Writes = 1, BytesWritten = 20 });
 
     private static Alert Alert(RiskLevel level) => new(
-        Guid.NewGuid(), Now, Now.AddMinutes(-3), Now, level, Confidence.Medium, 75, "Titel", Key, @"C:\a.exe", "Grund", [], [], 1);
+        Guid.NewGuid(), Now, Now.AddMinutes(-3), Now, level, Confidence.Medium, 75, LocalText.Literal("Titel"), Key, @"C:\a.exe", LocalText.Literal("Grund"), [], [], 1);
 }

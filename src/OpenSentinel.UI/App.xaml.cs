@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 using OpenSentinel.UI.Shell;
 using OpenSentinel.UI.ViewModels;
@@ -27,9 +29,6 @@ public partial class App : Application, IDisposable
     private bool _exiting;
     private bool _reportingError;
 
-    static App() => FrameworkElement.LanguageProperty.OverrideMetadata(
-        typeof(FrameworkElement), new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("de-DE")));
-
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -44,12 +43,15 @@ public partial class App : Application, IDisposable
 
         _poll = new SentinelClient();
         _action = new SentinelClient();
+        var store = new UiSettingsStore(UiSettingsStore.DefaultPath);
+        var text = Localizer.Current;
+        text.Language = Localizer.Choose(store.Load().Language, CultureInfo.CurrentUICulture);
+        text.Changed += ApplyLanguage;
         var settings = new SettingsViewModel(
-            new UiSettingsStore(UiSettingsStore.DefaultPath), new RegistryAutostart(Environment.ProcessPath!),
-            new RegistryWindowsNotifications());
+            store, new RegistryAutostart(Environment.ProcessPath!), new RegistryWindowsNotifications(), text);
         _viewModel = new MainViewModel(_poll, _action, TimeProvider.System, settings);
-        _popup = new PopupViewModel(_poll, TimeProvider.System);
-        _tray = new TrayController(ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
+        _popup = new PopupViewModel(_poll, TimeProvider.System, text);
+        _tray = new TrayController(text, ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
 
         var notifications = new NotificationCoordinator(_popup, () => settings.NotifyMedium);
         notifications.HintRequested += _tray.Show;
@@ -68,8 +70,8 @@ public partial class App : Application, IDisposable
         if (!_instance.IsFirst)
         {
             _tray.Show(new TrayHint(
-                "OpenSentinel wurde trotzdem gestartet",
-                "Eine andere Oberfläche antwortet nicht, oder ein fremdes Programm belegt ihren Namen.",
+                text["App.AlreadyRunningTitle"],
+                text["App.AlreadyRunningText"],
                 null, true));
         }
 
@@ -103,6 +105,7 @@ public partial class App : Application, IDisposable
         if (_window is null)
         {
             _window = new MainWindow { DataContext = _viewModel };
+            ApplyLanguage();
             _window.Closing += OnWindowClosing;
             _window.IsVisibleChanged += (_, _) =>
             {
@@ -149,6 +152,7 @@ public partial class App : Application, IDisposable
         if (_popup!.HasItems && _popupWindow is null)
         {
             _popupWindow = new PopupWindow { DataContext = _popup };
+            ApplyLanguage();
             _popupWindow.Closed += (_, _) => _popupWindow = null;
             _popupWindow.Show();
         }
@@ -157,6 +161,19 @@ public partial class App : Application, IDisposable
             var window = _popupWindow;
             _popupWindow = null;
             window?.Close();
+        }
+    }
+
+    // Nach dieser Angabe wählen Vorleseprogramme die Aussprache.
+    private void ApplyLanguage()
+    {
+        var language = XmlLanguage.GetLanguage(Localizer.Current.Culture.Name);
+        foreach (var window in new Window?[] { _window, _popupWindow })
+        {
+            if (window is not null)
+            {
+                window.Language = language;
+            }
         }
     }
 
@@ -175,7 +192,7 @@ public partial class App : Application, IDisposable
         {
             _reportingError = true;
             MessageBox.Show(
-                $"Ein Fehler ist aufgetreten:\n{DisplayText.Clean(e.Exception.Message)}",
+                $"{Localizer.Current["App.Error"]}\n{DisplayText.Clean(e.Exception.Message)}",
                 "OpenSentinel", MessageBoxButton.OK, MessageBoxImage.Error);
             _reportingError = false;
         }

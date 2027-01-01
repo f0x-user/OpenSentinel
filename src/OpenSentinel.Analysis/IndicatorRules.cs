@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -104,13 +105,13 @@ internal static class ProgramRules
 
         if (members.FirstOrDefault(member => member.Role == ProgramRole.Unfamiliar) is { } unfamiliar)
         {
-            var (text, kind) = unfamiliar.Info!.Inspection!.SignatureStatus switch
+            var (id, kind) = unfamiliar.Info!.Inspection!.SignatureStatus switch
             {
-                Core.Processes.SignatureStatus.NotSigned => ("Das Programm ist nicht signiert.", StatementKind.Observation),
-                Core.Processes.SignatureStatus.Invalid => ("Die Signatur des Programms ist ungültig.", StatementKind.Observation),
-                _ => ("Die Signatur des Programms konnte nicht geprüft werden.", StatementKind.Inference),
+                Core.Processes.SignatureStatus.NotSigned => ("step.unsigned", StatementKind.Observation),
+                Core.Processes.SignatureStatus.Invalid => ("step.invalidSignature", StatementKind.Observation),
+                _ => ("step.uncheckedSignature", StatementKind.Inference),
             };
-            Add(context, IndicatorKind.UnfamiliarProgram, unfamiliar, text, kind);
+            Add(context, IndicatorKind.UnfamiliarProgram, unfamiliar, LocalText.Of(id), kind);
         }
 
         if (!context.Baseline.IsLearningOver(context.NowUtc))
@@ -132,17 +133,17 @@ internal static class ProgramRules
             if (seen.Path < seen.Hash)
             {
                 Add(context, IndicatorKind.ChangedProgram, member,
-                    "Seit weniger als 24 Stunden bekannt, seit einer Aktualisierung/Änderung der Programmdatei.", StatementKind.Inference);
+                    LocalText.Of("step.changedProgram"), StatementKind.Inference);
             }
             else
             {
                 Add(context, IndicatorKind.NewProgram, member,
-                    "Das Programm ist seit weniger als 24 Stunden bekannt.", StatementKind.Inference);
+                    LocalText.Of("step.newProgram"), StatementKind.Inference);
             }
         }
     }
 
-    private static void Add(RuleContext context, IndicatorKind indicator, ProcessBehavior process, string text, StatementKind kind)
+    private static void Add(RuleContext context, IndicatorKind indicator, ProcessBehavior process, LocalText text, StatementKind kind)
     {
         if (!context.Findings.ContainsKey(indicator))
         {

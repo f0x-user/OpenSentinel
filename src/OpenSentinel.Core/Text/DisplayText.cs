@@ -7,7 +7,9 @@ namespace OpenSentinel.Core.Text;
 /// <summary>Gemeinsame Bausteine für Texte, die Menschen lesen.</summary>
 public static class DisplayText
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    /// <summary>Vorsatz der Fundstelle eines Auskunftsprogramms, wie er gespeichert wird.</summary>
+    public const string ProgramSource = "Programm: ";
+
     private static readonly string[] Units = ["B", "KB", "MB", "GB"];
 
     /// <summary>
@@ -36,31 +38,29 @@ public static class DisplayText
         return clean.ToString();
     }
 
-    public static string Level(RiskLevel level) => level switch
-    {
-        RiskLevel.Information => "Information",
-        RiskLevel.Low => "Niedrig",
-        RiskLevel.Medium => "Mittel",
-        RiskLevel.High => "Hoch",
-        _ => "Kritisch",
-    };
+    public static string Level(RiskLevel level, CultureInfo culture) =>
+        Texts.Get($"level.{(Enum.IsDefined(level) ? level : RiskLevel.Critical)}", culture);
 
-    public static string Certainty(Confidence confidence) => confidence switch
-    {
-        Confidence.High => "Hoch",
-        Confidence.Medium => "Mittel",
-        _ => "Niedrig",
-    };
+    public static string Certainty(Confidence confidence, CultureInfo culture) =>
+        Texts.Get($"certainty.{(Enum.IsDefined(confidence) ? confidence : Confidence.Low)}", culture);
 
-    public static string Statement(StatementKind kind) => kind switch
+    public static string Statement(StatementKind kind, CultureInfo culture) =>
+        Texts.Get($"statement.{(Enum.IsDefined(kind) ? kind : StatementKind.Hypothesis)}", culture);
+
+    /// <summary>
+    /// Eine Fundstelle von Computerdaten. Nur „Programm: name“ enthält ein Wort; so steht es auch in älteren
+    /// Warnungen und wird erst hier übersetzt.
+    /// </summary>
+    public static string Source(string source, CultureInfo culture)
     {
-        StatementKind.Observation => "Beobachtet",
-        StatementKind.Inference => "Abgeleitet",
-        _ => "Hypothese",
-    };
+        ArgumentNullException.ThrowIfNull(source);
+        return source.StartsWith(ProgramSource, StringComparison.Ordinal)
+            ? Texts.Format(culture, "source.program", source[ProgramSource.Length..])
+            : source;
+    }
 
     /// <summary>Datenmenge in 1024er-Schritten, etwa „1,5 MB“.</summary>
-    public static string Bytes(long bytes)
+    public static string Bytes(long bytes, CultureInfo culture)
     {
         double value = bytes;
         var unit = 0;
@@ -70,6 +70,6 @@ public static class DisplayText
             unit++;
         }
 
-        return $"{value.ToString("#,##0.#", German)} {Units[unit]}";
+        return $"{value.ToString("#,##0.#", culture)} {Units[unit]}";
     }
 }

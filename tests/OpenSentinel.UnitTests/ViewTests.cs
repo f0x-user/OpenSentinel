@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 using OpenSentinel.UI.ViewModels;
 using OpenSentinel.UI.Views;
@@ -58,7 +59,7 @@ public class ViewTests
                 break;
             case PageKind.Timeline:
                 main.Timeline.SetProcess(SampleData.Key(4001), "übertragungsdienst.exe");
-                main.Timeline.SelectedRange = TimelineViewModel.Ranges[^1];
+                main.Timeline.SelectedRange = main.Timeline.Ranges[^1];
                 main.Timeline.SearchAsync().GetAwaiter().GetResult();
                 main.Timeline.Selected = main.Timeline.Rows[0];
                 break;
@@ -105,6 +106,44 @@ public class ViewTests
         UiThread.Pump();
         Save(window, root, $"Veraltet-{theme}");
         window.Close();
+    });
+
+    [Theory]
+    [InlineData(PageKind.Overview, "Übersicht", "Overview")]
+    [InlineData(PageKind.Alerts, "Warnungen", "Alerts")]
+    [InlineData(PageKind.Processes, "Prozesse", "Processes")]
+    [InlineData(PageKind.Timeline, "Zeitleiste", "Timeline")]
+    [InlineData(PageKind.Settings, "Einstellungen", "Settings")]
+    public void Sprachwechsel_aendert_die_offene_Seite_sofort(PageKind page, string german, string english) => Check("Light", () =>
+    {
+        using var directory = new TempDirectory();
+        var client = new FakeClient();
+        var settings = new SettingsViewModel(
+            new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications(), Localizer.Current);
+        var main = new MainViewModel(client, client, new FixedTime(), settings);
+        var window = new MainWindow { DataContext = main };
+        var root = Show(window, 1200, 800);
+        try
+        {
+            main.RefreshAsync().GetAwaiter().GetResult();
+            main.SelectedPage = page;
+            UiThread.Pump();
+            Assert.Contains(german, Texts(window));
+
+            settings.SelectedLanguage = settings.Languages.Single(language => language.Code == "en");
+            UiThread.Pump();
+
+            Assert.Contains(english, Texts(window));
+            Assert.DoesNotContain(german, Texts(window));
+            Save(window, root, $"{page}-en");
+        }
+        finally
+        {
+            Localizer.Current.Language = "de";
+            window.Close();
+        }
+
+        static List<string> Texts(Window window) => [.. Descendants<TextBlock>(window).Select(block => block.Text)];
     });
 
     [Theory]

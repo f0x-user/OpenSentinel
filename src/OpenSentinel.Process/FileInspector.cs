@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using Microsoft.Win32.SafeHandles;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Processes;
 
@@ -75,24 +76,24 @@ public sealed class FileInspector : IAsyncDisposable
             // Nur „X:\…“: Gerätepfade (auch \Device\Mup) und UNC-Pfade bleiben ungeöffnet.
             if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\')
             {
-                return NotChecked("Kein Pfad auf einem lokalen Laufwerk.");
+                return NotChecked(LocalText.Of("note.notLocalPath"));
             }
 
             if (_driveType(path[..3]) is not (DriveType.Fixed or DriveType.Removable))
             {
-                return NotChecked("Netzlaufwerk oder nicht unterstützter Laufwerkstyp.");
+                return NotChecked(LocalText.Of("note.driveType"));
             }
 
             using var handle = _open(path);
             if ((File.GetAttributes(handle) & RemoteContent) != 0)
             {
-                return NotChecked("Dateiinhalt liegt nicht lokal vor.");
+                return NotChecked(LocalText.Of("note.notLocalContent"));
             }
 
             var length = RandomAccess.GetLength(handle);
             if (length > MaxFileSize)
             {
-                return Error("Datei ist größer als 4 GB und wurde nicht geprüft.");
+                return Error(LocalText.Of("note.tooLarge"));
             }
 
             if (length > deferAbove)
@@ -111,13 +112,13 @@ public sealed class FileInspector : IAsyncDisposable
             }
 
             var signature = _verifier?.Verify(path, handle)
-                ?? new SignatureResult(SignatureStatus.NotChecked, null, "Keine Signaturprüfung verfügbar.");
+                ?? new SignatureResult(SignatureStatus.NotChecked, null, LocalText.Of("note.noVerifier"));
             // Aus demselben Handle und vor der zweiten Prüfsumme: So gehört auch der Name zum Hash.
             var originalName = VersionResource.OriginalName(handle);
             // Die Schreibsperre erfasst keine Änderungen über zuvor eingeblendete Dateien (Memory Mapping).
             if (Hash(handle, limit.Token) != hash)
             {
-                return Error("Datei wurde während der Prüfung verändert.");
+                return Error(LocalText.Of("note.changed"));
             }
 
             var result = new FileInspection(
@@ -128,19 +129,25 @@ public sealed class FileInspector : IAsyncDisposable
         catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
         {
             // Ein schon berechneter Hash bleibt erhalten, nur die Signatur gilt als ungeprüft.
-            return Error("Prüfung dauerte zu lange und wurde abgebrochen.") with { Sha256 = hash };
+            return Error(LocalText.Of("note.timeout")) with { Sha256 = hash };
         }
-        catch (ReparsePointException exception)
+        catch (ReparsePointException)
         {
-            return NotChecked(exception.Message);
+            return NotChecked(LocalText.Of("note.link"));
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            return Error("Datei nicht mehr vorhanden.");
+            return Error(LocalText.Of("note.gone"));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
         {
-            return Error($"Datei nicht lesbar: {exception.Message}");
+            var reason = exception switch
+            {
+                PathTooLongException => LocalText.Of("note.pathTooLong"),
+                LocalFile.OplockException => LocalText.Of("note.locked"),
+                _ => LocalText.Literal(exception.Message),
+            };
+            return Error(LocalText.Of("note.unreadable", reason));
         }
     }
 
@@ -171,7 +178,7 @@ public sealed class FileInspector : IAsyncDisposable
                             continue;
                         }
 
-                        result = NotChecked("Prüfwarteschlange für große Dateien voll.");
+                        result = NotChecked(LocalText.Of("note.queueFull"));
                     }
 
                     // Vor und nach der Prüfung: Dazwischen könnte die Datei ausgetauscht und neu gestartet worden sein.
@@ -184,7 +191,7 @@ public sealed class FileInspector : IAsyncDisposable
                 // Der Fehler wird im Datensatz sichtbar; der Worker muss für die übrigen Dateien weiterlaufen.
                 catch (Exception exception)
                 {
-                    result = Error($"Prüfung fehlgeschlagen: {exception.Message}");
+                    result = Error(LocalText.Of("note.failed", LocalText.Literal(exception.Message)));
                 }
 
                 _results.Writer.TryWrite((key, result));
@@ -197,10 +204,10 @@ public sealed class FileInspector : IAsyncDisposable
 
     private static FileInspection Bind(FileInspection result, bool confirmed)
     {
-        const string Hint = "Nicht bestätigt, dass das Ergebnis zum laufenden Programm gehört (Prozess beendet oder anderer Pfad).";
+        var hint = LocalText.Of("note.notBound");
         return confirmed
             ? result with { ImageConfirmed = true }
-            : result with { Note = result.Note is null ? Hint : $"{result.Note} {Hint}" };
+            : result with { Note = result.Note is null ? hint : LocalText.Sentences([.. result.Note.Parts(), hint]) };
     }
 
     private static string Hash(SafeFileHandle handle, CancellationToken token)
@@ -252,9 +259,9 @@ public sealed class FileInspector : IAsyncDisposable
         }
     }
 
-    private static FileInspection NotChecked(string note) => new(null, SignatureStatus.NotChecked, null, note);
+    private static FileInspection NotChecked(LocalText note) => new(null, SignatureStatus.NotChecked, null, note);
 
-    private static FileInspection Error(string note) => new(null, SignatureStatus.Error, null, note);
+    private static FileInspection Error(LocalText note) => new(null, SignatureStatus.Error, null, note);
 
     private readonly record struct CacheKey(string Path, string Sha256);
 }

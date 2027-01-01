@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Storage;
 
@@ -18,7 +19,7 @@ public enum AcknowledgeResult
 }
 
 /// <summary>Zeitleiste und Einschränkungen einer Warnung, als JSON gespeichert.</summary>
-internal sealed record AlertDetails(IReadOnlyList<AlertStep> Steps, IReadOnlyList<string> Caveats);
+internal sealed record AlertDetails(IReadOnlyList<AlertStep> Steps, IReadOnlyList<LocalText> Caveats);
 
 [JsonSerializable(typeof(AlertDetails))]
 internal sealed partial class AlertJson : JsonSerializerContext;
@@ -41,14 +42,18 @@ public sealed partial class ProcessStore
     private static readonly (int Text, int Files)[] DetailLimits = [(MaxAlertText, 20), (256, 5), (60, 1)];
 
     // Ohne Maskierung der Umlaute; das JSON bleibt in der Datenbank.
-    private static readonly AlertJson Json = new(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    private static readonly AlertJson Json = new(new JsonSerializerOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new StoredTextConverter() },
+    });
 
     // Anteile der Größengrenze für Warnungen unter und ab „hoch“.
     private const int LowAlertShare = 20;
     private const int HighAlertShare = 5;
     private const long MinAlertBytes = 5 * 1024 * 1024;
 
-    private const string TimelineRemoved = "Die Zeitleiste wurde entfernt, weil zu viele schwere Warnungen offen sind.";
+    private static readonly LocalText TimelineRemoved = LocalText.Of("caveat.timelineRemoved");
 
     private const string AlertColumns =
         "id, created, first, last, level, confidence, score, title, pid, process_created, program, reason, occurrences, details";
@@ -112,10 +117,10 @@ public sealed partial class ProcessStore
                 (RiskLevel)reader.GetInt32(4),
                 (Confidence)reader.GetInt32(5),
                 reader.GetInt32(6),
-                reader.GetString(7),
+                LocalText.FromStorage(reader.GetString(7)),
                 new ProcessKey(reader.GetInt32(8), DateTime.FromFileTimeUtc(reader.GetInt64(9))),
                 reader.GetString(10),
-                reader.GetString(11),
+                LocalText.FromStorage(reader.GetString(11)),
                 details.Steps,
                 details.Caveats,
                 reader.GetInt32(12)));
@@ -166,11 +171,11 @@ public sealed partial class ProcessStore
                 ("$level", (int)alert.Level),
                 ("$confidence", (int)alert.Confidence),
                 ("$score", alert.Score),
-                ("$title", alert.Title),
+                ("$title", alert.Title.ToStorage()),
                 ("$pid", alert.Process.ProcessId),
                 ("$processCreated", alert.Process.CreatedUtc.ToFileTimeUtc()),
                 ("$program", Shorten(alert.Program, MaxAlertText)),
-                ("$reason", alert.Reason),
+                ("$reason", alert.Reason.ToStorage()),
                 ("$occurrences", alert.Occurrences),
                 ("$details", Serialize(alert)));
             command.ExecuteNonQuery();
@@ -227,12 +232,12 @@ public sealed partial class ProcessStore
 
         if (deleted > 0)
         {
-            NoteLoss(GapKind.StateEvicted, GapSource.Process, "Ältere Warnungen wurden wegen der Obergrenze gelöscht.", deleted, null, null, transaction);
+            NoteLoss(GapKind.StateEvicted, GapSource.Process, LocalText.Of("gap.alertsDeleted"), deleted, null, null, transaction);
         }
 
         if (stripped > 0)
         {
-            NoteLoss(GapKind.StateEvicted, GapSource.Process, "Zeitleisten offener Warnungen wurden wegen der Obergrenze entfernt.", stripped, null, null, transaction);
+            NoteLoss(GapKind.StateEvicted, GapSource.Process, LocalText.Of("gap.timelinesRemoved"), stripped, null, null, transaction);
         }
 
         static string Ranked(string condition, string order) =>
@@ -311,11 +316,11 @@ public sealed partial class ProcessStore
         if (stored is byte[] compressed)
         {
             using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
-            details = JsonSerializer.Deserialize(gzip, AlertJson.Default.AlertDetails);
+            details = JsonSerializer.Deserialize(gzip, Json.AlertDetails);
         }
         else
         {
-            details = JsonSerializer.Deserialize((string)stored, AlertJson.Default.AlertDetails);
+            details = JsonSerializer.Deserialize((string)stored, Json.AlertDetails);
         }
 
         return details ?? throw new JsonException("Warnung ohne Zeitleiste.");
@@ -324,7 +329,7 @@ public sealed partial class ProcessStore
     private static AlertStep Shorten(AlertStep step, int text, int files) => step with
     {
         Program = Shorten(step.Program, text),
-        Text = Shorten(step.Text, Math.Max(text, 256)),
+        Text = step.Text.Shorten(Math.Max(text, 256)),
         Target = step.Target is null ? null : Shorten(step.Target, text),
         Files = [.. step.Files.Take(files).Select(file => Shorten(file, text))],
     };

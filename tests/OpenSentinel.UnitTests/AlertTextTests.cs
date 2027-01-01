@@ -2,27 +2,32 @@ using System.Globalization;
 using OpenSentinel.Analysis;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.UnitTests;
 
 public class AlertTextTests
 {
+    private static LocalText L(string text) => LocalText.Literal(text);
+
+    private static string German(Alert alert) => AlertText.Format(alert, Texts.German);
+
     private static Alert Sample(string foreign) => new(
-        Guid.NewGuid(), Scenario.T0, Scenario.T0, Scenario.At(60), RiskLevel.Critical, Confidence.Medium, 100, "Titel",
-        new ProcessKey(42, Scenario.T0), "C:\\" + foreign + ".exe", "Grund",
+        Guid.NewGuid(), Scenario.T0, Scenario.T0, Scenario.At(60), RiskLevel.Critical, Confidence.Medium, 100, L("Titel"),
+        new ProcessKey(42, Scenario.T0), "C:\\" + foreign + ".exe", L("Grund"),
         [
             new(Scenario.T0, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 20, new ProcessKey(42, Scenario.T0),
-                foreign, "Gelesen.", ["D:\\" + foreign], 25, null, null, AttributionQuality.Exact),
-            new(Scenario.T0, StatementKind.Inference, IndicatorKind.UploadAfterRead, 30, null, "p", "Gesendet.", [], 0,
+                foreign, L("Gelesen."), ["D:\\" + foreign], 25, null, null, AttributionQuality.Exact),
+            new(Scenario.T0, StatementKind.Inference, IndicatorKind.UploadAfterRead, 30, null, "p", L("Gesendet."), [], 0,
                 "host" + foreign, 1234567, AttributionQuality.Exact),
-            new(Scenario.T0, StatementKind.Hypothesis, null, 0, null, "p", "Vermutlich.", [], 0, null, null, AttributionQuality.Exact),
+            new(Scenario.T0, StatementKind.Hypothesis, null, 0, null, "p", L("Vermutlich."), [], 0, null, null, AttributionQuality.Exact),
         ],
-        ["Hinweis eins"], 3);
+        [L("Hinweis eins")], 3);
 
     [Fact]
     public void Enthaelt_alle_Angaben()
     {
-        var text = AlertText.Format(Sample("name"));
+        var text = German(Sample("name"));
         var time = Scenario.T0.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.GetCultureInfo("de-DE"));
 
         foreach (var expected in new[]
@@ -52,7 +57,7 @@ public class AlertTextTests
     {
         var character = codePoint > 0xFFFF ? char.ConvertFromUtf32(codePoint) : ((char)codePoint).ToString();
 
-        var text = AlertText.Format(Sample("a" + character + "b"));
+        var text = German(Sample("a" + character + "b"));
 
         Assert.Contains("a�b", text, StringComparison.Ordinal);
         Assert.DoesNotContain("a" + character + "b", text, StringComparison.Ordinal);
@@ -60,5 +65,5 @@ public class AlertTextTests
 
     [Fact]
     public void Laesst_gueltige_Zeichen_stehen() =>
-        Assert.Contains("ä€😀", AlertText.Format(Sample("ä€😀")), StringComparison.Ordinal);
+        Assert.Contains("ä€😀", German(Sample("ä€😀")), StringComparison.Ordinal);
 }

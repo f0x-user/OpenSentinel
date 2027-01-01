@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using OpenSentinel.Core.Activity;
+using OpenSentinel.Core.Text;
 using SharpPcap;
 using SharpPcap.LibPcap;
 
@@ -36,16 +37,19 @@ public sealed class PacketCapture(
 
     private readonly PacketPipeline _pipeline = new(onPacket);
     private readonly Dictionary<string, AdapterReader> _readers = [];
-    private readonly List<string> _openFailures = [];
-    private string? _lost;
+    private readonly List<LocalText> _openFailures = [];
+    private LocalText? _lost;
 
     public int AdapterCount => _readers.Count;
 
     /// <summary>Adapter, die beim letzten Öffnen scheiterten, mit Grund.</summary>
-    public IReadOnlyList<string> OpenFailures => _openFailures;
+    public IReadOnlyList<LocalText> OpenFailures => _openFailures;
 
     /// <summary>Grund, wenn ein geöffneter Adapter ausgefallen ist; dann muss neu gestartet werden.</summary>
-    public string? Failure => _lost ?? _readers.Values.Select(reader => reader.Failure).FirstOrDefault(reason => reason is not null);
+    public LocalText? Failure => _lost
+        ?? (_readers.Values.Select(reader => reader.Failure).FirstOrDefault(reason => reason is not null) is { } reason
+            ? LocalText.Literal(reason)
+            : null);
 
     public CaptureStart Start()
     {
@@ -130,14 +134,17 @@ public sealed class PacketCapture(
             // Ein Adapter, der sich nicht öffnen lässt, darf die anderen nicht verhindern.
             catch (Exception exception)
             {
-                _openFailures.Add($"{device.Description ?? name}: {exception.Message}");
+                var reason = exception is UnsupportedLinkTypeException unsupported
+                    ? LocalText.Of("gap.linkType", LocalText.Literal($"{unsupported.LinkType}"))
+                    : LocalText.Literal(exception.Message);
+                _openFailures.Add(LocalText.Of("gap.adapter", LocalText.Literal(device.Description ?? name), reason));
                 device.Dispose();
             }
         }
 
         if (_readers.Keys.Any(name => !present.Contains(name)))
         {
-            _lost = "Ein Adapter ist nicht mehr vorhanden.";
+            _lost = LocalText.Of("gap.adapterGone");
         }
     }
 

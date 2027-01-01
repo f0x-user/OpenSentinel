@@ -2,6 +2,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.UnitTests;
 
@@ -37,8 +38,10 @@ internal static class SampleData
     public static AlertSummary Alert(
         int number, RiskLevel level, DateTime? acknowledged = null, string? title = null, string? program = null) => new(
             new Guid(number, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1]), Now.AddMinutes(-60 - number), Now.AddMinutes(-number * 7), level,
-            Confidence.Medium, title ?? Title(level), 4000 + number, program ?? LongPath,
-            "Liest viele persönliche Dateien und überträgt danach Daten an ein bisher unbekanntes Ziel.", acknowledged);
+            Confidence.Medium, L(title ?? Title(level)), 4000 + number, program ?? LongPath,
+            L("Liest viele persönliche Dateien und überträgt danach Daten an ein bisher unbekanntes Ziel."), acknowledged);
+
+    private static LocalText L(string text) => LocalText.Literal(text);
 
     public static IReadOnlyList<AlertSummary> Alerts() =>
     [
@@ -68,16 +71,16 @@ internal static class SampleData
                 process, summary.Program, summary.Reason,
                 [
                     new(summary.CreatedUtc, StatementKind.Observation, IndicatorKind.ManyPersonalFiles, 30, process,
-                        summary.Program, "57 persönliche Dateien zum Lesen angefordert.",
+                        summary.Program, L("57 persönliche Dateien zum Lesen angefordert."),
                         [@"C:\Users\Jürgen Müller\Dokumente\Verträge\Mietvertrag 2026.pdf", @"C:\Users\Jürgen Müller\Dokumente\Steuer\Übersicht.xlsx"],
                         57, null, null, AttributionQuality.Exact),
                     new(summary.LastUtc, StatementKind.Inference, IndicatorKind.UploadAfterRead, 40, process,
-                        summary.Program, "Kurz danach Daten an ein neues Ziel gesendet.", [], 0,
+                        summary.Program, L("Kurz danach Daten an ein neues Ziel gesendet."), [], 0,
                         "ablage.beispiel.invalid (203.0.113.10:443)", 18_734_112, AttributionQuality.Inferred),
                     new(summary.LastUtc, StatementKind.Hypothesis, null, 0, null, summary.Program,
-                        "Möglicherweise wurden die gelesenen Dokumente übertragen.", [], 0, null, null, AttributionQuality.Unknown),
+                        L("Möglicherweise wurden die gelesenen Dokumente übertragen."), [], 0, null, null, AttributionQuality.Unknown),
                 ],
-                ["Der Inhalt der Übertragung ist nicht bekannt.", "Eine Leseanforderung beweist nicht, dass der Inhalt verwendet wurde."],
+                [L("Der Inhalt der Übertragung ist nicht bekannt."), L("Eine Leseanforderung beweist nicht, dass der Inhalt verwendet wurde.")],
                 2),
             acknowledged);
     }
@@ -145,12 +148,12 @@ internal static class SampleData
         Entry(5, TimelineKind.Registry, "Wert gesetzt", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "Wert „Abgleich“")
             with { Attribution = AttributionQuality.Exact },
         Entry(6, TimelineKind.ProcessStart, "Gestartet", LongPath, "\"" + LongPath + "\" --abgleich"),
-        new(Now.AddMinutes(-20), TimelineKind.Gap, null, null, null, "Überwachungslücke", "Netzwerk", "Ereignisse verloren. Anzahl: 12",
+        new(Now.AddMinutes(-20), TimelineKind.Gap, null, null, null, L("Überwachungslücke"), L("Netzwerk"), L("Ereignisse verloren. Anzahl: 12"),
             null, null, null),
     ], true);
 
     private static TimelineEntry Entry(int minutes, TimelineKind kind, string action, string target, string detail) => new(
-        Now.AddMinutes(-minutes), kind, 4001, Key(4001).CreatedUtc, LongPath, action, target, detail, null, null, null);
+        Now.AddMinutes(-minutes), kind, 4001, Key(4001).CreatedUtc, LongPath, L(action), L(target), L(detail), null, null, null);
 
     public static PipeResponse Answer(PipeRequest request) => request switch
     {

@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.ETW;
 
 namespace OpenSentinel.Service;
@@ -60,7 +61,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
 
         var delay = TimeSpan.FromSeconds(1);
         DateTime? gapStart = null;
-        var gapReason = "";
+        var gapReason = LocalText.Empty;
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -79,7 +80,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
                 if (gapStart is null)
                 {
                     gapStart = requested;
-                    gapReason = exception.Message;
+                    gapReason = LocalText.Literal(exception.Message);
                 }
 
                 await WaitAsync(delay, stoppingToken).ConfigureAwait(false);
@@ -126,7 +127,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
 
                 gapStart = Now;
                 gapReason = await session.Ended.ConfigureAwait(false);
-                ServiceLog.SessionEnded(logger, gapReason, delay.TotalSeconds);
+                ServiceLog.SessionEnded(logger, gapReason.Render(Texts.German), delay.TotalSeconds);
                 await WaitAsync(delay, stoppingToken).ConfigureAwait(false);
                 delay = Next(delay);
             }
@@ -145,7 +146,7 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
             var lost = pipeline.LoadInventory();
             if (lost > 0)
             {
-                AddGap(new MonitoringGap(requested, GapKind.InventoryUnavailable, lost, "Der Bestand ist unvollständig.", Source: source));
+                AddGap(new MonitoringGap(requested, GapKind.InventoryUnavailable, lost, LocalText.Of("gap.inventoryIncomplete"), Source: source));
             }
         }
         // Ohne Bestand läuft die Überwachung weiter; Pfade von vorher Geöffnetem bleiben unbekannt.
@@ -155,7 +156,9 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
                 requested,
                 GapKind.InventoryUnavailable,
                 1,
-                $"Bestand nicht verfügbar, Pfade von vorher Geöffnetem fehlen: {exception.Message}",
+                LocalText.Of(
+                    "gap.inventoryFailed",
+                    exception is TimeoutException ? LocalText.Of("gap.inventoryTimeout") : LocalText.Literal(exception.Message)),
                 Source: source));
         }
     }
@@ -165,14 +168,14 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
         var current = pipeline.Session.ReadCounters();
         var evicted = pipeline.Evicted();
         var untrusted = pipeline.Untrusted?.Invoke() ?? 0;
-        Add(GapKind.EventsLost, current.EventsLost - previous.Counters.EventsLost, "ETW hat Ereignisse verworfen.");
-        Add(GapKind.EventsDropped, Interlocked.Exchange(ref _dropped, 0), "Der interne Puffer war voll.");
-        Add(GapKind.ReadError, current.ReadErrors - previous.Counters.ReadErrors, "Ereignisse konnten nicht gelesen werden.");
-        Add(GapKind.StateEvicted, evicted - previous.Evicted, "Zu viele offene Vorgänge, Angaben wurden verdrängt.");
-        Add(GapKind.UntrustedEvents, untrusted - previous.Untrusted, "Ereignisse von nicht vertrauenswürdigen Absendern verworfen.");
+        Add(GapKind.EventsLost, current.EventsLost - previous.Counters.EventsLost, LocalText.Of("gap.eventsLost"));
+        Add(GapKind.EventsDropped, Interlocked.Exchange(ref _dropped, 0), LocalText.Of("gap.bufferFull"));
+        Add(GapKind.ReadError, current.ReadErrors - previous.Counters.ReadErrors, LocalText.Of("gap.eventsUnreadable"));
+        Add(GapKind.StateEvicted, evicted - previous.Evicted, LocalText.Of("gap.stateEvicted"));
+        Add(GapKind.UntrustedEvents, untrusted - previous.Untrusted, LocalText.Of("gap.untrusted"));
         return new Reported(current, evicted, untrusted);
 
-        void Add(GapKind kind, long count, string text)
+        void Add(GapKind kind, long count, LocalText text)
         {
             if (count > 0)
             {

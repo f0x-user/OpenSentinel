@@ -5,33 +5,42 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
 /// <summary>Eine Zeile der Warnungsliste.</summary>
-public sealed class AlertItem(AlertSummary summary, TimeProvider time)
+public sealed class AlertItem(AlertSummary summary, TimeProvider time, Localizer text)
 {
     public AlertSummary Summary { get; } = summary;
 
     public RiskLevel Level => Summary.Level;
 
-    public string LevelText => DisplayText.Level(Summary.Level);
+    public string LevelText { get; } = DisplayText.Level(summary.Level, text.Culture);
 
-    public string Time { get; } = Format.Time(summary.LastUtc, time);
+    public string Time { get; } = Format.Time(summary.LastUtc, time, text);
 
-    public string Title { get; } = Format.Text(summary.Title);
+    public string Title { get; } = text.Render(summary.Title);
 
-    public string Program { get; } = Format.Program(summary.Program);
+    public string Program { get; } = Format.Program(summary.Program, text);
 
     public string ProgramPath { get; } = Format.Text(summary.Program);
 
-    public string Status => Summary.AcknowledgedUtc is null ? "offen" : "bestätigt";
+    public string Reason { get; } = text.Render(summary.Reason);
+
+    public string Status { get; } = text[summary.AcknowledgedUtc is null ? "Alerts.StatusOpen" : "Alerts.StatusAcknowledged"];
 
     public override string ToString() => $"{LevelText}, {Time}, {Title}, {Program}, {Status}";
 }
 
-public sealed record LevelFilter(RiskLevel? Level, string Name)
+/// <summary>Ein Eintrag der Stufenauswahl. Bleibt beim Sprachwechsel dasselbe Objekt; verglichen wird die Stufe.</summary>
+public sealed partial class LevelFilter(RiskLevel? level) : ObservableObject
 {
+    [ObservableProperty]
+    public partial string Name { get; internal set; } = "";
+
+    public RiskLevel? Level { get; } = level;
+
     public override string ToString() => Name;
 }
 
@@ -54,50 +63,58 @@ public sealed record AlertDetail(
 {
     public bool HasCaveats => Caveats.Count > 0;
 
-    public static AlertDetail From(AlertDetailsResponse response, TimeProvider time)
+    public static AlertDetail From(AlertDetailsResponse response, TimeProvider time, Localizer text)
     {
         var alert = response.Alert;
         return new AlertDetail(
             alert.Id,
             alert.Level,
-            Format.Text(alert.Title),
-            DisplayText.Level(alert.Level),
-            DisplayText.Certainty(alert.Confidence),
-            $"{Format.Text(alert.Program)} (PID {alert.Process.ProcessId})",
-            $"{Format.Time(alert.FirstUtc, time)} bis {Format.Time(alert.LastUtc, time)}"
-                + (alert.Occurrences > 1 ? $" ({alert.Occurrences} Wiederholungen)" : ""),
-            Format.Text(alert.Reason),
-            [.. alert.Steps.Select(step => Step(step, time))],
-            [.. alert.Caveats.Select(Format.Text)],
+            text.Render(alert.Title),
+            DisplayText.Level(alert.Level, text.Culture),
+            DisplayText.Certainty(alert.Confidence, text.Culture),
+            text.Format("Alerts.Program", Format.Text(alert.Program), alert.Process.ProcessId),
+            text.Format("Alerts.Period", Format.Time(alert.FirstUtc, time, text), Format.Time(alert.LastUtc, time, text))
+                + (alert.Occurrences > 1 ? $" {text.Format("Alerts.Repetitions", alert.Occurrences)}" : ""),
+            text.Render(alert.Reason),
+            [.. alert.Steps.Select(step => Step(step, time, text))],
+            [.. alert.Caveats.Select(text.Render)],
             response.AcknowledgedUtc is not null,
-            response.AcknowledgedUtc is { } seen ? $"Als gesehen bestätigt am {Format.Time(seen, time)}" : "Offen");
+            response.AcknowledgedUtc is { } seen
+                ? text.Format("Alerts.AcknowledgedAt", Format.Time(seen, time, text))
+                : text["Alerts.Open"]);
     }
 
-    private static StepView Step(AlertStep step, TimeProvider time)
+    private static StepView Step(AlertStep step, TimeProvider time, Localizer text)
     {
         // Beim Auslesen von Computerdaten sind es Schlüssel, Abfragen und Programme.
         var sources = step.Indicator == IndicatorKind.SystemProfiling;
-        var files = string.Join('\n', step.Files.Select(Format.Text));
+        var files = string.Join('\n', step.Files.Select(file => Format.Text(sources ? DisplayText.Source(file, text.Culture) : file)));
         if (step.FileCount > step.Files.Count && step.Files.Count > 0)
         {
-            files += $"\n(insgesamt {Format.Number(step.FileCount)}{(sources ? "" : " Dateien")})";
+            files += "\n" + text.Format(sources ? "Alerts.Total" : "Alerts.TotalFiles", Format.Number(step.FileCount, text));
         }
 
         return new StepView(
-            Format.Time(step.TimeUtc, time),
-            DisplayText.Statement(step.Kind),
-            Format.Text(step.Text),
+            Format.Time(step.TimeUtc, time, text),
+            DisplayText.Statement(step.Kind, text.Culture),
+            text.Render(step.Text),
             Format.Text(step.Program) + (step.Process is { } key ? $" (PID {key.ProcessId})" : ""),
-            sources ? "Fundstellen" : "Dateien",
+            text[sources ? "Alerts.Locations" : "Alerts.Files"],
             files,
             Format.Text(step.Target),
-            step.Bytes is { } bytes ? $"{DisplayText.Bytes(bytes)} ({Format.Number(bytes)} Bytes)" : "");
+            step.Bytes is { } bytes ? text.Format("Alerts.Bytes", Format.Bytes(bytes, text), Format.Number(bytes, text)) : "");
     }
 }
 
 /// <summary>Seite „Warnungen“.</summary>
-public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider time) : ObservableObject
+public sealed partial class AlertsViewModel : ObservableObject
 {
+    private readonly ISentinelClient client;
+    private readonly TimeProvider time;
+    private readonly Localizer text;
+    private AlertsResponse? _response;
+    private AlertDetailsResponse? _detailResponse;
+    private Func<string> _message = () => "";
     private IReadOnlyList<AlertItem> _all = [];
     private Guid? _selectedId;
     private int _load;
@@ -107,7 +124,7 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
     public partial AlertItem? Selected { get; set; }
 
     [ObservableProperty]
-    public partial LevelFilter SelectedFilter { get; set; } = Filters[0];
+    public partial LevelFilter SelectedFilter { get; set; }
 
     [ObservableProperty]
     public partial bool OnlyOpen { get; set; }
@@ -124,13 +141,20 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
     public partial string Message { get; private set; } = "";
 
     [ObservableProperty]
-    public partial string Summary { get; private set; } = "Noch keine Warnungen geladen.";
+    public partial string Summary { get; private set; } = "";
 
-    public static IReadOnlyList<LevelFilter> Filters { get; } =
-    [
-        new(null, "Alle Stufen"),
-        .. Enum.GetValues<RiskLevel>().OrderDescending().Select(level => new LevelFilter(level, DisplayText.Level(level))),
-    ];
+    public AlertsViewModel(ISentinelClient client, TimeProvider time, Localizer? text = null)
+    {
+        this.client = client;
+        this.time = time;
+        this.text = text ?? new Localizer();
+        Filters = [new(null), .. Enum.GetValues<RiskLevel>().OrderDescending().Select(level => new LevelFilter(level))];
+        SelectedFilter = Filters[0];
+        Name();
+        Build();
+    }
+
+    public IReadOnlyList<LevelFilter> Filters { get; }
 
     public ObservableCollection<AlertItem> Items { get; } = [];
 
@@ -145,17 +169,48 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
     {
         ArgumentNullException.ThrowIfNull(response);
         var before = _all.FirstOrDefault(item => item.Summary.Id == _selectedId)?.Summary;
-        _all = [.. response.Alerts.Select(alert => new AlertItem(alert, time))];
-        Summary = response.IsTruncated
-            ? $"{Format.Number(_all.Count)} Warnungen geladen; ältere sind nicht enthalten."
-            : $"{Format.Number(_all.Count)} Warnungen";
-        Fill();
+        _response = response;
+        Build();
 
         var after = _all.FirstOrDefault(item => item.Summary.Id == _selectedId)?.Summary;
         if (after is not null && after != before)
         {
             _ = LoadAsync(after.Id);
         }
+    }
+
+    /// <summary>Bildet alles Angezeigte in der neuen Sprache neu, ohne den Dienst zu fragen.</summary>
+    public void Relocalize()
+    {
+        Name();
+        Build();
+        if (Detail is { } detail && _detailResponse?.Alert.Id == detail.Id)
+        {
+            Detail = AlertDetail.From(_detailResponse, time, text);
+        }
+
+        Message = _message();
+    }
+
+    private void Name()
+    {
+        foreach (var filter in Filters)
+        {
+            filter.Name = filter.Level is { } level ? DisplayText.Level(level, text.Culture) : text["Alerts.AllLevels"];
+        }
+    }
+
+    private void Build()
+    {
+        if (_response is not { } response)
+        {
+            Summary = text["Alerts.NotLoaded"];
+            return;
+        }
+
+        _all = [.. response.Alerts.Select(alert => new AlertItem(alert, time, text))];
+        Summary = text.Format(response.IsTruncated ? "Alerts.CountTruncated" : "Alerts.Count", Format.Number(_all.Count, text));
+        Fill();
     }
 
     /// <summary>Öffnet eine Warnung, auch wenn ein Filter sie verbergen würde.</summary>
@@ -212,13 +267,19 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
             && (search.Length == 0
                 || item.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                 || item.ProgramPath.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || Format.Text(item.Summary.Reason).Contains(search, StringComparison.CurrentCultureIgnoreCase));
+                || item.Reason.Contains(search, StringComparison.CurrentCultureIgnoreCase));
     }
 
-    private async Task LoadAsync(Guid id, string message = "")
+    private void Show(Func<string> message)
+    {
+        _message = message;
+        Message = message();
+    }
+
+    private async Task LoadAsync(Guid id, string messageKey = "")
     {
         var load = ++_load;
-        Message = message;
+        Show(messageKey.Length == 0 ? () => "" : () => text[messageKey]);
         if (Detail?.Id != id)
         {
             Detail = null;
@@ -229,14 +290,16 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
             var response = await client.SendAsync<AlertDetailsResponse>(new AlertDetailsRequest(id));
             if (load == _load)
             {
-                Detail = AlertDetail.From(response, time);
+                _detailResponse = response;
+                Detail = AlertDetail.From(response, time, text);
             }
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception))
         {
             if (load == _load)
             {
-                Message = ErrorText.For(exception);
+                var key = ErrorText.For(exception);
+                Show(() => text[key]);
             }
         }
     }
@@ -258,12 +321,13 @@ public sealed partial class AlertsViewModel(ISentinelClient client, TimeProvider
             Acknowledged?.Invoke();
             if (_selectedId == detail.Id)
             {
-                await LoadAsync(detail.Id, response.IsAcknowledged ? "" : "Die Warnung hat sich geändert. Bitte erneut ansehen.");
+                await LoadAsync(detail.Id, response.IsAcknowledged ? "" : "Alerts.Changed");
             }
         }
         catch (Exception exception) when (ErrorText.IsExpected(exception))
         {
-            Message = ErrorText.For(exception);
+            var key = ErrorText.For(exception);
+            Show(() => text[key]);
         }
     }
 }

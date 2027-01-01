@@ -30,7 +30,7 @@ public class AlertsViewModelTests
         Assert.Equal(RiskLevel.High, Assert.Single(_view.Items).Level);
 
         _view.SearchText = "";
-        _view.SelectedFilter = AlertsViewModel.Filters.Single(filter => filter.Level == RiskLevel.Medium);
+        _view.SelectedFilter = _view.Filters.Single(filter => filter.Level == RiskLevel.Medium);
         Assert.Equal(RiskLevel.Medium, Assert.Single(_view.Items).Level);
     }
 

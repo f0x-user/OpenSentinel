@@ -131,9 +131,10 @@ public class ProcessesViewModelTests
         Assert.Equal(2, _action.Count<ProcessDetailsRequest>());
 
         string? shown = null;
-        _view.TimelineRequested += (_, name) => shown = name;
+        _view.TimelineRequested += (_, path) => shown = path;
         _view.ShowInTimelineCommand.Execute(null);
-        Assert.Equal("übertragungsdienst.exe", shown);
+        // Den Namen bildet die Zeitleiste selbst, damit er dem Sprachwechsel folgt.
+        Assert.Equal(SampleData.LongPath, shown);
     }
 
     [Fact]

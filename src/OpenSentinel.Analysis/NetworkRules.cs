@@ -1,5 +1,6 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -66,9 +67,7 @@ internal static class NetworkRules
         var time = used.First(t => Enough(reached += t.Traffic.Sent)).Traffic.ToUtc;
         context.Add(new Finding(
             IndicatorKind.UploadAfterRead, process, time, used[^1].Traffic.ToUtc,
-            ambiguous
-                ? "Daten an eine Adresse im Internet gesendet; ob nach dem ersten Lesen, ist nicht eindeutig."
-                : "Nach dem Lesen Daten an eine Adresse im Internet gesendet.")
+            LocalText.Of(ambiguous ? "step.uploadAmbiguous" : "step.uploadAfterRead"))
         {
             Kind = ambiguous ? StatementKind.Inference : StatementKind.Observation,
             Target = target,
@@ -98,7 +97,7 @@ internal static class NetworkRules
         long reached = 0;
         var time = traffic.First(t => (reached += t.Traffic.Sent) >= LargeUploadBytes).Traffic.ToUtc;
         context.Add(new Finding(
-            IndicatorKind.LargeUpload, process, time, traffic[^1].Traffic.ToUtc, "Viele Daten gesendet und wenig empfangen.")
+            IndicatorKind.LargeUpload, process, time, traffic[^1].Traffic.ToUtc, LocalText.Of("step.largeUpload"))
         {
             Target = target,
             Bytes = sent,
@@ -131,7 +130,7 @@ internal static class NetworkRules
             }
 
             context.Add(new Finding(
-                IndicatorKind.NewDestination, process, contact.FirstUtc, last, "Dieses Programm hatte das Ziel noch nie angesprochen.")
+                IndicatorKind.NewDestination, process, contact.FirstUtc, last, LocalText.Of("step.newDestination"))
             {
                 Kind = StatementKind.Inference,
                 Target = contact.Target,
@@ -157,7 +156,7 @@ internal static class NetworkRules
         var (process, contact) = direct[0];
         context.Add(new Finding(
             IndicatorKind.NoDomain, process, contact.FirstUtc, direct.Max(c => c.Contact.LastUtc),
-            "Verbindung direkt zu einer Adresse, ohne bekannten Domainnamen.")
+            LocalText.Of("step.noDomain"))
         {
             Target = contact.Target,
             Attribution = direct.Min(c => c.Contact.Attribution),
@@ -181,7 +180,8 @@ internal static class NetworkRules
             {
                 context.Add(new Finding(
                     IndicatorKind.ManyDestinations, current.Process, current.Contact.FirstUtc, direct.Max(c => c.Contact.LastUtc),
-                    $"Verbindungen zu vielen verschiedenen Adressen ohne Domainnamen: {direct.Select(c => c.Contact.Address).Distinct().Count()}.")
+                    LocalText.Of(
+                        "step.manyDestinations", LocalText.Literal($"{direct.Select(c => c.Contact.Address).Distinct().Count()}")))
                 {
                     Attribution = direct.Min(c => c.Contact.Attribution),
                 });
@@ -222,7 +222,7 @@ internal static class NetworkRules
         var (sender, contact) = after[0];
         context.Add(new Finding(
             IndicatorKind.ExternalContactAfterInterpreter, sender, contact.FirstUtc, after.Max(c => c.Contact.LastUtc),
-            "Der aus einer Dokumentanwendung gestartete Ablauf hat eine Verbindung ins Internet aufgebaut.")
+            LocalText.Of("step.afterInterpreter"))
         {
             Target = contact.Target,
             Attribution = after.Min(c => c.Contact.Attribution),

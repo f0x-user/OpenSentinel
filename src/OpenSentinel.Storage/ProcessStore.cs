@@ -4,6 +4,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using SQLitePCL;
 
 namespace OpenSentinel.Storage;
@@ -13,7 +14,7 @@ public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
     internal const string LockFileName = "opensentinel.lock";
-    internal const int SchemaVersion = 7;
+    internal const int SchemaVersion = 8;
 
     // Archive bekommen höchstens diesen Anteil der Größengrenze, eine Datei höchstens ein Fünftel davon.
     private const int ArchiveShare = 4;
@@ -135,7 +136,7 @@ public sealed partial class ProcessStore : IDisposable
                         ("$time", gap.TimeUtc.ToFileTimeUtc()),
                         ("$kind", (int)gap.Kind),
                         ("$count", gap.Count),
-                        ("$text", gap.Text),
+                        ("$text", gap.Text.ToStorage()),
                         ("$end", gap.EndUtc?.ToFileTimeUtc()),
                         ("$source", (int)gap.Source));
                     command.ExecuteNonQuery();
@@ -231,7 +232,7 @@ public sealed partial class ProcessStore : IDisposable
                         Text(reader, 13),
                         (SignatureStatus)reader.GetInt32(14),
                         Text(reader, 15),
-                        Text(reader, 16),
+                        Text(reader, 16) is { } note ? LocalText.FromStorage(note) : null,
                         !reader.IsDBNull(17) && reader.GetBoolean(17)),
             });
         }
@@ -250,7 +251,7 @@ public sealed partial class ProcessStore : IDisposable
                 DateTime.FromFileTimeUtc(reader.GetInt64(0)),
                 (GapKind)reader.GetInt32(1),
                 reader.GetInt64(2),
-                reader.GetString(3),
+                LocalText.FromStorage(reader.GetString(3)),
                 reader.IsDBNull(4) ? null : DateTime.FromFileTimeUtc(reader.GetInt64(4)),
                 (GapSource)reader.GetInt32(5)));
         }
@@ -345,8 +346,22 @@ public sealed partial class ProcessStore : IDisposable
             MigrateToSchema6(transaction);
         }
 
-        MigrateToSchema7(transaction);
+        if (version < 7)
+        {
+            MigrateToSchema7(transaction);
+        }
+
+        MigrateToSchema8(transaction);
         transaction.Commit();
+    }
+
+    // Schema 8 ändert keine Spalte: Titel, Begründung, Lücken, Prüfvermerke und Einzelheiten enthalten seither
+    // Kennung und Werte (LocalText). Ältere Sätze bleiben stehen und werden unverändert gezeigt; ein älterer Dienst
+    // darf die neue Form nicht lesen.
+    private void MigrateToSchema8(SqliteTransaction transaction)
+    {
+        using var command = Command("PRAGMA user_version = 8", transaction);
+        command.ExecuteNonQuery();
     }
 
     private void CreateSchema1(SqliteTransaction transaction)
@@ -433,7 +448,7 @@ public sealed partial class ProcessStore : IDisposable
                 ("$sha256", process.Inspection?.Sha256),
                 ("$status", (int?)process.Inspection?.SignatureStatus),
                 ("$signer", process.Inspection?.Signer),
-                ("$note", process.Inspection?.Note),
+                ("$note", process.Inspection?.Note?.ToStorage()),
                 ("$confirmed", process.Inspection?.ImageConfirmed));
             command.ExecuteNonQuery();
         }

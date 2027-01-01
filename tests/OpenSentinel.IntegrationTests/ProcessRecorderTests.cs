@@ -62,7 +62,7 @@ public sealed class ProcessRecorderTests : IDisposable
 
         using (var first = _environment.OpenStore())
         {
-            first.Save([], [new MonitoringGap(now.AddDays(-30), GapKind.EventsLost, 1, "abgelaufen")]);
+            first.Save([], [new MonitoringGap(now.AddDays(-30), GapKind.EventsLost, 1, Core.Text.LocalText.Literal("abgelaufen"))]);
         }
 
         // Nur das Aufräumen scheitert: Löschen abgelaufener Lücken wird abgelehnt.
@@ -81,12 +81,12 @@ public sealed class ProcessRecorderTests : IDisposable
             var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, log);
             for (var i = 0; i < 3; i++)
             {
-                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, "neu " + i));
+                recorder.AddGap(new MonitoringGap(now, GapKind.EventsLost, 1, Core.Text.LocalText.Literal("neu " + i)));
                 Assert.True(recorder.Flush());
                 Assert.NotNull(store.MaintenanceError);
             }
 
-            Assert.Equal(["abgelaufen", "neu 0", "neu 1", "neu 2"], store.ReadGaps().Select(gap => gap.Text).Order());
+            Assert.Equal(["abgelaufen", "neu 0", "neu 1", "neu 2"], store.ReadGaps().Select(gap => UnitTests.Rendering.De(gap.Text)).Order());
         }
 
         var entry = Assert.Single(log.Entries, entry => entry.Message.Contains("Speicherbereinigung", StringComparison.Ordinal));

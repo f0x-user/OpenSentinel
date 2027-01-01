@@ -1,30 +1,31 @@
 <UserControl x:Class="OpenSentinel.UI.Views.TimelineView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="Zeitleiste" />
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{l:T Timeline.Title}" />
 
     <WrapPanel DockPanel.Dock="Top">
       <WrapPanel.InputBindings>
         <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
       </WrapPanel.InputBindings>
-      <ComboBox Width="180" Margin="0,0,12,6" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}"
-                AutomationProperties.Name="Zeitraum" />
+      <ComboBox Width="180" Margin="0,0,12,6" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}" DisplayMemberPath="Name"
+                AutomationProperties.Name="{l:T Timeline.Range}" />
       <StackPanel Orientation="Horizontal" Margin="0,0,12,6" Visibility="{Binding IsCustom, Converter={StaticResource Visible}}">
-        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Von" />
+        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Timeline.From}" />
         <TextBox Width="140" Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}"
-                 AutomationProperties.Name="Von, Datum und Uhrzeit" />
-        <TextBlock Margin="8,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="bis" />
+                 AutomationProperties.Name="{l:T Timeline.FromName}" />
+        <TextBlock Margin="8,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Timeline.To}" />
         <TextBox Width="140" Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}"
-                 AutomationProperties.Name="Bis, Datum und Uhrzeit" />
+                 AutomationProperties.Name="{l:T Timeline.ToName}" />
       </StackPanel>
-      <TextBlock Margin="0,0,6,6" VerticalAlignment="Center" Style="{StaticResource Body}" Text="Suche" />
+      <TextBlock Margin="0,0,6,6" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Timeline.Search}" />
       <TextBox Width="220" Margin="0,0,12,6" MaxLength="200" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-               AutomationProperties.Name="Zeitleiste durchsuchen" />
-      <Button Margin="0,0,12,6" Content="Laden" Command="{Binding SearchCommand}" />
+               AutomationProperties.Name="{l:T Timeline.SearchName}" />
+      <Button Margin="0,0,12,6" Content="{l:T Timeline.Load}" Command="{Binding SearchCommand}" />
       <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding HasProcess, Converter={StaticResource Visible}}">
         <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding ProcessName}" />
-        <Button Content="Prozessfilter entfernen" Command="{Binding RemoveProcessCommand}" />
+        <Button Content="{l:T Timeline.RemoveProcess}" Command="{Binding RemoveProcessCommand}" />
       </StackPanel>
     </WrapPanel>
 
@@ -42,7 +43,7 @@
     </ItemsControl>
 
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Margin="0,0,0,6"
-               Text="Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess, nicht hier." />
+               Text="{l:T Timeline.SummaryHint}" />
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding Message}" />
 
     <Grid>
@@ -54,56 +55,56 @@
 
       <ListView ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single"
                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                ScrollViewer.CanContentScroll="True" AutomationProperties.Name="Ereignisse">
+                ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{l:T Timeline.Events}">
         <ListView.View>
           <GridView>
-            <GridViewColumn Header="Zeit" Width="145" DisplayMemberBinding="{Binding Time}" />
-            <GridViewColumn Header="Art" Width="130">
+            <GridViewColumn Header="{l:T Timeline.ColumnTime}" Width="145" DisplayMemberBinding="{Binding Time}" />
+            <GridViewColumn Header="{l:T Timeline.ColumnKind}" Width="130">
               <GridViewColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Kind}" />
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="Programm" Width="130">
+            <GridViewColumn Header="{l:T Timeline.ColumnProgram}" Width="130">
               <GridViewColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="Vorgang" Width="150">
+            <GridViewColumn Header="{l:T Timeline.ColumnAction}" Width="150">
               <GridViewColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Action}" />
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="Ziel" Width="210">
+            <GridViewColumn Header="{l:T Timeline.ColumnTarget}" Width="210">
               <GridViewColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Target}" />
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="Einzelheiten" Width="130">
+            <GridViewColumn Header="{l:T Timeline.ColumnDetail}" Width="130">
               <GridViewColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Detail}" />
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="Zuordnung" Width="85" DisplayMemberBinding="{Binding Attribution}" />
+            <GridViewColumn Header="{l:T Common.Attribution}" Width="85" DisplayMemberBinding="{Binding Attribution}" />
           </GridView>
         </ListView.View>
       </ListView>
 
       <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
-                    ResizeDirection="Rows" AutomationProperties.Name="Höhe der Einzelheiten ändern" />
+                    ResizeDirection="Rows" AutomationProperties.Name="{l:T Timeline.Splitter}" />
 
       <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="12,8">
         <Grid>
-          <TextBlock Text="Eintrag auswählen, um den ganzen Text zu sehen.">
+          <TextBlock Text="{l:T Timeline.SelectHint}">
             <TextBlock.Style>
               <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
                 <Style.Triggers>
@@ -114,7 +115,7 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="Einzelheiten zum Ereignis"
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="{l:T Timeline.Details}"
                         Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
             <StackPanel>
               <TextBlock Style="{StaticResource Heading}" Margin="0,0,0,4">
@@ -127,7 +128,7 @@
               <TextBlock Style="{StaticResource Secondary}" Text="{Binding Selected.ProgramPath}" />
               <TextBlock Style="{StaticResource Body}" Text="{Binding Selected.Target}" />
               <TextBlock Style="{StaticResource Body}" Text="{Binding Selected.Detail}" />
-              <Button Margin="0,8,0,0" HorizontalAlignment="Left" Content="Warnung öffnen" Command="{Binding OpenAlertCommand}"
+              <Button Margin="0,8,0,0" HorizontalAlignment="Left" Content="{l:T Timeline.OpenAlert}" Command="{Binding OpenAlertCommand}"
                       Visibility="{Binding HasAlert, Converter={StaticResource Visible}}" />
             </StackPanel>
           </ScrollViewer>

@@ -4,6 +4,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Service;
 
@@ -206,7 +207,7 @@ internal sealed class AnalysisPipeline
                     && (_failureReported is not { } reported || _time.GetElapsedTime(reported) >= RebuildInterval))
                 {
                     _failureReported = _time.GetTimestamp();
-                    AddFailure($"Ein Vorgang konnte nicht bewertet werden ({failure.GetType().Name}).");
+                    AddFailure(LocalText.Of("gap.operationNotRated", LocalText.Literal(failure.GetType().Name)));
                 }
 
                 // Sehr große Prozessbäume dürfen die Verarbeitung nicht aufhalten: höchstens rund ein Zehntel der Zeit.
@@ -289,10 +290,10 @@ internal sealed class AnalysisPipeline
     private void Fail(Exception exception)
     {
         _analyzer = null;
-        AddFailure($"Die Verhaltensanalyse ist ausgefallen ({exception.GetType().Name}); sie wird neu aufgebaut.");
+        AddFailure(LocalText.Of("gap.analysisFailed", LocalText.Literal(exception.GetType().Name)));
     }
 
-    private void AddFailure(string text) =>
+    private void AddFailure(LocalText text) =>
         _failures.Add(new MonitoringGap(_time.GetUtcNow().UtcDateTime, GapKind.AnalysisFailed, 1, text));
 
     private void ReportDuration(TimeSpan duration)
@@ -314,18 +315,21 @@ internal sealed class AnalysisPipeline
         {
             if (known && previous >= RiskLevel.Medium)
             {
-                ServiceLog.AlertWithdrawn(_logger, alert.Title, alert.Id);
+                var title = alert.Title.Render(Texts.German);
+                ServiceLog.AlertWithdrawn(_logger, title, alert.Id);
             }
         }
         else if (alert.Level >= RiskLevel.Medium && (!known || alert.Level > previous))
         {
-            var (level, name) = alert.Level switch
+            var level = alert.Level switch
             {
-                RiskLevel.Medium => (LogLevel.Warning, "Mittel"),
-                RiskLevel.High => (LogLevel.Error, "Hoch"),
-                _ => (LogLevel.Critical, "Kritisch"),
+                RiskLevel.Medium => LogLevel.Warning,
+                RiskLevel.High => LogLevel.Error,
+                _ => LogLevel.Critical,
             };
-            ServiceLog.AlertRaised(_logger, level, name, alert.Title, alert.Id);
+            var name = DisplayText.Level(alert.Level, Texts.German);
+            var title = alert.Title.Render(Texts.German);
+            ServiceLog.AlertRaised(_logger, level, name, title, alert.Id);
         }
     }
 }

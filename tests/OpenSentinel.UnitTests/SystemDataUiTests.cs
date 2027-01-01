@@ -1,6 +1,8 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
+using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UnitTests;
@@ -15,7 +17,7 @@ public class SystemDataUiTests
     }
 
     private static AlertStep Step(IndicatorKind indicator, int count, params string[] files) => new(
-        SampleData.Now, StatementKind.Observation, indicator, 20, SampleData.Key(1), @"C:\a.exe", "Text", files, count, null,
+        SampleData.Now, StatementKind.Observation, indicator, 20, SampleData.Key(1), @"C:\a.exe", LocalText.Literal("Text"), files, count, null,
         null, AttributionQuality.Exact);
 
     [Fact]
@@ -25,7 +27,7 @@ public class SystemDataUiTests
             Details(
                 Step(IndicatorKind.SystemProfiling, 30, "WMI: Win32_Tpm"),
                 Step(IndicatorKind.SystemDataStored, 2, @"C:\Users\a\bericht.txt")),
-            new FixedTime());
+            new FixedTime(), new Localizer());
 
         Assert.Equal(("Fundstellen", "Dateien"), (view.Steps[0].FilesLabel, view.Steps[1].FilesLabel));
         Assert.Equal("WMI: Win32_Tpm\n(insgesamt 30)", view.Steps[0].Files);
@@ -49,5 +51,5 @@ public class SystemDataUiTests
     }
 
     [Fact]
-    public void Die_Quelle_WMI_hat_einen_Namen() => Assert.Equal("WMI-Abfragen", OverviewViewModel.SourceName(GapSource.Wmi));
+    public void Die_Quelle_WMI_hat_einen_Namen() => Assert.Equal("WMI-Abfragen", OverviewViewModel.SourceName(GapSource.Wmi, new Localizer()));
 }

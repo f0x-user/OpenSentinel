@@ -46,7 +46,7 @@ internal sealed class AdapterReader
     {
         device.Open(configuration);
         var linkType = Map(device.LinkType)
-            ?? throw new NotSupportedException($"Link-Typ {(int)device.LinkType} wird nicht unterstützt.");
+            ?? throw new UnsupportedLinkTypeException((int)device.LinkType);
         device.Filter = FilterExpression;
         var reader = new AdapterReader(device, linkType, localAddresses, pipeline);
         reader._thread.Start();
@@ -123,4 +123,10 @@ internal sealed class AdapterReader
         {
         }
     }
+}
+
+/// <summary>Ein Adapter mit einer Art von Rahmen, die nicht ausgewertet wird.</summary>
+internal sealed class UnsupportedLinkTypeException(int linkType) : NotSupportedException($"Link-Typ {linkType}")
+{
+    public int LinkType { get; } = linkType;
 }

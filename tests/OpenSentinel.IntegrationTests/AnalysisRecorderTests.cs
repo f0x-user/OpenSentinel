@@ -42,7 +42,7 @@ public sealed class AnalysisRecorderTests : IDisposable
 
         using var store = _environment.OpenStore();
         var alert = Assert.Single(store.ReadAlerts());
-        Assert.True(alert.Level >= RiskLevel.High, alert.Reason);
+        Assert.True(alert.Level >= RiskLevel.High, alert.Reason.ToStorage());
         Assert.Equal(UnsignedProgram, alert.Program);
         Assert.Equal(11, alert.Process.ProcessId);
         var steps = alert.Steps.Select(step => step.Indicator).OfType<IndicatorKind>().ToList();
@@ -110,8 +110,8 @@ public sealed class AnalysisRecorderTests : IDisposable
 
         using var store = _environment.OpenStore();
         var gap = Assert.Single(store.ReadGaps(), gap => gap.Kind == GapKind.AnalysisFailed);
-        Assert.Contains(nameof(InvalidOperationException), gap.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("geheim", gap.Text, StringComparison.Ordinal);
+        Assert.Contains(nameof(InvalidOperationException), gap.Text.ToStorage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("geheim", gap.Text.ToStorage(), StringComparison.Ordinal);
         Assert.Equal(2, store.ReadProcesses().Count);
         // 25 Dokumente und das Archiv je Prozess.
         Assert.Equal(27, store.ReadFileActivity().Count(row => row.Key.Path.StartsWith(Documents, StringComparison.Ordinal) || row.Key.Path == Zip));
@@ -293,6 +293,34 @@ public sealed class AnalysisRecorderTests : IDisposable
         Assert.Contains("Begründung:", output, StringComparison.Ordinal);
         Assert.Contains("Einschränkungen:", output, StringComparison.Ordinal);
         Assert.Contains(Ip, output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Alerts_command_prints_in_the_chosen_language()
+    {
+        await RunChainAsync();
+
+        var (code, output, _) = await AlertsAsync(_environment.DataDirectory, "--language", "en");
+        var (_, joined, _) = await AlertsAsync(_environment.DataDirectory, "--language=en");
+
+        Assert.Equal(0, code);
+        Assert.Equal(output, joined);
+        Assert.Contains("ID: ", output, StringComparison.Ordinal);
+        Assert.Contains("Reason: ", output, StringComparison.Ordinal);
+        Assert.Contains("Limitations:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Begründung", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--language=fr")]
+    [InlineData("--language")]
+    public async Task Alerts_command_rejects_an_unknown_language(string argument)
+    {
+        var (code, output, error) = await AlertsAsync(_environment.DataDirectory, argument);
+
+        Assert.Equal((1, ""), (code, output));
+        Assert.Contains("Unbekannte Sprache", error, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_environment.DataDirectory));
     }
 
     [Fact]

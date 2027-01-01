@@ -1,6 +1,7 @@
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 
 namespace OpenSentinel.Analysis;
 
@@ -14,9 +15,8 @@ internal sealed class AlertLedger
     public const int MaxPerProgram = 10;
     public const int MaxSteps = 80;
     public const int MaxStepsPerIndicator = 5;
-    public const string Downgraded = "Nach Abschluss der Programmprüfung herabgestuft.";
 
-    private const string Additional = " Außerdem in diesem Vorgang: ";
+    public static readonly LocalText Downgraded = LocalText.Of("reason.downgraded");
 
     private static readonly TimeSpan ReportInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RepeatWindow = TimeSpan.FromHours(24);
@@ -64,7 +64,7 @@ internal sealed class AlertLedger
                 Id = current.Id,
                 CreatedUtc = current.CreatedUtc,
                 Occurrences = current.Occurrences,
-                Reason = $"{source.Reason} {Downgraded}",
+                Reason = LocalText.Sentences([.. source.Reason.Parts(), Downgraded]),
             }, candidate.Programs);
         }
         else if (next.Level > RiskLevel.Information)
@@ -164,7 +164,8 @@ internal sealed class AlertLedger
         }
 
         var added = Indicators(other).Except(Indicators(main)).Order().Select(AlertBuilder.Label).ToArray();
-        var reason = main.Reason.Split(Additional)[0];
+        // Alles ab dem früheren Nachtrag wird neu gebildet.
+        LocalText[] reason = [.. main.Reason.Parts().TakeWhile(part => part.Value != AlertBuilder.AdditionalId)];
         return main with
         {
             Id = current.Id,
@@ -172,17 +173,19 @@ internal sealed class AlertLedger
             Occurrences = current.Occurrences,
             FirstUtc = current.FirstUtc < next.FirstUtc ? current.FirstUtc : next.FirstUtc,
             LastUtc = current.LastUtc > next.LastUtc ? current.LastUtc : next.LastUtc,
-            Reason = Extra(main, added) is { Length: > 0 } extra ? $"{reason}{Additional}{extra}." : reason,
+            Reason = LocalText.Sentences(Extra(main, added) is { Count: > 0 } extra
+                ? [.. reason, LocalText.Of(AlertBuilder.AdditionalId, LocalText.List(extra))]
+                : reason),
             Steps = [.. steps.OrderBy(step => step.Kind == StatementKind.Hypothesis).ThenBy(step => step.TimeUtc)],
         };
 
         // Früher Ergänztes steht schon mit 0 Punkten in der Zeitleiste.
-        static string Extra(Alert main, string[] added) => string.Join(", ", main.Steps
+        static IReadOnlyList<LocalText> Extra(Alert main, LocalText[] added) => [.. main.Steps
             .Where(step => step.Indicator is not null)
             .GroupBy(step => step.Indicator!.Value)
             .Where(group => group.All(step => step.Points == 0))
             .Select(group => AlertBuilder.Label(group.Key))
-            .Concat(added));
+            .Concat(added)];
     }
 
     private static bool Grew(Alert reported, Alert current) =>

@@ -1,6 +1,7 @@
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
 using OpenSentinel.Notifications;
+using OpenSentinel.UI.Localization;
 
 namespace OpenSentinel.UI.ViewModels;
 
@@ -20,7 +21,7 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> not
         var withMedium = notifyMedium();
 
         // Ab Hoch wird immer gemeldet.
-        if (Compose([.. due.Where(entry => entry.ShowPopup || withMedium)]) is { } hint)
+        if (Compose([.. due.Where(entry => entry.ShowPopup || withMedium)], popup.Text) is { } hint)
         {
             HintRequested?.Invoke(hint);
         }
@@ -34,7 +35,7 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> not
     }
 
     // Die Längen sind die Grenzen der Windows-Benachrichtigung im Infobereich.
-    internal static TrayHint? Compose(IReadOnlyList<AlertNotification> due)
+    internal static TrayHint? Compose(IReadOnlyList<AlertNotification> due, Localizer text)
     {
         if (due.Count == 0)
         {
@@ -43,12 +44,13 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> not
 
         var worst = due.OrderByDescending(entry => entry.Alert.Level).ThenByDescending(entry => entry.Alert.LastUtc).First().Alert;
         var severe = worst.Level >= Core.Alerts.RiskLevel.High;
-        var text = $"{Format.Program(worst.Program)}: {Format.Text(worst.Reason)}";
+        var body = $"{Format.Program(worst.Program, text)}: {text.Render(worst.Reason)}";
+        var level = DisplayText.Level(worst.Level, text.Culture);
         return due.Count == 1
-            ? new TrayHint(Shorten($"{DisplayText.Level(worst.Level)}: {Format.Text(worst.Title)}", 63), Shorten(text, 255), worst.Id, severe)
+            ? new TrayHint(Shorten(text.Format("Tray.HintOne", level, text.Render(worst.Title)), 63), Shorten(body, 255), worst.Id, severe)
             : new TrayHint(
-                Shorten($"{due.Count} neue Warnungen, höchste Stufe {DisplayText.Level(worst.Level)}", 63),
-                Shorten(text, 255), null, severe);
+                Shorten(text.Format("Tray.HintMany", due.Count, level), 63),
+                Shorten(body, 255), null, severe);
     }
 
     private static string Shorten(string text, int length)

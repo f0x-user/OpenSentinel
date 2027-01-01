@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using OpenSentinel.Core.Processes;
+using OpenSentinel.Core.Text;
 using OpenSentinel.Storage;
 
 namespace OpenSentinel.UnitTests;
@@ -39,7 +40,7 @@ public sealed class ProcessStoreTests : IDisposable
     public void Gaps_are_stored()
     {
         using var store = Open();
-        var gap = new MonitoringGap(Now, GapKind.SessionEnded, 1, "Text", Now.AddSeconds(2), GapSource.Registry);
+        var gap = new MonitoringGap(Now, GapKind.SessionEnded, 1, LocalText.Literal("Text"), Now.AddSeconds(2), GapSource.Registry);
 
         store.Save([], [gap]);
 
@@ -76,12 +77,12 @@ public sealed class ProcessStoreTests : IDisposable
         using var store = Open();
         store.Save(
             [Process(1, Now.AddDays(-8)), Process(2, Now.AddDays(-6)), Process(3, null) with { Key = new ProcessKey(3, Now.AddDays(-30)) }],
-            [new MonitoringGap(Now.AddDays(-8), GapKind.EventsLost, 1, "alt"), new MonitoringGap(Now, GapKind.EventsLost, 1, "neu")]);
+            [new MonitoringGap(Now.AddDays(-8), GapKind.EventsLost, 1, LocalText.Literal("alt")), new MonitoringGap(Now, GapKind.EventsLost, 1, LocalText.Literal("neu"))]);
 
         store.ApplyRetention(Now);
 
         Assert.Equal([3, 2], store.ReadProcesses().Select(process => process.Key.ProcessId));
-        Assert.Equal("neu", Assert.Single(store.ReadGaps()).Text);
+        Assert.Equal("neu", Assert.Single(store.ReadGaps()).Text.De());
     }
 
     [Fact]
@@ -91,13 +92,13 @@ public sealed class ProcessStoreTests : IDisposable
         store.Save(
             [],
             [
-                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, "reicht hinein", Now.AddDays(-1)),
-                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, "vorbei", Now.AddDays(-8)),
+                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, LocalText.Literal("reicht hinein"), Now.AddDays(-1)),
+                new MonitoringGap(Now.AddDays(-30), GapKind.DataArchived, 1, LocalText.Literal("vorbei"), Now.AddDays(-8)),
             ]);
 
         store.ApplyRetention(Now);
 
-        Assert.Equal("reicht hinein", Assert.Single(store.ReadGaps()).Text);
+        Assert.Equal("reicht hinein", Assert.Single(store.ReadGaps()).Text.De());
     }
 
     [Fact]
