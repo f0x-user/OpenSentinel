@@ -283,8 +283,13 @@ public sealed partial class FileInspectorTests : IDisposable
     [Fact]
     public async Task Check_is_aborted_after_the_time_limit()
     {
-        await using var inspector = new FileInspector(_verifier, maxDuration: TimeSpan.FromMilliseconds(1));
-        _verifier.OnVerify = () => Thread.Sleep(200);
+        await using var inspector = new FileInspector(_verifier, maxDuration: TimeSpan.FromMilliseconds(250));
+        _verifier.OnVerify = () =>
+        {
+            // Ein später gestellter Timer statt einer festen Pause: Unter Last verspäten sich beide.
+            using var later = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            later.Token.WaitHandle.WaitOne();
+        };
 
         var result = inspector.Inspect(Write("a.exe", "abc"));
 
