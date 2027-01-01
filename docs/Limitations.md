@@ -350,3 +350,14 @@ Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen
 | Ein anderes Administratorkonto führt den Installer aus | Zugang und Autostart erhält das angemeldete Konto, nicht das des Installers |
 | Neustart von Windows | Dienst läuft 7 s nach dem Systemstart, alle Sitzungen aktiv, Oberfläche im Infobereich; Deinstallation danach ohne Reste |
 | Netzendpunkte des Dienstes | 0 |
+
+Danach auf dem Entwicklungssystem (Windows 11 Pro, mit Npcap) über den Assistenten und mit echten UAC-Abfragen:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Oberfläche nach der Installation | läuft ohne Adminrechte; Programm- und Datenordner sind für das Konto gesperrt |
+| Hinweise von Windows bei zwei Testwarnungen Mittel | unter „OpenSentinel“ verbucht |
+| Export: UAC-Abfrage abgelehnt | keine Datei; „Export abgebrochen“ verschwindet nach 10,0 s |
+| Export bestätigt | 4,5 s einschließlich der Abfrage, Datei vollständig lesbar |
+| Paketmitschnitt an der Grenze von 100 MB, 70 s Dateilast und 1.500 DNS-Fragen je Sekunde mit 247 Zeichen langen Namen | 23.503 Pakete bleiben, Anteil samt Namen rund 10,1 MB; Summe höchstens 86,8 MB, Datenbank unbeschädigt |
+| Deinstallation mit Daten | Dateien, Dienste, Autostart und Startmenü wie vor der Installation; nur acht Registry-Einträge, die Windows selbst angelegt hatte, blieben und wurden von Hand entfernt |
