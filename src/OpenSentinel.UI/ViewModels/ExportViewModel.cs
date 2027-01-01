@@ -20,6 +20,8 @@ public sealed partial class ExportViewModel : ObservableObject
     // Win32: ERROR_CANCELLED, die Abfrage nach Adminrechten wurde abgelehnt.
     private const int ElevationRefused = 1223;
 
+    internal static readonly TimeSpan CancelledDuration = TimeSpan.FromSeconds(10);
+
     private static readonly string[] CloudFolders = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"];
 
     private readonly IExportShell _shell;
@@ -144,7 +146,7 @@ public sealed partial class ExportViewModel : ObservableObject
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == ElevationRefused)
         {
-            Show("Export.Cancelled");
+            ShowCancelled();
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException)
         {
@@ -207,6 +209,12 @@ public sealed partial class ExportViewModel : ObservableObject
             return;
         }
 
+        if (code == ExportExitCode.Cancelled)
+        {
+            ShowCancelled();
+            return;
+        }
+
         var key = code switch
         {
             ExportExitCode.NoData => "Export.NoData",
@@ -214,10 +222,26 @@ public sealed partial class ExportViewModel : ObservableObject
             ExportExitCode.InvalidTarget => "Export.InvalidTarget",
             ExportExitCode.TargetExists => "Export.TargetExists",
             ExportExitCode.DiskFull => "Export.DiskFull",
-            ExportExitCode.Cancelled => "Export.Cancelled",
             _ => "Export.Failed",
         };
         Show(key);
+    }
+
+    // Den Abbruch hat der Benutzer selbst ausgelöst, die Meldung darf von allein verschwinden. Fehler und Erfolg bleiben.
+    private void ShowCancelled()
+    {
+        Show("Export.Cancelled");
+        _ = HideLaterAsync(_status);
+    }
+
+    // Läuft auf dem Oberflächen-Thread weiter. Eine inzwischen neue Meldung bleibt stehen.
+    private async Task HideLaterAsync(Func<string> status)
+    {
+        await Task.Delay(CancelledDuration, _time);
+        if (ReferenceEquals(_status, status))
+        {
+            Show(() => "");
+        }
     }
 
     private void Show(string key) => Show(() => _text[key]);

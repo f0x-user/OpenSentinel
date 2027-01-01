@@ -159,6 +159,48 @@ public sealed class ExportViewModelTests : IDisposable
         Assert.False(_view.IsRunning);
     }
 
+    [Theory]
+    [InlineData(ExportExitCode.Cancelled, true)]
+    [InlineData(ExportExitCode.DiskFull, false)]
+    [InlineData(ExportExitCode.Success, false)]
+    public async Task Only_a_cancellation_disappears_by_itself(int code, bool disappears)
+    {
+        var time = new ManualTime();
+        var view = new ExportViewModel(_shell, time, _text);
+        view.SetService(SampleData.ServicePath);
+        _shell.Run = () => Task.FromResult(code);
+
+        await view.ExportAllCommand.ExecuteAsync(null);
+
+        Assert.True(view.HasStatus);
+        Assert.Equal(disappears ? [ExportViewModel.CancelledDuration] : [], time.Due);
+        if (disappears)
+        {
+            await HiddenAfter(view, time.Elapse);
+            Assert.False(view.HasStatus);
+        }
+    }
+
+    [Fact]
+    public async Task An_old_cancellation_does_not_hide_a_newer_message()
+    {
+        var time = new ManualTime();
+        var view = new ExportViewModel(_shell, time, _text);
+        view.SetService(SampleData.ServicePath);
+        _shell.Run = () => Task.FromException<int>(new Win32Exception(1223));
+        await view.ExportAllCommand.ExecuteAsync(null);
+        var process = new TaskCompletionSource<int>();
+        _shell.Run = () => process.Task;
+        var running = view.ExportAllCommand.ExecuteAsync(null);
+
+        time.Elapse();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        Assert.Equal(_text["Export.Running"], view.Status);
+        process.SetResult(ExportExitCode.Success);
+        await running;
+    }
+
     [Fact]
     public async Task Only_one_export_runs_at_a_time_and_the_status_follows_the_language()
     {
@@ -242,5 +284,47 @@ public sealed class ExportViewModelTests : IDisposable
         await main.RefreshAsync();
 
         Assert.Equal(_text["Export.NoService"], main.Export.LockReason);
+    }
+
+    private static async Task HiddenAfter(ExportViewModel view, Action action)
+    {
+        var hidden = new TaskCompletionSource();
+        view.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(ExportViewModel.Status) && view.Status.Length == 0)
+            {
+                hidden.TrySetResult();
+            }
+        };
+        action();
+        await hidden.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Zeitgeber laufen erst ab, wenn der Test es sagt.</summary>
+    private sealed class ManualTime : TimeProvider
+    {
+        private readonly List<Action> _callbacks = [];
+
+        public List<TimeSpan> Due { get; } = [];
+
+        public void Elapse() => _callbacks.ForEach(callback => callback());
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Due.Add(dueTime);
+            _callbacks.Add(() => callback(state));
+            return new NoTimer();
+        }
+
+        private sealed class NoTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 }
