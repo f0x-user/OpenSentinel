@@ -40,7 +40,7 @@ Stand: Phase 8. Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedroh
 | Ohne eingetragenen Benutzer keine Pipe | umgesetzt |
 | Oberfläche liest nur und bestätigt Warnungen, kann nichts abschalten oder löschen | umgesetzt |
 | Protokoll geänderter Einstellungen: Vergleich beim Start, Name im Ereignisprotokoll (1800), alter und neuer Wert in der Datenbank | umgesetzt |
-| Netzwerkfreiheit zur Laufzeit nachgewiesen | Phase 8 |
+| Netzwerkfreiheit zur Laufzeit nachgewiesen | umgesetzt, zwei Stunden gemessen ([Limitations.md](Limitations.md#5-praktisch-geprüft)) |
 | Installation in einen vor Benutzern geschützten Ordner | Phase 9 |
 
 ## Pipe zwischen Dienst und Oberfläche

@@ -69,7 +69,7 @@ Die Werte werden geprüft. Bei ungültigen Werten, falschen Datentypen oder unbe
 |---|---|---|
 | `Enabled` | true | true/false; false schaltet die Verhaltensanalyse und die Modulsitzung aus |
 | `AllowedSha256` | `[]` | Liste vollständiger SHA-256-Werte, je Eintrag genau 64 Hexzeichen |
-| `ReportSignedSystemProfiling` | false | true/false; true meldet ausgelesene Computerdaten auch bei signierten Programmen als Warnung ab Niedrig (höchstens Mittel). Die Oberfläche zeigt den Stand nur an |
+| `ReportSignedSystemProfiling` | false | true/false; true meldet ausgelesene Computerdaten auch bei signierten Programmen als Warnung ab Niedrig (höchstens Mittel). Programme unter `C:\Windows` und in den Programmordnern bleiben ausgenommen. Die Oberfläche zeigt den Stand nur an |
 
 | Schlüssel unter `OpenSentinel:Interface` | Standard | Erlaubt |
 |---|---|---|

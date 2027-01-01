@@ -51,7 +51,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Sammelzeilen** nennen keine Pfade. Wer nur liest und dabei in den Windows- und Programmordnern bleibt, ist nur an der Anzahl erkennbar, außer bei erkannten Zugangsdaten.
 - **Kategorien** beruhen auf Pfad und Dateiname. Umbenannte, ungewöhnlich abgelegte oder über kurze 8.3-Namen geöffnete Zugangsdaten werden nicht als solche erkannt. Ein Obsidian-Vault wird erst erkannt, nachdem ein Zugriff auf dessen Ordner `.obsidian` gesehen wurde.
 - **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
-- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung-phase-7).
+- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung-phase-7). Bei normaler Nutzung waren es rund 33 MB je Stunde; der Standard von 1024 MB reicht dann für etwa 30 Betriebsstunden.
 
 ### Netzwerküberwachung (Phase 4)
 
@@ -89,7 +89,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Computerdaten über Windows-Funktionen:** Wer direkt Funktionen wie `GlobalMemoryStatusEx`, `GetAdaptersAddresses`, `NetUserEnum`, `GetSystemFirmwareTable` oder die CPU-Anweisung `CPUID` nutzt, ist **nicht** sichtbar. Erkannt werden nur ausgewählte Registry-Werte, WMI-Klassen und Auskunftsprogramme. Schlüssel, die fast jedes Programm liest, fehlen absichtlich.
 - **Computerdaten in Dateien:** Den Inhalt prüft OpenSentinel nicht. „Vermutlich gespeichert“ heißt nur, dass kurz danach eine Datendatei mit bekannter Endung geschrieben wurde. Andere Endungen, Dateien in geschützten Ordnern und das Senden ohne Zwischenspeichern zählen nicht.
 - **Computerdaten, Zuordnung:** WMI-Abfragen ohne passende Startzeit des Prozesses und Abfragen von anderen Rechnern werden verworfen. Abfragen, die ein Dienst für ein Programm stellt, gehören dem Dienst. Auskunftsprogramme zählen nur, wenn ein nicht geschütztes und nicht signiertes Programm oder ein Werkzeug wie `cmd` sie startet; direkt aus dem Explorer oder von einem signierten Programm gestartet zählen sie nicht.
-- **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Signierte bleiben bei Information, außer `ReportSignedSystemProfiling` ist eingeschaltet; dann erscheinen sie als Niedrig oder Mittel, auch wenn derselbe Vorgang weitere Merkmale zeigt. Auskunftsprogramme, die ein signiertes Programm direkt startet, zählen auch dann nicht. `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
+- **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Programme unter `C:\Windows` und in den Programmordnern melden allein nie eine Warnung, auch nicht mit `ReportSignedSystemProfiling`. In zwei Stunden normaler Nutzung erreichten sechs Programme die Schwelle von vier Arten, darunter ein Browser und ein Mailprogramm; alle lagen in diesen Ordnern. Signierte Programme an anderen Orten bleiben bei Information, außer die Option ist eingeschaltet; dann erscheinen sie als Niedrig oder Mittel, auch wenn derselbe Vorgang weitere Merkmale zeigt. Auskunftsprogramme, die ein signiertes Programm direkt startet, zählen auch dann nicht. `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
 
 ### Oberfläche (Phase 6)
 
@@ -123,6 +123,8 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Harter Abbruch:** Die ETW-Sitzungen laufen weiter, bis der Dienst oder Windows neu startet. Der nächste Start übernimmt sie und beendet die Sitzungen inzwischen ausgeschalteter Funktionen.
 - **Priorität:** Der Dienst läuft eine Stufe über normal. Auf Rechnern mit wenigen Kernen kann das andere Programme unter Volllast spürbar bremsen; gemessen ist nur ein Rechner mit 8 logischen Kernen.
 - **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
+- **Ruhezustand:** Nach dem Aufwachen läuft die Überwachung weiter. Die Zeit dazwischen erscheint nicht als Lücke, weil in ihr nichts laufen konnte.
+- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen.
 
 ## 3. Projektrisiken
 
@@ -171,7 +173,7 @@ Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build
 | Ruhe, 10 s | 1 % | 126 MB |
 | fortlaufende Builds, 20 s | 13 % | 322 MB |
 
-Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Längere Läufe über Stunden sind nicht geprüft.
+Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Ein Lauf über zwei Stunden steht unter Phase 8.
 
 Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
 
@@ -231,3 +233,37 @@ Beide Läufe dauerten nur rund zwei bis drei Minuten.
 | Programm liest Prozessor, Hardware, Arbeitsspeicher, Benutzerkonten und Netzwerk über Registry und WMI und schreibt eine Datei (Lauf 2) | Warnung Mittel, 50 Punkte, mit richtigem Programm und Fundstellen |
 | WMI-Sitzung im Test: Prozess-ID und Startzeit | stimmen |
 | Netzendpunkte des Dienstes | keine |
+
+**Stabilität (Phase 8)**, auf Windows 11 mit 8 logischen Kernen, Dienst mit Adminrechten in der Konsole.
+
+Dieselbe Last mit altem und neuem Stand, 45 s, `MaxTotalSizeMB` 100:
+
+| Stand | Dateien je Sekunde | Höchster Pufferstand (von 300.000) | Verlorene Dateiereignisse | Arbeitsspeicher | Größte Summe |
+|---|---|---|---|---|---|
+| vor Phase 8 (`867e535`) | 6226 | 300.000 | 76.197 | 791 MB | 66,0 MB |
+| `2623634` | 6092 | 89.659 | 0 | 625 MB | 86,9 MB |
+
+Zwei Stunden normale Nutzung mit Oberfläche, Stand `2623634`, 100 % entsprechen einem Prozessorkern:
+
+| Messwert | Dienst | Oberfläche |
+|---|---|---|
+| CPU im Mittel (höchster Minutenwert) | 1,0 % (7,5 %) | 0,4 % (7,0 %) |
+| Arbeitsspeicher im Mittel (höchster Wert) | 249 MB (381 MB) | 224 MB (244 MB) |
+| Privater Speicher, erste und letzte halbe Stunde | 213 und 193 MB | 147 und 165 MB |
+| Handles | 604 bis 631 | 594 bis 720 |
+| Netzereignisse, von 9.267.407 aller Programme | 0 | 0 |
+| TCP- und UDP-Endpunkte in 115 Abfragen | 0 | 0 |
+
+| Prüfung | Ergebnis |
+|---|---|
+| Gegenprobe der Netzmessung: eigene Verbindung des Messprogramms | erkannt |
+| Datenordner im langen Lauf | von 3,5 auf 70,4 MB, Datenbank unbeschädigt |
+| Warnungen und Verlustlücken im langen Lauf | keine |
+| Ruhezustand von knapp fünf Minuten | alle sieben Sitzungen liefen weiter, Ereignisse kamen an |
+| Computerdaten: Arten je Prozess innerhalb von zwei Minuten (196 Prozesse) | eine Art 157, zwei 23, drei 9, vier 3, fünf 4 |
+| Harter Abbruch und Neustart | verwaiste Sitzungen übernommen, Datenbank unbeschädigt |
+| Jede der sieben Sitzungen von außen beendet | nach 1,1 s wieder da, je eine Lücke vermerkt |
+| Beschädigte Datenbank beim Start | nach 0,3 s ersetzt, Lücke vermerkt |
+| Festplatte im Betrieb voll (virtuelles Laufwerk, 300 MB) | Dienst läuft weiter; nach dem Freigeben gespeichert, Datenbank unbeschädigt |
+| Zweiter Dienst mit demselben Datenordner | wartet, übernimmt nach dem Ende des ersten |
+| Start bei ganz voller Festplatte | **nicht geprüft**: Im Versuch reichten die freien 300 KB. Derselbe Ablauf ist nur mit gesperrtem Datenordner belegt |
