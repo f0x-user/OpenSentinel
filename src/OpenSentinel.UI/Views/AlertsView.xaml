@@ -28,6 +28,8 @@
                AutomationProperties.Name="{l:T Alerts.SearchName}" />
       <TextBlock Margin="0,0,0,4" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Summary}" />
     </WrapPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Margin="0,0,0,8" Text="{Binding Unreported}"
+               Visibility="{Binding HasUnreported, Converter={StaticResource Visible}}" />
 
     <Grid>
       <Grid.ColumnDefinitions>

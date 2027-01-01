@@ -14,8 +14,27 @@
           <CheckBox Content="{l:T Settings.StartWithWindows}" IsChecked="{Binding StartWithWindows}" />
           <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,10"
                      Text="{l:T Settings.StartWithWindowsHint}" />
-          <CheckBox Content="{l:T Settings.NotifyMedium}" IsChecked="{Binding NotifyMedium}" />
-          <TextBlock Style="{StaticResource Secondary}" Text="{l:T Settings.NotifyHint}" />
+          <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.NotifyLevel}" />
+          <Grid Margin="0,4,0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" MaxWidth="320" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,0,8,0" VerticalAlignment="Center" Text="{l:T Settings.Less}" />
+            <Slider Grid.Column="1" Style="{StaticResource LevelSlider}" Value="{Binding NotifyLevel}"
+                    AutomationProperties.Name="{l:T Settings.NotifyLevel}"
+                    AutomationProperties.HelpText="{Binding NotifyLevelSummary}" />
+            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Margin="8,0,0,0" VerticalAlignment="Center"
+                       Text="{l:T Settings.More}" />
+          </Grid>
+          <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding NotifyLevelName}" />
+          <TextBlock Style="{StaticResource Body}" Text="{Binding NotifyLevelHint}" />
+          <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0" Text="{l:T Settings.NotifyStored}" />
+          <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
+                  Visibility="{Binding IsCriticalOnly, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.CriticalOnly}" />
+          </Border>
           <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
                   Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
             <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"

@@ -1,3 +1,4 @@
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
 using OpenSentinel.Notifications;
@@ -9,7 +10,7 @@ namespace OpenSentinel.UI.ViewModels;
 public sealed record TrayHint(string Title, string Text, Guid? AlertId, bool IsSevere);
 
 /// <summary>Verteilt neue Warnungen auf Hinweis und Popup.</summary>
-public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> notifyMedium)
+public sealed class NotificationCoordinator(PopupViewModel popup, Func<RiskLevel> minimumLevel)
 {
     private readonly AlertNotificationPolicy _policy = new();
 
@@ -17,11 +18,8 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> not
 
     public async Task UpdateAsync(IReadOnlyList<AlertSummary> alerts)
     {
-        var due = _policy.Update(alerts);
-        var withMedium = notifyMedium();
-
-        // Ab Hoch wird immer gemeldet.
-        if (Compose([.. due.Where(entry => entry.ShowPopup || withMedium)], popup.Text) is { } hint)
+        var due = _policy.Update(alerts, minimumLevel());
+        if (Compose(due, popup.Text) is { } hint)
         {
             HintRequested?.Invoke(hint);
         }
@@ -43,7 +41,7 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<bool> not
         }
 
         var worst = due.OrderByDescending(entry => entry.Alert.Level).ThenByDescending(entry => entry.Alert.LastUtc).First().Alert;
-        var severe = worst.Level >= Core.Alerts.RiskLevel.High;
+        var severe = worst.Level >= RiskLevel.High;
         var body = $"{Format.Program(worst.Program, text)}: {text.Render(worst.Reason)}";
         var level = DisplayText.Level(worst.Level, text.Culture);
         return due.Count == 1

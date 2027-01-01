@@ -53,7 +53,7 @@ public partial class App : Application, IDisposable
         _popup = new PopupViewModel(_poll, TimeProvider.System, text);
         _tray = new TrayController(text, ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
 
-        var notifications = new NotificationCoordinator(_popup, () => settings.NotifyMedium);
+        var notifications = new NotificationCoordinator(_popup, () => settings.MinimumLevel);
         notifications.HintRequested += _tray.Show;
         // async void: Unerwartete Fehler landen so in der Meldung statt unbemerkt zu verschwinden.
         _viewModel.AlertsUpdated += async alerts => await notifications.UpdateAsync(alerts);

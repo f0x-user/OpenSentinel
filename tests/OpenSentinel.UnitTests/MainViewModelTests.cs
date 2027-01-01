@@ -58,8 +58,59 @@ public sealed class MainViewModelTests : IDisposable
             request is StatusRequest ? SampleData.Status() : new AlertsResponse("1", [], false));
         await _main.RefreshAsync();
 
-        Assert.Equal("Keine offenen Warnungen.", _main.Overview.NoNewestText);
+        Assert.Equal("Keine offenen Warnungen ab Stufe Niedrig.", _main.Overview.NoNewestText);
         Assert.True(_main.Overview.HasNoNewest);
+    }
+
+    [Fact]
+    public async Task Neueste_offene_zeigen_erst_ab_Niedrig()
+    {
+        _poll.Answer = (request, _) => Task.FromResult<PipeResponse>(request is StatusRequest
+            ? SampleData.Status()
+            : new AlertsResponse("1", [SampleData.Alert(1, RiskLevel.Information), SampleData.Alert(9, RiskLevel.Low)], false));
+
+        await _main.RefreshAsync();
+
+        Assert.Equal(RiskLevel.Low, Assert.Single(_main.Overview.Newest).Level);
+        // Der Zähler je Stufe und die Warnungsliste behalten Information.
+        Assert.Equal(4, _main.Overview.Levels.Single(level => level.Level == RiskLevel.Information).Open);
+        Assert.Equal(2, _main.Alerts.Items.Count);
+        Assert.Null(_main.Alerts.SelectedFilter.Level);
+        Assert.Contains(_main.Alerts.Filters, filter => filter.Level == RiskLevel.Information);
+        Assert.Contains(_main.Alerts.Filters, filter => filter.Level == RiskLevel.Low);
+    }
+
+    // Offen in SampleData.Status(): Information 4, Niedrig 2, Mittel 1, Hoch 1, Kritisch 1.
+    [Theory]
+    [InlineData(1, 8, 3)]
+    [InlineData(2, 7, 2)]
+    [InlineData(3, 6, 1)]
+    [InlineData(4, 4, 0)]
+    [InlineData(5, 0, 0)]
+    public async Task Nicht_gemeldete_folgen_sofort_der_Meldestufe(int level, int overview, int alerts)
+    {
+        await _main.RefreshAsync();
+        var requests = _poll.Requests.Count;
+
+        _main.Settings.NotifyLevel = level;
+
+        Assert.Equal(requests, _poll.Requests.Count);
+        Assert.Equal(Line(overview), _main.Overview.Unreported);
+        Assert.Equal(overview > 0, _main.Overview.HasUnreported);
+        // Geladen ist je Stufe eine Warnung; die der Stufe Information ist bestätigt.
+        Assert.Equal(Line(alerts), _main.Alerts.Unreported);
+        Assert.Equal(alerts > 0, _main.Alerts.HasUnreported);
+
+        static string Line(int count) => count == 0 ? "" : $"Offen unter der Meldestufe: {count}";
+    }
+
+    [Fact]
+    public void Ohne_geladenen_Stand_wird_nichts_gezaehlt()
+    {
+        _main.Settings.NotifyLevel = 1;
+
+        Assert.False(_main.Overview.HasUnreported);
+        Assert.False(_main.Alerts.HasUnreported);
     }
 
     [Fact]

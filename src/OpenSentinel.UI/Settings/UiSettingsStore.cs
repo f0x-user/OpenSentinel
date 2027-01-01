@@ -3,9 +3,13 @@ using System.Text.Json;
 
 namespace OpenSentinel.UI.Settings;
 
-/// <param name="NotifyMedium">Hinweise auch für die Stufe Mittel.</param>
+/// <param name="NotifyLevel">Meldestufe: 1 meldet nur Kritisch, 5 auch Information.</param>
 /// <param name="Language">Kürzel der gewählten Sprache; ohne Wahl gilt die Anzeigesprache von Windows.</param>
-public sealed record UiSettings(bool NotifyMedium = true, string? Language = null);
+public sealed record UiSettings(int NotifyLevel = UiSettings.DefaultNotifyLevel, string? Language = null)
+{
+    /// <summary>Ab Mittel.</summary>
+    public const int DefaultNotifyLevel = 3;
+}
 
 /// <summary>Einstellungen der Oberfläche als JSON-Datei des Benutzers.</summary>
 public sealed class UiSettingsStore(string path)
@@ -22,9 +26,10 @@ public sealed class UiSettingsStore(string path)
         try
         {
             var file = new FileInfo(path);
-            return file is { Exists: true, Length: <= MaxBytes }
-                ? JsonSerializer.Deserialize<UiSettings>(File.ReadAllBytes(path)) ?? new UiSettings()
-                : new UiSettings();
+            var stored = file is { Exists: true, Length: <= MaxBytes }
+                ? JsonSerializer.Deserialize<StoredSettings>(File.ReadAllBytes(path))
+                : null;
+            return stored is null ? new UiSettings() : new UiSettings(Level(stored), stored.Language);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -37,4 +42,16 @@ public sealed class UiSettingsStore(string path)
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(settings));
     }
+
+    // Eine unbrauchbare Stufe ersetzt nur sich selbst, nicht die ganze Datei. Ältere Dateien kennen statt der Stufe nur
+    // den Schalter „ab Mittel“: ausgeschaltet entspricht er „ab Hoch“.
+    private static int Level(StoredSettings stored) => stored.NotifyLevel switch
+    {
+        { ValueKind: JsonValueKind.Number } value when value.TryGetInt32(out var level) && level is >= 1 and <= 5 => level,
+        null when stored.NotifyMedium is { ValueKind: JsonValueKind.False } => 2,
+        _ => UiSettings.DefaultNotifyLevel,
+    };
+
+    /// <summary>Die Datei, wie sie gelesen wird; <c>NotifyMedium</c> wird nicht mehr geschrieben.</summary>
+    private sealed record StoredSettings(JsonElement? NotifyLevel, JsonElement? NotifyMedium, string? Language);
 }

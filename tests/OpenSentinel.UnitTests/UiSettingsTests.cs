@@ -17,11 +17,45 @@ public sealed class UiSettingsTests : IDisposable
     [Fact]
     public void Speichert_und_liest()
     {
-        Assert.True(Store.Load().NotifyMedium);
+        Assert.Equal(3, Store.Load().NotifyLevel);
 
-        Store.Save(new UiSettings(NotifyMedium: false));
+        Store.Save(new UiSettings(NotifyLevel: 5));
 
-        Assert.False(Store.Load().NotifyMedium);
+        Assert.Equal(5, Store.Load().NotifyLevel);
+    }
+
+    [Theory]
+    [InlineData("""{"NotifyMedium":false}""", 2)]
+    [InlineData("""{"NotifyMedium":true}""", 3)]
+    [InlineData("""{"NotifyMedium":"nein"}""", 3)]
+    [InlineData("""{}""", 3)]
+    [InlineData("""{"NotifyLevel":1}""", 1)]
+    [InlineData("""{"NotifyLevel":5,"NotifyMedium":false}""", 5)]
+    [InlineData("""{"NotifyLevel":0}""", 3)]
+    [InlineData("""{"NotifyLevel":6,"NotifyMedium":false}""", 3)]
+    [InlineData("""{"NotifyLevel":-1}""", 3)]
+    [InlineData("""{"NotifyLevel":2.5}""", 3)]
+    [InlineData("""{"NotifyLevel":99999999999}""", 3)]
+    [InlineData("""{"NotifyLevel":"4"}""", 3)]
+    [InlineData("""{"NotifyLevel":null}""", 3)]
+    public void Alte_und_ungueltige_Stufen_behalten_die_Sprache(string content, int expected)
+    {
+        File.WriteAllText(_directory.File("ui.json"), content[..^1] + (content == "{}" ? "" : ",") + "\"Language\":\"en\"}");
+
+        Assert.Equal(new UiSettings(expected, "en"), new UiSettingsStore(_directory.File("ui.json")).Load());
+    }
+
+    [Fact]
+    public void Der_alte_Schalter_wird_nicht_mehr_geschrieben()
+    {
+        var file = _directory.File("ui.json");
+        File.WriteAllText(file, """{"NotifyMedium":false,"Language":"en"}""");
+        var store = new UiSettingsStore(file);
+
+        store.Save(store.Load());
+
+        Assert.DoesNotContain("NotifyMedium", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Equal(new UiSettings(2, "en"), store.Load());
     }
 
     [Theory]
@@ -40,14 +74,30 @@ public sealed class UiSettingsTests : IDisposable
     public void Einstellungsseite_speichert_und_schaltet_den_Autostart()
     {
         var view = new SettingsViewModel(Store, _autostart, _notifications);
-        Assert.Equal((false, true), (view.StartWithWindows, view.NotifyMedium));
+        Assert.Equal((false, 3), (view.StartWithWindows, view.NotifyLevel));
 
         view.StartWithWindows = true;
-        view.NotifyMedium = false;
+        view.NotifyLevel = 2;
 
         Assert.True(_autostart.IsEnabled);
-        Assert.False(Store.Load().NotifyMedium);
-        Assert.False(new SettingsViewModel(Store, _autostart, _notifications).NotifyMedium);
+        Assert.Equal(2, Store.Load().NotifyLevel);
+        Assert.Equal(2, new SettingsViewModel(Store, _autostart, _notifications).NotifyLevel);
+    }
+
+    // Beim Ziehen meldet der Regler oft denselben Wert; geschrieben wird nur eine andere Stufe.
+    [Fact]
+    public void Gespeichert_wird_nur_eine_geaenderte_Stufe()
+    {
+        var file = _directory.File("ui.json");
+        var view = new SettingsViewModel(new UiSettingsStore(file), _autostart, _notifications);
+        view.NotifyLevel = 3;
+        Assert.False(File.Exists(file));
+
+        view.NotifyLevel = 4;
+        File.Delete(file);
+        view.NotifyLevel = 4;
+
+        Assert.False(File.Exists(file));
     }
 
     [Fact]
@@ -61,7 +111,7 @@ public sealed class UiSettingsTests : IDisposable
         view.StartWithWindows = true;
         Assert.Contains("Autostart", view.Message, StringComparison.Ordinal);
 
-        view.NotifyMedium = false;
+        view.NotifyLevel = 2;
         Assert.Contains("gespeichert", view.Message, StringComparison.Ordinal);
     }
 

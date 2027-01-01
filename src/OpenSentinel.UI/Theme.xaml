@@ -86,6 +86,19 @@
     </DataTemplate.Triggers>
   </DataTemplate>
 
+  <!-- Regler der Meldestufe: rastet auf den Stufen 1 bis 5 ein, bedienbar mit Pfeiltasten, Pos1 und Ende. Die Farben
+       kommen aus dem Fluent-Thema und folgen damit hell, dunkel und hohem Kontrast. -->
+  <Style x:Key="LevelSlider" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+    <Setter Property="Minimum" Value="1" />
+    <Setter Property="Maximum" Value="5" />
+    <Setter Property="SmallChange" Value="1" />
+    <Setter Property="LargeChange" Value="1" />
+    <Setter Property="TickFrequency" Value="1" />
+    <Setter Property="TickPlacement" Value="BottomRight" />
+    <Setter Property="IsSnapToTickEnabled" Value="True" />
+    <Setter Property="IsMoveToPointEnabled" Value="True" />
+  </Style>
+
   <!-- Zustand als Form und Farbe, daneben steht immer der Text. -->
   <DataTemplate x:Key="HealthIcon" DataType="{x:Type vm:Health}">
     <TextBlock x:Name="Icon" Text="■" Foreground="#D13438" FontSize="14" VerticalAlignment="Center" />

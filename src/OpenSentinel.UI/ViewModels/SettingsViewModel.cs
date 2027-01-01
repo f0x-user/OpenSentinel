@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
+using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
 using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
@@ -24,8 +25,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
 
+    /// <summary>Meldestufe 1 (nur Kritisch) bis 5 (auch Information). Der Dienst kennt sie nicht.</summary>
     [ObservableProperty]
-    public partial bool NotifyMedium { get; set; }
+    [NotifyPropertyChangedFor(nameof(MinimumLevel), nameof(NotifyLevelName), nameof(NotifyLevelHint), nameof(NotifyLevelSummary))]
+    [NotifyPropertyChangedFor(nameof(IsCriticalOnly))]
+    public partial int NotifyLevel { get; set; }
 
     [ObservableProperty]
     public partial LanguageOption SelectedLanguage { get; set; }
@@ -49,7 +53,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedLanguage = Languages.First(language => language.Code == _text.Language);
         SetServiceStatus(null);
         ReadWindowsNotifications();
-        NotifyMedium = store.Load().NotifyMedium;
+        NotifyLevel = store.Load().NotifyLevel;
         try
         {
             StartWithWindows = autostart.IsEnabled;
@@ -64,11 +68,27 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     internal Localizer Text => _text;
 
+    /// <summary>Ab dieser Stufe wird gemeldet.</summary>
+    public RiskLevel MinimumLevel => RiskLevel.Critical + 1 - NotifyLevel;
+
+    public string NotifyLevelName => _text[$"Settings.Level{NotifyLevel}"];
+
+    public string NotifyLevelHint => _text[$"Settings.Level{NotifyLevel}Hint"];
+
+    /// <summary>Beschreibung des Reglers für Vorleseprogramme, die sonst nur die Zahl nennen.</summary>
+    public string NotifyLevelSummary => $"{NotifyLevelName}. {NotifyLevelHint}";
+
+    /// <summary>Auf dieser Stufe bleibt auch Hoch ohne Meldung.</summary>
+    public bool IsCriticalOnly => MinimumLevel == RiskLevel.Critical;
+
     /// <summary>Bildet die angezeigten Texte in der neuen Sprache neu.</summary>
     public void Relocalize()
     {
         ShowServiceStatus();
         Report(_messageKey);
+        OnPropertyChanged(nameof(NotifyLevelName));
+        OnPropertyChanged(nameof(NotifyLevelHint));
+        OnPropertyChanged(nameof(NotifyLevelSummary));
     }
 
     /// <summary>Liest den Stand von Windows neu; bei einem Lesefehler erscheint kein Hinweis.</summary>
@@ -121,7 +141,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    partial void OnNotifyMediumChanged(bool value) => Save(settings => settings with { NotifyMedium = value });
+    partial void OnNotifyLevelChanged(int value) => Save(settings => settings with { NotifyLevel = value });
 
     partial void OnSelectedLanguageChanged(LanguageOption value)
     {

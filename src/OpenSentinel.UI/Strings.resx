@@ -39,6 +39,7 @@
   <data name="Tray.HintOne"><value>{0}: {1}</value></data>
   <data name="Tray.HintMany"><value>{0} neue Warnungen, höchste Stufe {1}</value></data>
 
+  <data name="Common.Unreported"><value>Offen unter der Meldestufe: {0}</value></data>
   <data name="Common.Unknown"><value>unbekannt</value></data>
   <data name="Common.NotKnown"><value>nicht bekannt</value></data>
   <data name="Common.On"><value>an</value></data>
@@ -80,7 +81,7 @@
 
   <data name="Overview.Title"><value>Übersicht</value></data>
   <data name="Overview.NoStatus"><value>Noch keine Angaben vom Dienst.</value></data>
-  <data name="Overview.NotificationsDisabled"><value>Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht.</value></data>
+  <data name="Overview.NotificationsDisabled"><value>Windows-Benachrichtigungen sind ausgeschaltet, Hinweise im Infobereich erscheinen nicht.</value></data>
   <data name="Overview.OpenAlerts"><value>Offene Warnungen</value></data>
   <data name="Overview.Monitoring"><value>Überwachung</value></data>
   <data name="Overview.Service"><value>Dienst</value></data>
@@ -95,7 +96,7 @@
   <data name="Overview.Newest"><value>Neueste offene Warnungen</value></data>
   <data name="Overview.OpenAlert"><value>Warnung öffnen</value></data>
   <data name="Overview.NotLoaded"><value>Warnungen noch nicht geladen.</value></data>
-  <data name="Overview.NoOpenAlerts"><value>Keine offenen Warnungen.</value></data>
+  <data name="Overview.NoOpenAlerts"><value>Keine offenen Warnungen ab Stufe Niedrig.</value></data>
   <data name="Overview.SourceOff"><value>aus</value></data>
   <data name="Overview.SourceRunning"><value>läuft</value></data>
   <data name="Overview.SourceFailed"><value>ausgefallen</value></data>
@@ -263,9 +264,22 @@
   <data name="Settings.Language"><value>Sprache</value></data>
   <data name="Settings.StartWithWindows"><value>Mit Windows starten</value></data>
   <data name="Settings.StartWithWindowsHint"><value>Startet die Oberfläche nach der Anmeldung ausgeblendet im Infobereich.</value></data>
-  <data name="Settings.NotifyMedium"><value>Benachrichtigungen ab Stufe Mittel</value></data>
-  <data name="Settings.NotifyHint"><value>Warnungen ab Stufe Hoch werden immer als Popup gemeldet.</value></data>
-  <data name="Settings.NotificationsDisabled"><value>Windows-Benachrichtigungen sind ausgeschaltet, Hinweise ab Mittel erscheinen nicht. Das Popup ab Hoch ist davon unabhängig. Einschalten lassen sie sich in Windows unter Einstellungen → System → Benachrichtigungen.</value></data>
+  <data name="Settings.NotifyLevel"><value>Meldestufe</value></data>
+  <data name="Settings.Less"><value>weniger</value></data>
+  <data name="Settings.More"><value>mehr</value></data>
+  <data name="Settings.Level1"><value>Nur Kritisch</value></data>
+  <data name="Settings.Level1Hint"><value>Gemeldet werden nur Warnungen der Stufe Kritisch, mit Hinweis im Infobereich und Popup.</value></data>
+  <data name="Settings.Level2"><value>Ab Hoch</value></data>
+  <data name="Settings.Level2Hint"><value>Gemeldet werden Warnungen ab Stufe Hoch, mit Hinweis im Infobereich und Popup.</value></data>
+  <data name="Settings.Level3"><value>Ab Mittel (Standard)</value></data>
+  <data name="Settings.Level3Hint"><value>Gemeldet werden Warnungen ab Stufe Mittel mit Hinweis im Infobereich, ab Hoch zusätzlich mit Popup.</value></data>
+  <data name="Settings.Level4"><value>Ab Niedrig</value></data>
+  <data name="Settings.Level4Hint"><value>Gemeldet werden Warnungen ab Stufe Niedrig mit Hinweis im Infobereich, ab Hoch zusätzlich mit Popup.</value></data>
+  <data name="Settings.Level5"><value>Auch Information</value></data>
+  <data name="Settings.Level5Hint"><value>Gemeldet wird jede Warnung, auch der Stufe Information, mit Hinweis im Infobereich, ab Hoch zusätzlich mit Popup.</value></data>
+  <data name="Settings.NotifyStored"><value>Alles wird weiter gespeichert und steht in der Liste, unabhängig von dieser Stufe.</value></data>
+  <data name="Settings.CriticalOnly"><value>Auf dieser Stufe bleiben auch Warnungen der Stufe Hoch ohne Meldung und ohne Popup.</value></data>
+  <data name="Settings.NotificationsDisabled"><value>Windows-Benachrichtigungen sind ausgeschaltet, Hinweise im Infobereich erscheinen nicht. Das eigene Popup bei schweren Warnungen ist davon unabhängig. Einschalten lassen sie sich in Windows unter Einstellungen → System → Benachrichtigungen.</value></data>
   <data name="Settings.Service"><value>Dienst</value></data>
   <data name="Settings.ServiceHint"><value>Einstellungen des Dienstes, etwa Aufbewahrung, Analyse und Paketmitschnitt, kann nur ein Administrator in der Datei opensentinel.json ändern. Die Oberfläche kann die Überwachung weder ändern noch anhalten.</value></data>
   <data name="Settings.ReportSigned"><value>Signierte Programme beim Auslesen von Computerdaten melden:</value></data>

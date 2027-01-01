@@ -143,6 +143,17 @@ public sealed partial class AlertsViewModel : ObservableObject
     [ObservableProperty]
     public partial string Summary { get; private set; } = "";
 
+    /// <summary>Die Meldestufe; offene Warnungen darunter werden nur gezählt.</summary>
+    [ObservableProperty]
+    public partial RiskLevel MinimumLevel { get; set; }
+
+    /// <summary>Leer, wenn keine geladene offene Warnung unter der Meldestufe liegt.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnreported))]
+    public partial string Unreported { get; private set; } = "";
+
+    public bool HasUnreported => Unreported.Length > 0;
+
     public AlertsViewModel(ISentinelClient client, TimeProvider time, Localizer? text = null)
     {
         this.client = client;
@@ -152,6 +163,7 @@ public sealed partial class AlertsViewModel : ObservableObject
         SelectedFilter = Filters[0];
         Name();
         Build();
+        MinimumLevel = RiskLevel.Medium;
     }
 
     public IReadOnlyList<LevelFilter> Filters { get; }
@@ -210,7 +222,16 @@ public sealed partial class AlertsViewModel : ObservableObject
 
         _all = [.. response.Alerts.Select(alert => new AlertItem(alert, time, text))];
         Summary = text.Format(response.IsTruncated ? "Alerts.CountTruncated" : "Alerts.Count", Format.Number(_all.Count, text));
+        ShowUnreported();
         Fill();
+    }
+
+    partial void OnMinimumLevelChanged(RiskLevel value) => ShowUnreported();
+
+    private void ShowUnreported()
+    {
+        var count = _response?.Alerts.Count(alert => alert.AcknowledgedUtc is null && alert.Level < MinimumLevel) ?? 0;
+        Unreported = count > 0 ? text.Format("Common.Unreported", Format.Number(count, text)) : "";
     }
 
     /// <summary>Öffnet eine Warnung, auch wenn ein Filter sie verbergen würde.</summary>

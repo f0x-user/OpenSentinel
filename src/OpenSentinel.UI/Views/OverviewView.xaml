@@ -39,6 +39,8 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0" Text="{Binding Unreported}"
+                         Visibility="{Binding HasUnreported, Converter={StaticResource Visible}}" />
             </StackPanel>
           </Border>
 

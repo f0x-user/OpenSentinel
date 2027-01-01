@@ -94,6 +94,14 @@ public sealed partial class MainViewModel : ObservableObject
             _ = RefreshAsync();
         };
         ShowNotificationState();
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.NotifyLevel))
+            {
+                ShowNotifyLevel();
+            }
+        };
+        ShowNotifyLevel();
     }
 
     /// <summary>Neuer Stand aller Warnungen.</summary>
@@ -298,6 +306,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private void ShowNotificationState() => Overview.NotificationsDisabled = Settings.NotificationsDisabled;
+
+    private void ShowNotifyLevel() => Overview.MinimumLevel = Alerts.MinimumLevel = Settings.MinimumLevel;
 
     private void Fail(string titleKey, string detailKey)
     {

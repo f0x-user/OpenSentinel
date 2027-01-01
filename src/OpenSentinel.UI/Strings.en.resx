@@ -39,6 +39,7 @@
   <data name="Tray.HintOne"><value>{0}: {1}</value></data>
   <data name="Tray.HintMany"><value>{0} new alerts, highest level {1}</value></data>
 
+  <data name="Common.Unreported"><value>Open below the notification level: {0}</value></data>
   <data name="Common.Unknown"><value>unknown</value></data>
   <data name="Common.NotKnown"><value>not known</value></data>
   <data name="Common.On"><value>on</value></data>
@@ -80,7 +81,7 @@
 
   <data name="Overview.Title"><value>Overview</value></data>
   <data name="Overview.NoStatus"><value>Nothing received from the service yet.</value></data>
-  <data name="Overview.NotificationsDisabled"><value>Windows notifications are turned off, so notices from Medium upwards do not appear.</value></data>
+  <data name="Overview.NotificationsDisabled"><value>Windows notifications are turned off, so notices in the notification area do not appear.</value></data>
   <data name="Overview.OpenAlerts"><value>Open alerts</value></data>
   <data name="Overview.Monitoring"><value>Monitoring</value></data>
   <data name="Overview.Service"><value>Service</value></data>
@@ -95,7 +96,7 @@
   <data name="Overview.Newest"><value>Latest open alerts</value></data>
   <data name="Overview.OpenAlert"><value>Open alert</value></data>
   <data name="Overview.NotLoaded"><value>Alerts not loaded yet.</value></data>
-  <data name="Overview.NoOpenAlerts"><value>No open alerts.</value></data>
+  <data name="Overview.NoOpenAlerts"><value>No open alerts from level Low upwards.</value></data>
   <data name="Overview.SourceOff"><value>off</value></data>
   <data name="Overview.SourceRunning"><value>running</value></data>
   <data name="Overview.SourceFailed"><value>failed</value></data>
@@ -263,9 +264,22 @@
   <data name="Settings.Language"><value>Language</value></data>
   <data name="Settings.StartWithWindows"><value>Start with Windows</value></data>
   <data name="Settings.StartWithWindowsHint"><value>Starts the interface hidden in the notification area after you sign in.</value></data>
-  <data name="Settings.NotifyMedium"><value>Notifications from level Medium</value></data>
-  <data name="Settings.NotifyHint"><value>Alerts from level High are always shown as a popup.</value></data>
-  <data name="Settings.NotificationsDisabled"><value>Windows notifications are turned off, so notices from Medium upwards do not appear. The popup from High upwards does not depend on them. You can turn them on in Windows under Settings → System → Notifications.</value></data>
+  <data name="Settings.NotifyLevel"><value>Notification level</value></data>
+  <data name="Settings.Less"><value>less</value></data>
+  <data name="Settings.More"><value>more</value></data>
+  <data name="Settings.Level1"><value>Critical only</value></data>
+  <data name="Settings.Level1Hint"><value>Only alerts of level Critical are notified, with a notice in the notification area and a popup.</value></data>
+  <data name="Settings.Level2"><value>From High</value></data>
+  <data name="Settings.Level2Hint"><value>Alerts from level High are notified, with a notice in the notification area and a popup.</value></data>
+  <data name="Settings.Level3"><value>From Medium (default)</value></data>
+  <data name="Settings.Level3Hint"><value>Alerts from level Medium are notified with a notice in the notification area, from High also with a popup.</value></data>
+  <data name="Settings.Level4"><value>From Low</value></data>
+  <data name="Settings.Level4Hint"><value>Alerts from level Low are notified with a notice in the notification area, from High also with a popup.</value></data>
+  <data name="Settings.Level5"><value>Including Information</value></data>
+  <data name="Settings.Level5Hint"><value>Every alert is notified, including level Information, with a notice in the notification area, from High also with a popup.</value></data>
+  <data name="Settings.NotifyStored"><value>Everything is still stored and shown in the list, whatever this level is.</value></data>
+  <data name="Settings.CriticalOnly"><value>At this level, alerts of level High are not notified either, with no notice and no popup.</value></data>
+  <data name="Settings.NotificationsDisabled"><value>Windows notifications are turned off, so notices in the notification area do not appear. The separate popup for severe alerts does not depend on them. You can turn them on in Windows under Settings → System → Notifications.</value></data>
   <data name="Settings.Service"><value>Service</value></data>
   <data name="Settings.ServiceHint"><value>Only an administrator can change the service settings, such as retention, analysis and packet capture, in the file opensentinel.json. The interface can neither change nor stop monitoring.</value></data>
   <data name="Settings.ReportSigned"><value>Report signed programs that query computer details:</value></data>

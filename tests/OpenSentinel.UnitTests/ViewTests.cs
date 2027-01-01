@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -168,6 +169,65 @@ public class ViewTests
         // Schließen über das Fenster heißt „Später“.
         window.Close();
         Assert.False(popup.HasItems);
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    [InlineData("HC")]
+    public void Regler_der_Meldestufe(string theme) => Check(theme == "HC" ? "Light" : theme, () =>
+    {
+        using var directory = new TempDirectory();
+        var client = new FakeClient();
+        var settings = new SettingsViewModel(
+            new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications());
+        var main = new MainViewModel(client, client, new FixedTime(), settings);
+        var window = new MainWindow { DataContext = main };
+        if (theme == "HC")
+        {
+            // Ein Fluent-Thema mit Herkunftsangabe ersetzt WPF durch das von Windows, darum nur die Einträge am Fenster.
+            // Die Farben sind die Systemfarben, ohne eingeschalteten hohen Kontrast also die gewöhnlichen.
+            var contrast = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.HC.xaml", UriKind.Absolute),
+            };
+            foreach (var key in contrast.Keys)
+            {
+                window.Resources[key] = contrast[key];
+            }
+        }
+
+        var root = Show(window, 900, 700);
+        main.RefreshAsync().GetAwaiter().GetResult();
+        main.SelectedPage = PageKind.Settings;
+        UiThread.Pump();
+
+        var slider = Assert.Single(Descendants<Slider>(window));
+        Assert.True(slider.Focusable && slider.IsSnapToTickEnabled);
+        Assert.Equal((1, 5, 3), (slider.Minimum, slider.Maximum, slider.Value));
+        var peer = UIElementAutomationPeer.CreatePeerForElement(slider);
+        Assert.Equal("Meldestufe", peer.GetName());
+        Assert.StartsWith("Ab Mittel (Standard). ", peer.GetHelpText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Visible(window), text => text == Localizer.Current["Settings.CriticalOnly"]);
+        Save(window, root, $"Meldestufe-{theme}-3");
+
+        // Die Befehle hinter Pfeiltasten und Pos1.
+        Slider.IncreaseSmall.Execute(null, slider);
+        UiThread.Pump();
+        Assert.Equal(4, settings.NotifyLevel);
+        Assert.Contains("Ab Niedrig", Visible(window));
+        Slider.MinimizeValue.Execute(null, slider);
+        UiThread.Pump();
+
+        Assert.Equal(1, settings.NotifyLevel);
+        Assert.Contains("Nur Kritisch", Visible(window));
+        Assert.Contains(Localizer.Current["Settings.CriticalOnly"], Visible(window));
+        Assert.StartsWith("Nur Kritisch. ", peer.GetHelpText(), StringComparison.Ordinal);
+        Save(window, root, $"Meldestufe-{theme}-1");
+        window.Close();
+
+        static List<string> Visible(Window window) =>
+            [.. Descendants<TextBlock>(window).Where(block => block.IsVisible).Select(block => block.Text)];
     });
 
     [Theory]

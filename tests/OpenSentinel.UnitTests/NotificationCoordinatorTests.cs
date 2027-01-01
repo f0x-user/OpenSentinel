@@ -2,6 +2,7 @@ using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Text;
 using OpenSentinel.Notifications;
 using OpenSentinel.UI.Localization;
+using OpenSentinel.UI.Settings;
 using OpenSentinel.UI.ViewModels;
 
 namespace OpenSentinel.UnitTests;
@@ -10,12 +11,12 @@ public class NotificationCoordinatorTests
 {
     private readonly PopupViewModel _popup = new(new FakeClient(), new FixedTime());
     private readonly List<TrayHint> _hints = [];
-    private bool _medium = true;
+    private RiskLevel _minimum = RiskLevel.Medium;
     private readonly NotificationCoordinator _coordinator;
 
     public NotificationCoordinatorTests()
     {
-        _coordinator = new NotificationCoordinator(_popup, () => _medium);
+        _coordinator = new NotificationCoordinator(_popup, () => _minimum);
         _coordinator.HintRequested += _hints.Add;
     }
 
@@ -33,18 +34,58 @@ public class NotificationCoordinatorTests
         Assert.Equal(SampleData.Alert(2, RiskLevel.High).Id, _hints[1].AlertId);
     }
 
-    [Fact]
-    public async Task Abgeschaltet_bleibt_Mittel_still_Hoch_nicht()
+    public static TheoryData<int, RiskLevel, bool, bool> Levels()
     {
-        _medium = false;
+        // Stufe des Reglers und niedrigste gemeldete Warnung.
+        RiskLevel[] lowest = [RiskLevel.Critical, RiskLevel.High, RiskLevel.Medium, RiskLevel.Low, RiskLevel.Information];
+        var data = new TheoryData<int, RiskLevel, bool, bool>();
+        for (var setting = 1; setting <= lowest.Length; setting++)
+        {
+            foreach (var level in Enum.GetValues<RiskLevel>())
+            {
+                var hint = level >= lowest[setting - 1];
+                data.Add(setting, level, hint, hint && level >= RiskLevel.High);
+            }
+        }
+
+        return data;
+    }
+
+    // Über die Einstellungen selbst, damit auch die Zuordnung der Reglerstellung geprüft ist.
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public async Task Jede_Meldestufe_gegen_jede_Warnstufe(int setting, RiskLevel level, bool hint, bool popup)
+    {
+        using var directory = new TempDirectory();
+        var settings = new SettingsViewModel(
+            new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications())
+        {
+            NotifyLevel = setting,
+        };
+        var coordinator = new NotificationCoordinator(_popup, () => settings.MinimumLevel);
+        coordinator.HintRequested += _hints.Add;
+        await coordinator.UpdateAsync([]);
+
+        await coordinator.UpdateAsync([SampleData.Alert(1, level)]);
+
+        Assert.Equal((hint, popup), (_hints.Count == 1, _popup.HasItems));
+    }
+
+    [Fact]
+    public async Task Geaenderte_Stufe_gilt_ab_dem_naechsten_Stand_ohne_Nachmeldung()
+    {
+        _minimum = RiskLevel.Critical;
         await _coordinator.UpdateAsync([]);
+        await _coordinator.UpdateAsync([SampleData.Alert(1, RiskLevel.Medium), SampleData.Alert(2, RiskLevel.High)]);
 
-        await _coordinator.UpdateAsync([SampleData.Alert(1, RiskLevel.Medium)]);
+        _minimum = RiskLevel.Information;
+        await _coordinator.UpdateAsync([SampleData.Alert(1, RiskLevel.Medium), SampleData.Alert(2, RiskLevel.High)]);
         Assert.Empty(_hints);
+        Assert.False(_popup.HasItems);
 
-        await _coordinator.UpdateAsync([SampleData.Alert(1, RiskLevel.Medium), SampleData.Alert(2, RiskLevel.Critical)]);
-        Assert.Single(_hints);
-        Assert.Equal(1, _popup.Count);
+        await _coordinator.UpdateAsync(
+            [SampleData.Alert(1, RiskLevel.Medium), SampleData.Alert(2, RiskLevel.High), SampleData.Alert(3, RiskLevel.Low)]);
+        Assert.Equal(SampleData.Alert(3, RiskLevel.Low).Id, Assert.Single(_hints).AlertId);
     }
 
     [Fact]

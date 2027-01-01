@@ -7,16 +7,18 @@ namespace OpenSentinel.Notifications;
 public sealed record AlertNotification(AlertSummary Alert, bool ShowPopup);
 
 /// <summary>
-/// Entscheidet, welche Warnungen gemeldet werden: unbestätigte ab Mittel, jede einmal und erneut nur, wenn ihre
-/// Stufe steigt. Nicht threadsicher.
+/// Entscheidet, welche Warnungen gemeldet werden: unbestätigte ab der Mindeststufe, jede einmal und erneut nur, wenn
+/// ihre Stufe steigt oder eine bestätigte wieder offen ist. Gemerkt werden alle, damit eine andere Mindeststufe
+/// nichts nachträglich meldet. Nicht threadsicher.
 /// </summary>
 public sealed class AlertNotificationPolicy
 {
-    private readonly Dictionary<Guid, RiskLevel> _seen = [];
+    private readonly Dictionary<Guid, (RiskLevel Level, bool Acknowledged)> _seen = [];
     private bool _started;
 
     /// <param name="alerts">Der aktuelle Stand aller Warnungen.</param>
-    public IReadOnlyList<AlertNotification> Update(IReadOnlyList<AlertSummary> alerts)
+    /// <param name="minimum">Warnungen darunter werden nur gemerkt.</param>
+    public IReadOnlyList<AlertNotification> Update(IReadOnlyList<AlertSummary> alerts, RiskLevel minimum)
     {
         ArgumentNullException.ThrowIfNull(alerts);
 
@@ -30,15 +32,15 @@ public sealed class AlertNotificationPolicy
         var result = new List<AlertNotification>();
         foreach (var alert in alerts)
         {
-            var known = _seen.TryGetValue(alert.Id, out var level);
+            var known = _seen.TryGetValue(alert.Id, out var before);
             // Auch ein Rückgang wird gemerkt, damit ein späterer Wiederanstieg erneut gemeldet wird.
-            _seen[alert.Id] = alert.Level;
-            if (alert.Level < RiskLevel.Medium || (known && alert.Level <= level))
+            _seen[alert.Id] = (alert.Level, alert.AcknowledgedUtc is not null);
+            if (alert.Level < minimum || (known && alert.Level <= before.Level && !before.Acknowledged))
             {
                 continue;
             }
 
-            // Beim ersten Stand wird Mittel nur gemerkt. Ab Hoch wird gemeldet, denn die Warnung kann entstanden
+            // Beim ersten Stand wird unter Hoch nur gemerkt. Ab Hoch wird gemeldet, denn die Warnung kann entstanden
             // sein, während die Oberfläche nicht lief.
             if (alert.AcknowledgedUtc is null && (_started || alert.Level >= RiskLevel.High))
             {

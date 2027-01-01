@@ -78,11 +78,23 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     public partial string NoNewestText { get; private set; } = "";
 
+    /// <summary>Die Meldestufe; offene Warnungen darunter werden nur gezählt.</summary>
+    [ObservableProperty]
+    public partial RiskLevel MinimumLevel { get; set; }
+
+    /// <summary>Leer, wenn keine offene Warnung unter der Meldestufe liegt.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnreported))]
+    public partial string Unreported { get; private set; } = "";
+
+    public bool HasUnreported => Unreported.Length > 0;
+
     public OverviewViewModel(TimeProvider time, Localizer? text = null)
     {
         this.time = time;
         this.text = text ?? new Localizer();
         NoNewestText = this.text["Overview.NotLoaded"];
+        MinimumLevel = RiskLevel.Medium;
     }
 
     public event Action<Guid>? AlertRequested;
@@ -131,13 +143,23 @@ public sealed partial class OverviewViewModel : ObservableObject
         AllowedPrograms = HasAllowedPrograms
             ? text.Format("Overview.AllowedPrograms", Format.Number(status.AllowedPrograms, text))
             : "";
+        ShowUnreported();
+    }
+
+    partial void OnMinimumLevelChanged(RiskLevel value) => ShowUnreported();
+
+    private void ShowUnreported()
+    {
+        var count = _status?.Alerts.Where(entry => entry.Level < MinimumLevel).Sum(entry => entry.Open) ?? 0;
+        Unreported = count > 0 ? text.Format("Common.Unreported", Format.Number(count, text)) : "";
     }
 
     public void SetAlerts(IReadOnlyList<AlertSummary> alerts)
     {
         _alerts = alerts;
         NoNewestText = text["Overview.NoOpenAlerts"];
-        Newest = [.. alerts.Where(alert => alert.AcknowledgedUtc is null)
+        // Information gibt es je Programm einmal und würde alles andere verdrängen.
+        Newest = [.. alerts.Where(alert => alert.AcknowledgedUtc is null && alert.Level >= RiskLevel.Low)
             .OrderByDescending(alert => alert.LastUtc)
             .Take(NewestAlerts)
             .Select(alert => new AlertItem(alert, time, text))];

@@ -139,8 +139,29 @@ public sealed class LanguageSwitchTests : IDisposable
     public void Die_Sprachwahl_bleibt_neben_anderen_Einstellungen_erhalten()
     {
         SwitchTo("en");
-        _main.Settings.NotifyMedium = false;
+        _main.Settings.NotifyLevel = 2;
 
-        Assert.Equal(new UiSettings(NotifyMedium: false, Language: "en"), _store.Load());
+        Assert.Equal(new UiSettings(NotifyLevel: 2, Language: "en"), _store.Load());
+    }
+
+    [Fact]
+    public async Task Meldestufe_und_nicht_gemeldete_wechseln_mit()
+    {
+        await _main.RefreshAsync();
+        var changed = new List<string?>();
+        _main.Settings.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal("Ab Mittel (Standard)", _main.Settings.NotifyLevelName);
+        Assert.Equal("Offen unter der Meldestufe: 6", _main.Overview.Unreported);
+
+        SwitchTo("en");
+
+        Assert.Equal("From Medium (default)", _main.Settings.NotifyLevelName);
+        Assert.StartsWith("Alerts from level Medium", _main.Settings.NotifyLevelHint, StringComparison.Ordinal);
+        Assert.StartsWith("From Medium (default). ", _main.Settings.NotifyLevelSummary, StringComparison.Ordinal);
+        Assert.Contains(nameof(SettingsViewModel.NotifyLevelName), changed);
+        Assert.Contains(nameof(SettingsViewModel.NotifyLevelHint), changed);
+        Assert.Contains(nameof(SettingsViewModel.NotifyLevelSummary), changed);
+        Assert.Equal("Open below the notification level: 6", _main.Overview.Unreported);
+        Assert.Equal("Open below the notification level: 1", _main.Alerts.Unreported);
     }
 }
