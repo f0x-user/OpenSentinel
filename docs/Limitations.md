@@ -1,6 +1,6 @@
 # Grenzen und Risiken
 
-Stand: 2026-12-31 (Phase 7). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Stand: 2027-01-01 (Phase 7). OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
 
 ## 1. Was die Quellen leisten
 
@@ -111,6 +111,7 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Aufbewahrung in Archiven** gilt tageweise: Einträge können bis zu einen Tag länger liegen.
 - **Doppelte Einträge:** Nach einem Absturz im falschen Augenblick steht ein Block in Archiv und Datenbank. Eine lange ruhende Verbindung kann archiviert sein und mit ihren Gesamtzahlen erneut erscheinen. Bytes aus beiden Quellen daher nicht einfach addieren.
 - **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
+- **Extreme Last:** Bei mehreren Tausend angelegten Dateien je Sekunde läuft der interne Puffer über und Dateiereignisse gehen verloren. Das steht als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg dabei auf rund 1 GB.
 - **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
 - **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank und dauert bei großen Dateien länger.
 - **Kurzes Überschreiten** ist möglich, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
@@ -135,9 +136,7 @@ Benötigt Adminrechte und wird **zu Beginn der jeweiligen Phase** getestet, bevo
 |---|---|---|
 | V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` | 2 |
 | P1 | Hinweis im Infobereich bei eingeschalteten Windows-Benachrichtigungen | 6 |
-| P2 | Popup bei einer echten Warnung ab Hoch am laufenden Dienst | 6 |
-| W1 | WMI-Sitzung mit Ereignis 11: Ankunft, Layout und Startzeit des Prozesses (Test vorhanden, ohne Adminrechte übersprungen) | 7 |
-| W2 | Registry-Schlüssel der Computerdaten am laufenden Dienst; VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation | 7 |
+| W2 | Computerdaten in virtuellen Maschinen: Schlüssel von VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation | 7 |
 
 **Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
 
@@ -206,3 +205,21 @@ Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s,
 | Last des Dienstes | höchstens 221 MB, rund 11 Sekunden Rechenzeit in 2 Minuten, davon 8 beim Start; keine Lücken, keine Netzendpunkte |
 
 Beide Läufe dauerten nur rund zwei bis drei Minuten.
+
+**Speicherverwaltung und Computerdaten (Phase 7)**, auf Windows 11, Dienst mit Adminrechten in der Konsole, `MaxTotalSizeMB` 100, Oberfläche und laufende Abfragen gleichzeitig. Last: vier Schreiber mit vielen kleinen Dateien und fortlaufende Builds:
+
+| Lauf | Dateien je Sekunde | Größte Summe | Verlorene Dateiereignisse |
+|---|---|---|---|
+| 1, vor dem Umbau, 290 s | 6650 | **285 MB, Grenze nicht eingehalten** | je 5 s rund 70.000 bis 140.000 |
+| 2, Schema 7, 150 s | 6100 | 102 MB, an 16 von 773 Messpunkten über der Grenze | mehrere Hunderttausend |
+| 3, endgültiger Stand `72fa6f2`, 100 s | 7400 | **93,3 MB** | 3956 |
+
+| Prüfung | Ergebnis |
+|---|---|
+| Harter Abbruch, danach Prüfung (Läufe 1 bis 3) und Neustart (Läufe 1 und 2) | Datenbank unbeschädigt, alle Archive lesbar, offene Warnung Hoch erhalten |
+| Kennwort in Kommandozeilen | weder in der Datenbank noch in Archiven im Klartext |
+| Popup bei einer echten Warnung Hoch | in allen drei Läufen sichtbar |
+| Antwortzeiten der Pipe unter Last (Lauf 3) | im Median 8 bis 27 ms, höchstens 962 ms |
+| Programm liest Prozessor, Hardware, Arbeitsspeicher, Benutzerkonten und Netzwerk über Registry und WMI und schreibt eine Datei (Lauf 2) | Warnung Mittel, 50 Punkte, mit richtigem Programm und Fundstellen |
+| WMI-Sitzung im Test: Prozess-ID und Startzeit | stimmen |
+| Netzendpunkte des Dienstes | keine |
