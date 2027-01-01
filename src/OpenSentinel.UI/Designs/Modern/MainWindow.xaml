@@ -5,8 +5,8 @@
         xmlns:designs="clr-namespace:OpenSentinel.UI.Designs"
         xmlns:views="clr-namespace:OpenSentinel.UI.Designs.Modern"
         xmlns:vm="clr-namespace:OpenSentinel.UI.ViewModels"
-        Title="OpenSentinel" Width="1200" Height="800" MinWidth="900" MinHeight="600"
-        Icon="pack://application:,,,/OpenSentinel.UI;component/Assets/OpenSentinel.ico"
+        Title="OpenSentinel" Icon="/OpenSentinel.UI;component/Assets/OpenSentinel.ico"
+        Width="1200" Height="800" MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
@@ -24,58 +24,130 @@
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
       <views:SettingsView />
     </DataTemplate>
+
+    <!-- Wie HealthIcon, aber mit Farben für die dunkle Leiste. -->
+    <DataTemplate x:Key="RailHealth" DataType="{x:Type vm:Health}">
+      <TextBlock x:Name="Icon" Text="■" Foreground="{DynamicResource RailBad}" FontSize="14" />
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Ok}">
+          <Setter TargetName="Icon" Property="Text" Value="●" />
+          <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource RailOk}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Limited}">
+          <Setter TargetName="Icon" Property="Text" Value="▲" />
+          <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource RailLimited}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Off}">
+          <Setter TargetName="Icon" Property="Text" Value="○" />
+          <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource RailOff}" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style x:Key="RailItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource RailSoft}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FocusVisualStyle">
+        <Setter.Value>
+          <Style TargetType="Control">
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate>
+                  <Rectangle Margin="10,2" RadiusX="8" RadiusY="8" Stroke="{DynamicResource RailInk}" StrokeThickness="2" />
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Face" Margin="12,2" CornerRadius="7" Background="Transparent" Padding="0,10">
+              <DockPanel>
+                <Rectangle x:Name="Edge" Width="3" Height="18" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource RailAccent}" Visibility="Hidden" />
+                <TextBlock Margin="11,0,13,0" VerticalAlignment="Center" FontFamily="{StaticResource Icons}" FontSize="16"
+                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                <ContentPresenter VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource RailInk}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Face" Property="Background" Value="{DynamicResource RailActive}" />
+                <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
+                <Setter Property="Foreground" Value="{DynamicResource RailInk}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
-  <Grid x:Name="Root">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition />
-    </Grid.RowDefinitions>
+  <Grid x:Name="Root" Background="{DynamicResource Canvas}">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="180" />
+      <ColumnDefinition Width="208" />
       <ColumnDefinition />
     </Grid.ColumnDefinitions>
 
-    <StackPanel Grid.ColumnSpan="2" Margin="16,10,16,4">
-      <StackPanel Orientation="Horizontal">
-        <ContentControl Content="{Binding Health}" ContentTemplate="{StaticResource HealthIcon}" Focusable="False" />
-        <TextBlock Margin="8,0,0,0" FontWeight="SemiBold" FontSize="15" Style="{StaticResource Body}" Text="{Binding StatusTitle}" />
+    <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="20,22,12,26" Orientation="Horizontal">
+          <Image Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" Source="/OpenSentinel.UI;component/Assets/OpenSentinel.ico" />
+          <TextBlock Margin="11,0,0,1" VerticalAlignment="Center" FontFamily="{StaticResource Display}" FontSize="18"
+                     Foreground="{DynamicResource RailInk}" Text="OpenSentinel" />
+        </StackPanel>
+
+        <!-- Der Zustand steht auf jeder Seite an derselben Stelle. -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="20,12,16,20">
+          <DockPanel>
+            <ContentControl Margin="0,0,9,0" VerticalAlignment="Top" Content="{Binding Health}" ContentTemplate="{StaticResource RailHealth}" Focusable="False" />
+            <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource RailInk}" Text="{Binding StatusTitle}" />
+          </DockPanel>
+          <TextBlock Margin="21,4,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource RailSoft}" Text="{Binding StatusDetail}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding StatusDetail}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+
+        <ListBox SelectedIndex="{Binding SelectedIndex}" Padding="0" BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource RailItem}"
+                 AutomationProperties.Name="{l:T Main.Pages}">
+          <ListBoxItem Style="{StaticResource RailItem}" Tag="&#xE80F;" Content="{l:T Main.Overview}" />
+          <ListBoxItem Style="{StaticResource RailItem}" Tag="&#xE7BA;" Content="{l:T Main.Alerts}" />
+          <ListBoxItem Style="{StaticResource RailItem}" Tag="&#xE9D9;" Content="{l:T Main.Processes}" />
+          <ListBoxItem Style="{StaticResource RailItem}" Tag="&#xE81C;" Content="{l:T Main.Timeline}" />
+          <ListBoxItem Style="{StaticResource RailItem}" Tag="&#xE713;" Content="{l:T Main.Settings}" />
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="1" Margin="26,20,22,20">
+      <StackPanel DockPanel.Dock="Top">
+        <Border Style="{StaticResource Notice}" Visibility="{Binding IsStale, Converter={StaticResource Visible}}">
+          <TextBlock Style="{StaticResource Body}" Text="{Binding StaleText}" />
+        </Border>
+        <Border Style="{StaticResource Notice}" DataContext="{Binding Export}" Background="{DynamicResource AccentSoft}"
+                BorderBrush="{DynamicResource Accent}" Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Content="{l:T Export.OpenFolder}" Command="{Binding OpenFolderCommand}"
+                    Visibility="{Binding CanOpenFolder, Converter={StaticResource Visible}}" />
+            <TextBlock VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Status}"
+                       AutomationProperties.LiveSetting="Polite" />
+          </DockPanel>
+        </Border>
       </StackPanel>
-      <TextBlock Margin="22,2,0,0" Text="{Binding StatusDetail}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding StatusDetail}" Value="">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-      <Border Style="{StaticResource Notice}" Margin="0,8,0,0"
-              Visibility="{Binding IsStale, Converter={StaticResource Visible}}">
-        <TextBlock Style="{StaticResource Body}" Text="{Binding StaleText}" />
-      </Border>
-      <Border Style="{StaticResource Notice}" Margin="0,8,0,0" DataContext="{Binding Export}"
-              Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Margin="12,0,0,0" Content="{l:T Export.OpenFolder}" Command="{Binding OpenFolderCommand}"
-                  Visibility="{Binding CanOpenFolder, Converter={StaticResource Visible}}" />
-          <TextBlock VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Status}"
-                     AutomationProperties.LiveSetting="Polite" />
-        </DockPanel>
-      </Border>
-    </StackPanel>
-
-    <ListBox Grid.Row="1" Margin="8,8,0,8" SelectedIndex="{Binding SelectedIndex}" BorderThickness="0"
-             Background="Transparent" AutomationProperties.Name="{l:T Main.Pages}">
-      <ListBoxItem Content="{l:T Main.Overview}" />
-      <ListBoxItem Content="{l:T Main.Alerts}" />
-      <ListBoxItem Content="{l:T Main.Processes}" />
-      <ListBoxItem Content="{l:T Main.Timeline}" />
-      <ListBoxItem Content="{l:T Main.Settings}" />
-    </ListBox>
-
-    <ContentControl Grid.Row="1" Grid.Column="1" Margin="16,8,16,16" Content="{Binding CurrentPage}" Focusable="False" />
+      <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+    </DockPanel>
   </Grid>
 </designs:MainWindowBase>

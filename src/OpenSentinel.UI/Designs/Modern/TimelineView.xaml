@@ -22,7 +22,7 @@
       <TextBlock Margin="0,0,6,6" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Timeline.Search}" />
       <TextBox Width="220" Margin="0,0,12,6" MaxLength="200" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                AutomationProperties.Name="{l:T Timeline.SearchName}" />
-      <Button Margin="0,0,12,6" Content="{l:T Timeline.Load}" Command="{Binding SearchCommand}" />
+      <Button Margin="0,0,12,6" Style="{StaticResource Primary}" Content="{l:T Timeline.Load}" Command="{Binding SearchCommand}" />
       <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding HasProcess, Converter={StaticResource Visible}}">
         <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding ProcessName}" />
         <Button Content="{l:T Timeline.RemoveProcess}" Command="{Binding RemoveProcessCommand}" />
@@ -37,7 +37,7 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate>
-          <CheckBox Margin="0,0,12,4" MinWidth="0" Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+          <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
@@ -50,59 +50,66 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="*" MinHeight="120" />
         <RowDefinition Height="8" />
-        <RowDefinition Height="120" MinHeight="70" />
+        <RowDefinition Height="140" MinHeight="70" />
       </Grid.RowDefinitions>
 
-      <ListView ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single"
-                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{l:T Timeline.Events}">
-        <ListView.View>
-          <GridView>
-            <GridViewColumn Header="{l:T Timeline.ColumnTime}" Width="145" DisplayMemberBinding="{Binding Time}" />
-            <GridViewColumn Header="{l:T Timeline.ColumnKind}" Width="130">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Kind}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="{l:T Timeline.ColumnProgram}" Width="130">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="{l:T Timeline.ColumnAction}" Width="150">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Action}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="{l:T Timeline.ColumnTarget}" Width="210">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Target}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="{l:T Timeline.ColumnDetail}" Width="130">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Detail}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="{l:T Common.Attribution}" Width="85" DisplayMemberBinding="{Binding Attribution}" />
-          </GridView>
-        </ListView.View>
-      </ListView>
+      <Border Style="{StaticResource Card}" Padding="0,2,0,0">
+        <ListView Style="{StaticResource Table}" ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+                  AutomationProperties.Name="{l:T Timeline.Events}">
+          <ListView.View>
+            <GridView ColumnHeaderContainerStyle="{StaticResource Column}">
+              <GridViewColumn Header="{l:T Timeline.ColumnTime}" Width="152">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Timeline.ColumnKind}" Width="125">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Kind}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Timeline.ColumnProgram}" Width="130">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Timeline.ColumnAction}" Width="140">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Action}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Timeline.ColumnTarget}" Width="176">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Target}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Timeline.ColumnDetail}" Width="130">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Detail}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Common.Attribution}" Width="85" DisplayMemberBinding="{Binding Attribution}" />
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </Border>
 
       <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                     ResizeDirection="Rows" AutomationProperties.Name="{l:T Timeline.Splitter}" />
 
-      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="12,8">
+      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="18,12">
         <Grid>
           <TextBlock Text="{l:T Timeline.SelectHint}">
             <TextBlock.Style>

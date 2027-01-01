@@ -3,36 +3,60 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:OpenSentinel.UI.Localization"
         xmlns:designs="clr-namespace:OpenSentinel.UI.Designs"
-        Title="{l:T Popup.Title}" Width="440" SizeToContent="Height" MaxHeight="560"
+        Title="{l:T Popup.Title}" Width="460" SizeToContent="Height" MaxHeight="580"
         WindowStyle="ToolWindow" ResizeMode="NoResize" Topmost="True" ShowActivated="False"
         WindowStartupLocation="Manual">
-  <DockPanel x:Name="Root" Margin="16">
-    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-      <TextBlock Style="{StaticResource Secondary}" Text="{Binding Overflow}" />
-      <DockPanel Margin="0,4,0,0">
-        <Button DockPanel.Dock="Right" MinWidth="90" Margin="8,0,0,0" Content="{l:T Popup.Later}" Command="{Binding LaterCommand}" IsCancel="True" />
-        <Button DockPanel.Dock="Right" Content="{l:T Popup.Details}" Command="{Binding OpenDetailsCommand}" />
-        <StackPanel Orientation="Horizontal">
-          <Button Content="‹" Width="32" Padding="0" Command="{Binding PreviousCommand}" AutomationProperties.Name="{l:T Popup.Previous}" />
-          <TextBlock Margin="8,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Position}" />
-          <Button Content="›" Width="32" Padding="0" Command="{Binding NextCommand}" AutomationProperties.Name="{l:T Popup.Next}" />
-        </StackPanel>
-      </DockPanel>
-    </StackPanel>
+  <DockPanel x:Name="Root" Background="{DynamicResource Surface}">
+    <ContentControl Width="8" Content="{Binding Current.Alert.Level}" ContentTemplate="{StaticResource LevelEdge}" Focusable="False" />
+    <Border DockPanel.Dock="Bottom" Padding="20,12" Background="{DynamicResource Sunken}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+      <StackPanel>
+        <TextBlock Text="{Binding Overflow}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+              <Setter Property="Margin" Value="0,0,0,8" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Overflow}" Value="">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Primary}" Content="{l:T Popup.Details}" Command="{Binding OpenDetailsCommand}" />
+          <Button DockPanel.Dock="Right" Content="{l:T Popup.Later}" Command="{Binding LaterCommand}" IsCancel="True" />
+          <StackPanel Orientation="Horizontal">
+            <Button Content="‹" Width="32" Padding="0,5" Command="{Binding PreviousCommand}" AutomationProperties.Name="{l:T Popup.Previous}" />
+            <TextBlock Margin="10,0" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{Binding Position}" />
+            <Button Content="›" Width="32" Padding="0,5" Command="{Binding NextCommand}" AutomationProperties.Name="{l:T Popup.Next}" />
+          </StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </Border>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel DataContext="{Binding Current}">
-        <ContentControl Content="{Binding Alert.Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
-        <TextBlock Margin="0,8,0,8" FontSize="17" Style="{StaticResource Heading}" Text="{Binding Alert.Title}" />
-        <TextBlock Style="{StaticResource Secondary}" Text="{l:T Popup.Program}" />
-        <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Alert.Program}" ToolTip="{Binding Alert.ProgramPath}" />
-        <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" Text="{l:T Popup.TargetLabel}" />
-        <TextBlock Style="{StaticResource Body}" MaxHeight="60" TextTrimming="CharacterEllipsis" Text="{Binding Target}"
-                   ToolTip="{Binding Target}" />
-        <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" Text="{l:T Popup.Time}" />
-        <TextBlock Style="{StaticResource Body}" Text="{Binding Alert.Time}" />
-        <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" Text="{l:T Popup.Reason}" />
+      <StackPanel Margin="20,18" DataContext="{Binding Current}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Alert.Time}" />
+          <ContentControl Content="{Binding Alert.Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
+        </DockPanel>
+        <TextBlock Margin="0,12,0,8" FontSize="21" Style="{StaticResource Heading}" Text="{Binding Alert.Title}" />
         <TextBlock Style="{StaticResource Body}" Text="{Binding Reason}" />
+        <Grid Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Margin="0,0,16,6" Style="{StaticResource Secondary}" Text="{l:T Popup.Program}" />
+          <TextBlock Grid.Column="1" Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Alert.Program}" ToolTip="{Binding Alert.ProgramPath}" />
+          <TextBlock Grid.Row="1" Margin="0,0,16,0" Style="{StaticResource Secondary}" Text="{l:T Popup.TargetLabel}" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" MaxHeight="60" TextTrimming="CharacterEllipsis" Text="{Binding Target}"
+                     ToolTip="{Binding Target}" />
+        </Grid>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

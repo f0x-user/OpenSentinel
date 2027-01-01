@@ -3,141 +3,112 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel>
+    <StackPanel Margin="0,0,10,0">
       <TextBlock Style="{StaticResource PageTitle}" Text="{l:T Overview.Title}" />
-      <TextBlock Text="{l:T Overview.NoStatus}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-            <Setter Property="Margin" Value="0,0,0,12" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding HasStatus}" Value="True">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-
       <Border Style="{StaticResource Notice}" Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
-        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
-                   Text="{l:T Overview.NotificationsDisabled}" />
+        <TextBlock Style="{StaticResource Body}" Text="{l:T Overview.NotificationsDisabled}" />
+      </Border>
+
+      <!-- Erst die Antwort auf „Wird überwacht?“, dann Zahlen. -->
+      <Border Style="{StaticResource Card}" Padding="24,20">
+        <DockPanel>
+          <ContentControl Width="76" Height="76" Margin="0,0,24,0" Focusable="False" ContentTemplate="{StaticResource HealthRing}"
+                          Content="{Binding DataContext.Health, RelativeSource={RelativeSource AncestorType=Window}}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                      Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
+            <StackPanel Margin="24,0,0,0">
+              <TextBlock Style="{StaticResource Figure}" Text="{Binding RunningProcesses}" />
+              <TextBlock Style="{StaticResource Label}" Text="{l:T Overview.RunningProcesses}" />
+            </StackPanel>
+            <StackPanel Margin="24,0,0,0">
+              <TextBlock Style="{StaticResource Figure}" Text="{Binding Gaps}" />
+              <TextBlock Style="{StaticResource Label}" Text="{l:T Overview.Gaps}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock FontSize="24" FontFamily="{StaticResource Display}" Style="{StaticResource Body}"
+                       Text="{Binding DataContext.StatusTitle, RelativeSource={RelativeSource AncestorType=Window}}" />
+            <TextBlock Margin="0,4,0,0" Visibility="{Binding HasStatus, Converter={StaticResource Visible}}" Style="{StaticResource Secondary}">
+              <Run Text="{l:T Overview.Uptime}" />
+              <Run Text="{Binding Uptime, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Margin="0,4,0,0" Text="{l:T Overview.NoStatus}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasStatus}" Value="True">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </DockPanel>
       </Border>
 
       <StackPanel Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
-        <WrapPanel>
-          <Border Style="{StaticResource Card}" Width="220">
-            <StackPanel>
-              <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.OpenAlerts}" />
-              <ItemsControl ItemsSource="{Binding Levels}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <DockPanel Margin="0,2">
-                      <ContentControl Content="{Binding Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
-                      <TextBlock Style="{StaticResource Body}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                 FontSize="15" FontWeight="SemiBold" Text="{Binding Open}" />
-                    </DockPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0" Text="{Binding Unreported}"
-                         Visibility="{Binding HasUnreported, Converter={StaticResource Visible}}" />
-            </StackPanel>
-          </Border>
-
-          <Border Style="{StaticResource Card}" Width="260">
-            <StackPanel>
-              <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Monitoring}" />
-              <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Grid Margin="0,3">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="22" />
-                        <ColumnDefinition />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <ContentControl Content="{Binding Health}" ContentTemplate="{StaticResource HealthIcon}" Focusable="False" />
-                      <TextBlock Grid.Column="1" Style="{StaticResource Body}" Text="{Binding Name}" />
-                      <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{Binding State}" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
-
-          <Border Style="{StaticResource Card}" Width="320">
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition />
-              </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
-              <Grid.Resources>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
-                  <Setter Property="Margin" Value="0,2,12,2" />
-                </Style>
-              </Grid.Resources>
-              <TextBlock Grid.ColumnSpan="2" Style="{StaticResource Heading}" Text="{l:T Overview.Service}" />
-              <TextBlock Grid.Row="1" Text="{l:T Overview.RunningProcesses}" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RunningProcesses}" />
-              <TextBlock Grid.Row="2" Text="{l:T Overview.Gaps}" />
-              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Gaps}" />
-              <TextBlock Grid.Row="3" Text="{l:T Overview.Analysis}" />
-              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Analysis}" />
-              <TextBlock Grid.Row="4" Text="{l:T Overview.Retention}" />
-              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Retention}" />
-              <TextBlock Grid.Row="5" Text="{l:T Overview.Version}" />
-              <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Version}" />
-              <TextBlock Grid.Row="6" Text="{l:T Overview.Uptime}" />
-              <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Uptime}" />
-              <TextBlock Grid.Row="7" Text="{l:T Overview.Storage}" />
-              <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Storage}" />
-              <ProgressBar Grid.Row="8" Grid.ColumnSpan="2" Margin="0,8,0,0" Minimum="0" Maximum="100"
-                           Value="{Binding StoragePercent, Mode=OneWay}" AutomationProperties.Name="{l:T Overview.StorageBar}" />
-            </Grid>
-          </Border>
-        </WrapPanel>
-
-        <Border Style="{StaticResource Notice}" Visibility="{Binding HasAllowedPrograms, Converter={StaticResource Visible}}">
+        <TextBlock Margin="0,22,0,10" Style="{StaticResource Heading}" Text="{l:T Overview.OpenAlerts}" />
+        <ItemsControl Margin="-5,0" ItemsSource="{Binding Levels}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Rows="1" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Card}" Margin="5,0" Padding="16,0,8,12">
+                <StackPanel>
+                  <ContentControl Width="34" Height="5" HorizontalAlignment="Left" Content="{Binding Level}"
+                                  ContentTemplate="{StaticResource LevelEdge}" Focusable="False" />
+                  <TextBlock Margin="0,10,0,0" FontFamily="{StaticResource Display}" FontSize="34" Text="{Binding Open}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Open}" Value="0">
+                            <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Style="{StaticResource Secondary}" Text="{Binding Name}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0" Text="{Binding Unreported}"
+                   Visibility="{Binding HasUnreported, Converter={StaticResource Visible}}" />
+        <Border Style="{StaticResource Notice}" Margin="0,14,0,0" Visibility="{Binding HasAllowedPrograms, Converter={StaticResource Visible}}">
           <TextBlock Style="{StaticResource Body}" Text="{Binding AllowedPrograms}" />
         </Border>
       </StackPanel>
 
-      <Border Style="{StaticResource Card}">
+      <TextBlock Margin="0,22,0,10" Style="{StaticResource Heading}" Text="{l:T Overview.Newest}" />
+      <Border Style="{StaticResource Card}" Padding="6">
         <StackPanel>
-          <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Newest}" />
-          <TextBlock Style="{StaticResource Secondary}" Text="{Binding NoNewestText}"
+          <TextBlock Margin="12,10" Style="{StaticResource Secondary}" Text="{Binding NoNewestText}"
                      Visibility="{Binding HasNoNewest, Converter={StaticResource Visible}}" />
           <ItemsControl ItemsSource="{Binding Newest}" Focusable="False">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Button Margin="0,2" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                <Button Padding="8,7" BorderBrush="Transparent" HorizontalContentAlignment="Stretch"
                         Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                         CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip="{l:T Overview.OpenAlert}">
                   <Grid>
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="100" />
+                      <ColumnDefinition Width="104" />
                       <ColumnDefinition />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ContentControl Content="{Binding Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                      <Run Text="{Binding Title, Mode=OneWay}" />
-                      <Run Text="–" />
-                      <Run Text="{Binding Program, Mode=OneWay}" />
-                    </TextBlock>
-                    <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Time}" />
+                    <ContentControl VerticalAlignment="Center" Content="{Binding Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
+                    <StackPanel Grid.Column="1">
+                      <TextBlock TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Text="{Binding Title}" />
+                      <TextBlock TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource InkSoft}" Text="{Binding Program}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource InkSoft}" Text="{Binding Time}" />
                   </Grid>
                 </Button>
               </DataTemplate>
@@ -145,6 +116,58 @@
           </ItemsControl>
         </StackPanel>
       </Border>
+
+      <Grid Margin="0,22,0,4" Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition />
+          <ColumnDefinition Width="14" />
+          <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Monitoring}" />
+            <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,4">
+                    <ContentControl Width="22" Content="{Binding Health}" ContentTemplate="{StaticResource HealthIcon}" Focusable="False" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding State}" />
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+          <StackPanel>
+            <StackPanel.Resources>
+              <Style x:Key="Fact" TargetType="DockPanel">
+                <Setter Property="Margin" Value="0,4" />
+              </Style>
+            </StackPanel.Resources>
+            <TextBlock Style="{StaticResource Heading}" Text="{l:T Overview.Service}" />
+            <DockPanel Style="{StaticResource Fact}">
+              <TextBlock DockPanel.Dock="Right" Style="{StaticResource Body}" Text="{Binding Analysis}" />
+              <TextBlock Style="{StaticResource Secondary}" Text="{l:T Overview.Analysis}" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Fact}">
+              <TextBlock DockPanel.Dock="Right" Style="{StaticResource Body}" Text="{Binding Retention}" />
+              <TextBlock Style="{StaticResource Secondary}" Text="{l:T Overview.Retention}" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Fact}">
+              <TextBlock DockPanel.Dock="Right" Style="{StaticResource Body}" Text="{Binding Version}" />
+              <TextBlock Style="{StaticResource Secondary}" Text="{l:T Overview.Version}" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Fact}">
+              <TextBlock DockPanel.Dock="Right" Style="{StaticResource Body}" Text="{Binding Storage}" />
+              <TextBlock Style="{StaticResource Secondary}" Text="{l:T Overview.Storage}" />
+            </DockPanel>
+            <ProgressBar Height="6" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding StoragePercent, Mode=OneWay}"
+                         AutomationProperties.Name="{l:T Overview.StorageBar}" />
+          </StackPanel>
+        </Border>
+      </Grid>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

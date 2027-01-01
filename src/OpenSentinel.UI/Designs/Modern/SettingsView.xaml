@@ -2,71 +2,117 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
+  <UserControl.Resources>
+    <Style x:Key="Section" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,20,0,24" />
+    </Style>
+    <Style x:Key="Name" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+  </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+    <!-- Links die Gruppe, rechts ihre Einstellungen. -->
+    <StackPanel MaxWidth="820" HorizontalAlignment="Left" Margin="0,0,14,0">
       <TextBlock Style="{StaticResource PageTitle}" Text="{l:T Settings.Title}" />
-      <Border Style="{StaticResource Card}">
-        <StackPanel>
+
+      <Border Style="{StaticResource Section}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
           <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.Interface}" />
-          <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.Language}" />
-          <ComboBox Width="180" Margin="0,4,0,10" HorizontalAlignment="Left" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
-                    SelectedItem="{Binding SelectedLanguage}" AutomationProperties.Name="{l:T Settings.Language}" />
-          <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.Design}" />
-          <ComboBox Width="180" Margin="0,4,0,10" HorizontalAlignment="Left" ItemsSource="{Binding Designs}" DisplayMemberPath="Name"
-                    SelectedItem="{Binding SelectedDesign}" AutomationProperties.Name="{l:T Settings.Design}" />
-          <CheckBox Content="{l:T Settings.StartWithWindows}" IsChecked="{Binding StartWithWindows}" />
-          <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,10"
-                     Text="{l:T Settings.StartWithWindowsHint}" />
-          <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.NotifyLevel}" />
-          <Grid Margin="0,4,0,4">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" MaxWidth="320" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource Secondary}" Margin="0,0,8,0" VerticalAlignment="Center" Text="{l:T Settings.Less}" />
-            <Slider Grid.Column="1" Style="{StaticResource LevelSlider}" Value="{Binding NotifyLevel}"
-                    AutomationProperties.Name="{l:T Settings.NotifyLevel}"
-                    AutomationProperties.HelpText="{Binding NotifyLevelSummary}" />
-            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Margin="8,0,0,0" VerticalAlignment="Center"
-                       Text="{l:T Settings.More}" />
-          </Grid>
-          <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding NotifyLevelName}" />
-          <TextBlock Style="{StaticResource Body}" Text="{Binding NotifyLevelHint}" />
-          <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0" Text="{l:T Settings.NotifyStored}" />
-          <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
-                  Visibility="{Binding IsCriticalOnly, Converter={StaticResource Visible}}">
-            <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.CriticalOnly}" />
-          </Border>
-          <Border Style="{StaticResource Notice}" Margin="0,10,0,0"
-                  Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
-            <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap"
-                       Text="{l:T Settings.NotificationsDisabled}" />
-          </Border>
-          <TextBlock Style="{StaticResource Body}" Margin="0,10,0,0" Text="{Binding Message}" />
-        </StackPanel>
+          <StackPanel Grid.Column="1">
+            <WrapPanel>
+              <StackPanel Margin="0,0,20,16">
+                <TextBlock Style="{StaticResource Name}" Text="{l:T Settings.Language}" />
+                <ComboBox Width="180" HorizontalAlignment="Left" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
+                          SelectedItem="{Binding SelectedLanguage}" AutomationProperties.Name="{l:T Settings.Language}" />
+              </StackPanel>
+              <StackPanel Margin="0,0,0,16">
+                <TextBlock Style="{StaticResource Name}" Text="{l:T Settings.Design}" />
+                <ComboBox Width="180" HorizontalAlignment="Left" ItemsSource="{Binding Designs}" DisplayMemberPath="Name"
+                          SelectedItem="{Binding SelectedDesign}" AutomationProperties.Name="{l:T Settings.Design}" />
+              </StackPanel>
+            </WrapPanel>
+            <CheckBox Content="{l:T Settings.StartWithWindows}" IsChecked="{Binding StartWithWindows}" />
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,0" Text="{l:T Settings.StartWithWindowsHint}" />
+            <TextBlock Style="{StaticResource Body}" Margin="0,8,0,0" Text="{Binding Message}" />
+          </StackPanel>
+        </Grid>
       </Border>
-      <Border Style="{StaticResource Card}">
-        <StackPanel>
-          <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.Service}" />
-          <TextBlock Style="{StaticResource Body}"
-                     Text="{l:T Settings.ServiceHint}" />
-          <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,10,0,0">
-            <Run Text="{l:T Settings.ReportSigned}" />
-            <Run Text="{Binding ReportSignedSystemProfiling, Mode=OneWay}" />
-          </TextBlock>
-          <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                     Text="{l:T Settings.ReportSignedHint}" />
-        </StackPanel>
+
+      <Border Style="{StaticResource Section}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+          <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.NotifyLevel}" />
+          <StackPanel Grid.Column="1">
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MaxWidth="360" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Style="{StaticResource Secondary}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{l:T Settings.Less}" />
+              <Slider Grid.Column="1" Style="{StaticResource LevelSlider}" Value="{Binding NotifyLevel}"
+                      AutomationProperties.Name="{l:T Settings.NotifyLevel}"
+                      AutomationProperties.HelpText="{Binding NotifyLevelSummary}" />
+              <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Margin="10,0,0,0" VerticalAlignment="Center"
+                         Text="{l:T Settings.More}" />
+            </Grid>
+            <TextBlock FontFamily="{StaticResource Display}" FontSize="20" Style="{StaticResource Body}" Text="{Binding NotifyLevelName}" />
+            <TextBlock Margin="0,4,0,0" Style="{StaticResource Body}" Text="{Binding NotifyLevelHint}" />
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0" Text="{l:T Settings.NotifyStored}" />
+            <Border Style="{StaticResource Notice}" Margin="0,12,0,0"
+                    Visibility="{Binding IsCriticalOnly, Converter={StaticResource Visible}}">
+              <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.CriticalOnly}" />
+            </Border>
+            <Border Style="{StaticResource Notice}" Margin="0,12,0,0"
+                    Visibility="{Binding NotificationsDisabled, Converter={StaticResource Visible}}">
+              <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.NotificationsDisabled}" />
+            </Border>
+          </StackPanel>
+        </Grid>
       </Border>
-      <Border Style="{StaticResource Card}">
-        <StackPanel DataContext="{Binding Export}">
+
+      <Border Style="{StaticResource Section}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
           <TextBlock Style="{StaticResource Heading}" Text="{l:T Export.Title}" />
-          <TextBlock Style="{StaticResource Body}" Text="{l:T Export.Hint}" />
-          <Button Margin="0,10,0,0" HorizontalAlignment="Left" Content="{l:T Export.All}" Command="{Binding ExportAllCommand}" />
-          <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0" Text="{Binding LockReason}"
-                     Visibility="{Binding IsLocked, Converter={StaticResource Visible}}" />
-        </StackPanel>
+          <StackPanel Grid.Column="1" DataContext="{Binding Export}">
+            <TextBlock Style="{StaticResource Body}" Text="{l:T Export.Hint}" />
+            <Button Margin="0,12,0,0" HorizontalAlignment="Left" Content="{l:T Export.All}" Command="{Binding ExportAllCommand}" />
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0" Text="{Binding LockReason}"
+                       Visibility="{Binding IsLocked, Converter={StaticResource Visible}}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Style="{StaticResource Section}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+          <TextBlock Style="{StaticResource Heading}" Text="{l:T Settings.Service}" />
+          <StackPanel Grid.Column="1">
+            <TextBlock Style="{StaticResource Body}" Text="{l:T Settings.ServiceHint}" />
+            <TextBlock Style="{StaticResource Body}" Margin="0,12,0,0">
+              <Run Text="{l:T Settings.ReportSigned}" />
+              <Run FontWeight="SemiBold" Text="{Binding ReportSignedSystemProfiling, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,4,0,0" Text="{l:T Settings.ReportSignedHint}" />
+          </StackPanel>
+        </Grid>
       </Border>
     </StackPanel>
   </ScrollViewer>

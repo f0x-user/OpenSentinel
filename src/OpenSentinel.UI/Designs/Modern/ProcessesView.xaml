@@ -4,7 +4,7 @@
              xmlns:l="clr-namespace:OpenSentinel.UI.Localization">
   <UserControl.Resources>
     <DataTemplate x:Key="Access">
-      <StackPanel Margin="0,4">
+      <StackPanel>
         <TextBlock Style="{StaticResource Body}" Text="{Binding Target}" />
         <TextBlock Style="{StaticResource Secondary}">
           <Run Text="{Binding Time, Mode=OneWay}" />
@@ -17,6 +17,9 @@
       </StackPanel>
     </DataTemplate>
     <Style x:Key="DetailList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+      <Setter Property="ItemContainerStyle" Value="{StaticResource PlainItem}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
       <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
       <Setter Property="BorderThickness" Value="0" />
@@ -40,87 +43,104 @@
         <RowDefinition Height="2*" MinHeight="150" />
       </Grid.RowDefinitions>
 
-      <ListView x:Name="Tree" ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single"
-                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                ScrollViewer.CanContentScroll="True" PreviewKeyDown="OnTreeKeyDown" AutomationProperties.Name="{l:T Processes.Tree}">
-        <ListView.View>
-          <GridView AllowsColumnReorder="False">
-            <GridViewColumn Header="{l:T Processes.ColumnName}" Width="340">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <DockPanel>
-                    <FrameworkElement Width="{Binding Indent}" />
-                    <ToggleButton Width="22" Height="22" Padding="0" Margin="0,0,4,0" Focusable="False"
-                                  IsChecked="{Binding IsExpanded}" AutomationProperties.Name="{l:T Processes.Expand}">
-                      <ToggleButton.Style>
-                        <!-- Nur ein Zeichen ohne Fläche, wie in einem Baum. -->
-                        <Style TargetType="ToggleButton">
-                          <Setter Property="Template">
-                            <Setter.Value>
-                              <ControlTemplate TargetType="ToggleButton">
-                                <Border Background="Transparent">
-                                  <TextBlock x:Name="Arrow" Text="▸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                             Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                  <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Arrow" Property="Text" Value="▾" />
-                                  </Trigger>
-                                </ControlTemplate.Triggers>
-                              </ControlTemplate>
-                            </Setter.Value>
-                          </Setter>
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasChildren}" Value="False">
-                              <Setter Property="Visibility" Value="Hidden" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </ToggleButton.Style>
-                    </ToggleButton>
-                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Path}" />
-                  </DockPanel>
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-            <GridViewColumn Header="PID" Width="70" DisplayMemberBinding="{Binding Pid}" />
-            <GridViewColumn Header="{l:T Processes.ColumnElevated}" Width="70" DisplayMemberBinding="{Binding Elevated}" />
-            <GridViewColumn Header="{l:T Processes.ColumnSignature}" Width="110" DisplayMemberBinding="{Binding Signature}" />
-            <GridViewColumn Header="{l:T Processes.ColumnSigner}" Width="240">
-              <GridViewColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Signer}" />
-                </DataTemplate>
-              </GridViewColumn.CellTemplate>
-            </GridViewColumn>
-          </GridView>
-        </ListView.View>
-      </ListView>
+      <Border Style="{StaticResource Card}" Padding="0,2,0,0">
+        <ListView x:Name="Tree" Style="{StaticResource Table}" ItemContainerStyle="{StaticResource Row}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+                  PreviewKeyDown="OnTreeKeyDown" AutomationProperties.Name="{l:T Processes.Tree}">
+          <ListView.View>
+            <GridView ColumnHeaderContainerStyle="{StaticResource Column}" AllowsColumnReorder="False">
+              <GridViewColumn Header="{l:T Processes.ColumnName}" Width="290">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <FrameworkElement Width="{Binding Indent}" />
+                      <ToggleButton Width="22" Height="22" Padding="0" Margin="0,0,4,0" Focusable="False"
+                                    IsChecked="{Binding IsExpanded}" AutomationProperties.Name="{l:T Processes.Expand}">
+                        <ToggleButton.Style>
+                          <!-- Nur ein Zeichen ohne Fläche, wie in einem Baum. -->
+                          <Style TargetType="ToggleButton">
+                            <Setter Property="Template">
+                              <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                  <Border Background="Transparent">
+                                    <TextBlock x:Name="Arrow" Text="▸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Ink}" />
+                                  </Border>
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                      <Setter TargetName="Arrow" Property="Text" Value="▾" />
+                                    </Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasChildren}" Value="False">
+                                <Setter Property="Visibility" Value="Hidden" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </ToggleButton.Style>
+                      </ToggleButton>
+                      <TextBlock VerticalAlignment="Center" Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Path}" />
+                    </DockPanel>
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="PID" Width="70">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource MonoCell}" Text="{Binding Pid}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+              <GridViewColumn Header="{l:T Processes.ColumnElevated}" Width="70" DisplayMemberBinding="{Binding Elevated}" />
+              <GridViewColumn Header="{l:T Processes.ColumnSignature}" Width="110" DisplayMemberBinding="{Binding Signature}" />
+              <GridViewColumn Header="{l:T Processes.ColumnSigner}" Width="220">
+                <GridViewColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Cell}" Text="{Binding Signer}" />
+                  </DataTemplate>
+                </GridViewColumn.CellTemplate>
+              </GridViewColumn>
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </Border>
 
       <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                     ResizeDirection="Rows" AutomationProperties.Name="{l:T Processes.Splitter}" />
 
-      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="12,8">
+      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="18,12">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Body}" Text="{Binding DetailMessage}" />
+          <TextBlock DockPanel.Dock="Top" Text="{Binding DetailMessage}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding DetailMessage}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <Grid>
             <TextBlock Style="{StaticResource Secondary}" Text="{l:T Processes.SelectHint}"
                        Visibility="{Binding HasNoDetail, Converter={StaticResource Visible}}" />
             <DockPanel Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{l:T Processes.ShowInTimeline}" Command="{Binding ShowInTimelineCommand}" />
-                <Button DockPanel.Dock="Right" Content="{l:T Processes.Reload}" Command="{Binding ReloadCommand}" />
-                <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{l:T Export.Program}"
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Content="{l:T Processes.ShowInTimeline}" Command="{Binding ShowInTimelineCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="{l:T Processes.Reload}" Command="{Binding ReloadCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,0,8,0" Content="{l:T Export.Program}"
                         Command="{Binding Export.ExportProgramCommand}" CommandParameter="{Binding Detail.ProgramPath}"
                         ToolTip="{Binding Export.LockReason}" ToolTipService.IsEnabled="{Binding Export.IsLocked}"
                         ToolTipService.ShowOnDisabled="True" />
-                <TextBlock VerticalAlignment="Center" FontSize="16" Style="{StaticResource Heading}" Margin="0"
+                <TextBlock VerticalAlignment="Center" FontSize="19" Style="{StaticResource Heading}" Margin="0"
                            Text="{Binding Detail.Title}" />
               </DockPanel>
-              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}"
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Margin="0,0,0,6"
                          Text="{l:T Processes.Truncated}"
                          Visibility="{Binding Detail.IsTruncated, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
-              <TabControl>
+              <TabControl Style="{StaticResource Tabs}">
                 <TabItem Header="{l:T Processes.General}">
                   <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True">
                     <ItemsControl ItemsSource="{Binding Detail.Facts}" Focusable="False">
@@ -144,7 +164,7 @@
                            AutomationProperties.Name="{l:T Processes.Connections}">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <StackPanel Margin="0,4">
+                        <StackPanel>
                           <TextBlock Style="{StaticResource Body}">
                             <Run Text="{Binding Protocol, Mode=OneWay}" />
                             <Run Text="{Binding Remote, Mode=OneWay}" />
@@ -168,7 +188,7 @@
                            AutomationProperties.Name="{l:T Processes.DnsList}">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <StackPanel Margin="0,4">
+                        <StackPanel>
                           <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" />
                           <TextBlock Style="{StaticResource Secondary}" Text="{Binding Result}" />
                           <TextBlock Style="{StaticResource Secondary}">

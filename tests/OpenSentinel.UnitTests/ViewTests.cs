@@ -29,6 +29,7 @@ public class ViewTests
                 data.Add(design.Id, page, "Light", 1200, 800);
                 data.Add(design.Id, page, "Dark", 1200, 800);
                 data.Add(design.Id, page, "Light", 900, 600);
+                data.Add(design.Id, page, "HC", 1200, 800);
             }
         }
 
@@ -87,14 +88,20 @@ public class ViewTests
 
     [Theory]
     [MemberData(nameof(Pages))]
-    public void Seite_laedt_ohne_Bindungsfehler(string design, PageKind page, string theme, int width, int height) => Check(design, theme, () =>
+    public void Seite_laedt_ohne_Bindungsfehler(string design, PageKind page, string theme, int width, int height) => Check(design, theme == "HC" ? "Light" : theme, () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
+        var store = new UiSettingsStore(directory.File("ui.json"));
+        store.Save(new UiSettings(Design: design));
         var main = new MainViewModel(
             client, client, new FixedTime(),
-            new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
+            new SettingsViewModel(store, new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
         var window = NewWindow(design, main);
+        if (theme == "HC")
+        {
+            UseContrast(window, design);
+        }
 
         // Erst leer anzeigen, dann füllen, wie beim echten Start.
         var root = Show(window, width, height);
@@ -230,16 +237,7 @@ public class ViewTests
         var window = NewWindow(design, main);
         if (theme == "HC")
         {
-            // Ein Fluent-Thema mit Herkunftsangabe ersetzt WPF durch das von Windows, darum nur die Einträge am Fenster.
-            // Die Farben sind die Systemfarben, ohne eingeschalteten hohen Kontrast also die gewöhnlichen.
-            var contrast = new ResourceDictionary
-            {
-                Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.HC.xaml", UriKind.Absolute),
-            };
-            foreach (var key in contrast.Keys)
-            {
-                window.Resources[key] = contrast[key];
-            }
+            UseContrast(window, design);
         }
 
         var root = Show(window, 900, 700);
@@ -405,6 +403,22 @@ public class ViewTests
         var window = Design.Find(design).CreateMainWindow();
         window.DataContext = main;
         return window;
+    }
+
+    private static void UseContrast(Window window, string design)
+    {
+        // Ein Fluent-Thema mit Herkunftsangabe ersetzt WPF durch das von Windows, darum nur die Einträge am Fenster.
+        // Die Farben sind die Systemfarben, ohne eingeschalteten hohen Kontrast also die gewöhnlichen.
+        var contrast = new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.HC.xaml", UriKind.Absolute),
+        };
+        foreach (var key in contrast.Keys)
+        {
+            window.Resources[key] = contrast[key];
+        }
+
+        Design.Find(design).Apply(Application.Current.Resources, highContrast: true);
     }
 
     private static void Check(string design, string theme, Action test) => UiThread.Run(() =>

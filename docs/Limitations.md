@@ -126,6 +126,11 @@ Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste ze
 - **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
 - **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre ([Decisions.md](Decisions.md#10-ergänzungen-aus-phase-6)). Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
 
+### Designs (Phase 8b)
+
+- Beim Wechsel des Designs bleiben Seite und Auswahl, aber nicht die Scrollposition und der gewählte Reiter innerhalb einer Seite.
+- Geprüft sind beide Designs in Tests und an Bildern mit Beispieldaten. Noch nicht in der laufenden Anwendung geprüft: der Wechsel selbst und das Umschalten von Windows zwischen hell, dunkel und hohem Kontrast.
+
 ### Speicherverwaltung (Phase 7)
 
 - **Archive sind nicht in der Oberfläche durchsuchbar.** Sie zeigt nur die Lücke mit Zeitraum. Lesen lassen sie sich als Administrator, siehe [Installation.md](Installation.md#archive-lesen). Windows PowerShell 5.1 liest ohne Meldung nur den ersten Block einer Datei.

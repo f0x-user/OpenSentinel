@@ -3,91 +3,405 @@
                     xmlns:l="clr-namespace:OpenSentinel.UI.Localization"
                     xmlns:alerts="clr-namespace:OpenSentinel.Core.Alerts;assembly=OpenSentinel.Core"
                     xmlns:vm="clr-namespace:OpenSentinel.UI.ViewModels">
-
+  <!-- Farben stehen in den Paletten für hell, dunkel und hohen Kontrast. Alle Schriften gehören zu Windows. -->
   <BooleanToVisibilityConverter x:Key="Visible" />
+  <FontFamily x:Key="Display">Bahnschrift, Segoe UI</FontFamily>
+  <FontFamily x:Key="Mono">Consolas</FontFamily>
+  <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-  <Style x:Key="PageTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="24" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,0,0,12" />
-    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-  </Style>
-
-  <Style x:Key="Heading" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="14" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,0,0,8" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-  </Style>
-
+  <!-- Texte -->
   <Style x:Key="Body" TargetType="TextBlock">
     <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
   </Style>
-
-  <Style x:Key="Secondary" TargetType="TextBlock">
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+  <Style x:Key="Secondary" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
   </Style>
-
-  <!-- Gekürzte Zelle; der ganze Text steht im Tooltip. -->
+  <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="Margin" Value="0,0,0,10" />
+  </Style>
+  <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style x:Key="Figure" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+  </Style>
   <Style x:Key="Cell" TargetType="TextBlock">
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+    <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+    <Setter Property="FontSize" Value="13" />
   </Style>
 
-  <!-- Dichtere Zeilen für Tabellen. -->
-  <Style x:Key="Row" TargetType="ListViewItem" BasedOn="{StaticResource {x:Static GridView.GridViewItemContainerStyleKey}}">
-    <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Padding" Value="8,2" />
-    <Setter Property="Margin" Value="0" />
-  </Style>
-
+  <!-- Flächen -->
   <Style x:Key="Card" TargetType="Border">
-    <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="14" />
-    <Setter Property="Margin" Value="0,0,12,12" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="18,16" />
+  </Style>
+  <Style x:Key="Notice" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Caution}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CautionLine}" />
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="Margin" Value="0,0,0,14" />
   </Style>
 
-  <Style x:Key="Notice" TargetType="Border" BasedOn="{StaticResource Card}">
-    <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
-    <Setter Property="Margin" Value="0,0,0,12" />
-    <Setter Property="Padding" Value="12,8" />
+  <Style x:Key="Focus" TargetType="Control">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="-3" RadiusX="9" RadiusY="9" Stroke="{DynamicResource Ink}" StrokeThickness="2" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
-  <!-- Stufe immer als Wort und Farbe. Die Farben sind fest, damit der Kontrast in hell und dunkel gleich bleibt. -->
+  <!-- Schaltflächen: eine betonte je Bereich, alle anderen ruhig. -->
+  <Style x:Key="Quiet" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.5" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource Quiet}" />
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Quiet}">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Auswahl als Plakette; das Häkchen zeigt den Zustand auch ohne Farbe. -->
+  <Style x:Key="Chip" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Border x:Name="Face" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="13" Padding="11,3">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="Check" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="{StaticResource Icons}" FontSize="11"
+                         Foreground="{DynamicResource Accent}" Text="&#xE73E;" Visibility="Collapsed" />
+              <ContentPresenter VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoft}" />
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Listen: Auswahl als Fläche und Kante. -->
+  <Style x:Key="Item" TargetType="ListBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="Margin" Value="3" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Face" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8">
+            <ContentPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoft}" />
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="PlainItem" TargetType="ListBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Face" Margin="3,0" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="6,5">
+            <ContentPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoft}" />
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Tabellen. Row gehört direkt an die Liste: Ein Trigger von Fluent übersteuert es hier. -->
+  <Style x:Key="Row" TargetType="ListViewItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListViewItem">
+          <Border x:Name="Face" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+            <Grid>
+              <Rectangle x:Name="Edge" Width="3" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" Visibility="Hidden" />
+              <GridViewRowPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource Sunken}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoft}" />
+              <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Column" TargetType="GridViewColumnHeader">
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="GridViewColumnHeader">
+          <Grid Background="Transparent">
+            <ContentPresenter Margin="14,8,6,8" VerticalAlignment="Center" />
+            <Thumb x:Name="PART_HeaderGripper" Width="9" HorizontalAlignment="Right" Cursor="SizeWE">
+              <Thumb.Template>
+                <ControlTemplate TargetType="Thumb">
+                  <Border Background="Transparent" Padding="4,9">
+                    <Rectangle Width="1" Fill="{DynamicResource Line}" />
+                  </Border>
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Table" TargetType="ListView" BasedOn="{StaticResource {x:Type ListView}}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="SelectionMode" Value="Single" />
+    <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+    <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+    <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+  </Style>
+
+  <!-- Reiter mit Unterstrich -->
+  <Style x:Key="Tab" TargetType="TabItem">
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabItem">
+          <Border x:Name="Face" Margin="0,0,20,0" Padding="2,6" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3">
+            <ContentPresenter ContentSource="Header" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Tabs" TargetType="TabControl">
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Tab}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabControl">
+          <DockPanel KeyboardNavigation.TabNavigation="Local">
+            <Border DockPanel.Dock="Top" Margin="0,0,0,8" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+              <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+            </Border>
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2" />
+          </DockPanel>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Die Farben der Stufen sind in beiden Designs gleich; daneben steht immer das Wort. -->
+  <SolidColorBrush x:Key="LevelInformation" Color="#5F6670" />
+  <SolidColorBrush x:Key="LevelLow" Color="#1C649F" />
+  <SolidColorBrush x:Key="LevelMedium" Color="#F2B705" />
+  <SolidColorBrush x:Key="LevelHigh" Color="#A84300" />
+  <SolidColorBrush x:Key="LevelCritical" Color="#A4161A" />
+
   <DataTemplate x:Key="LevelBadge" DataType="{x:Type alerts:RiskLevel}">
-    <Border x:Name="Badge" CornerRadius="4" Padding="8,2" MinWidth="82" HorizontalAlignment="Left" Background="#5F6670">
-      <TextBlock x:Name="Name" Text="{l:T level.Information}" FontSize="12" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
+    <Border x:Name="Badge" CornerRadius="11" Padding="11,2,11,3" HorizontalAlignment="Left" Background="{StaticResource LevelInformation}">
+      <TextBlock x:Name="Name" Text="{l:T level.Information}" FontSize="12" FontWeight="SemiBold" Foreground="White" />
     </Border>
     <DataTemplate.Triggers>
       <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Low}">
-        <Setter TargetName="Badge" Property="Background" Value="#1C649F" />
+        <Setter TargetName="Badge" Property="Background" Value="{StaticResource LevelLow}" />
         <Setter TargetName="Name" Property="Text" Value="{l:T level.Low}" />
       </DataTrigger>
       <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Medium}">
-        <Setter TargetName="Badge" Property="Background" Value="#F2B705" />
+        <Setter TargetName="Badge" Property="Background" Value="{StaticResource LevelMedium}" />
         <Setter TargetName="Name" Property="Foreground" Value="Black" />
         <Setter TargetName="Name" Property="Text" Value="{l:T level.Medium}" />
       </DataTrigger>
       <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.High}">
-        <Setter TargetName="Badge" Property="Background" Value="#A84300" />
+        <Setter TargetName="Badge" Property="Background" Value="{StaticResource LevelHigh}" />
         <Setter TargetName="Name" Property="Text" Value="{l:T level.High}" />
       </DataTrigger>
       <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Critical}">
-        <Setter TargetName="Badge" Property="Background" Value="#A4161A" />
+        <Setter TargetName="Badge" Property="Background" Value="{StaticResource LevelCritical}" />
         <Setter TargetName="Name" Property="Text" Value="{l:T level.Critical}" />
       </DataTrigger>
     </DataTemplate.Triggers>
   </DataTemplate>
 
-  <!-- Regler der Meldestufe: rastet auf den Stufen 1 bis 5 ein, bedienbar mit Pfeiltasten, Pos1 und Ende. Die Farben
-       kommen aus dem Fluent-Thema und folgen damit hell, dunkel und hohem Kontrast. -->
+  <!-- Farbige Kante neben oder über einem Eintrag. -->
+  <DataTemplate x:Key="LevelEdge" DataType="{x:Type alerts:RiskLevel}">
+    <Border x:Name="Edge" CornerRadius="2" Background="{StaticResource LevelInformation}" />
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Low}">
+        <Setter TargetName="Edge" Property="Background" Value="{StaticResource LevelLow}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Medium}">
+        <Setter TargetName="Edge" Property="Background" Value="{StaticResource LevelMedium}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.High}">
+        <Setter TargetName="Edge" Property="Background" Value="{StaticResource LevelHigh}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static alerts:RiskLevel.Critical}">
+        <Setter TargetName="Edge" Property="Background" Value="{StaticResource LevelCritical}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- Zustand als Form und Farbe, daneben steht immer der Text. -->
+  <DataTemplate x:Key="HealthIcon" DataType="{x:Type vm:Health}">
+    <TextBlock x:Name="Icon" Text="■" Foreground="{DynamicResource HealthBad}" FontSize="14" VerticalAlignment="Center" />
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Ok}">
+        <Setter TargetName="Icon" Property="Text" Value="●" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource HealthOk}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Limited}">
+        <Setter TargetName="Icon" Property="Text" Value="▲" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource HealthLimited}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Off}">
+        <Setter TargetName="Icon" Property="Text" Value="○" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource HealthOff}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- Das Zeichen des Logos als großer Zustandsanzeiger: Nur bei laufender Überwachung geht der Blick hinaus. -->
+  <DataTemplate x:Key="HealthRing" DataType="{x:Type vm:Health}">
+    <Viewbox>
+      <Canvas Width="76" Height="76">
+        <Path x:Name="Ring" Canvas.Left="-12" Canvas.Top="-12" Data="M79.48,40.42 A31,31 0 1 1 59.58,20.52" Stroke="{DynamicResource HealthBad}"
+              StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+        <Path x:Name="Beam" Canvas.Left="-12" Canvas.Top="-12" Data="M63.43,36.57 L78.99,21.01" Stroke="{DynamicResource HealthBad}"
+              StrokeThickness="6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Hidden" />
+        <Ellipse x:Name="Dot" Canvas.Left="28.5" Canvas.Top="28.5" Width="19" Height="19" Fill="{DynamicResource HealthBad}" />
+      </Canvas>
+    </Viewbox>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Ok}">
+        <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource HealthOk}" />
+        <Setter TargetName="Beam" Property="Stroke" Value="{DynamicResource HealthOk}" />
+        <Setter TargetName="Beam" Property="Visibility" Value="Visible" />
+        <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource HealthOk}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Limited}">
+        <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource HealthLimited}" />
+        <Setter TargetName="Beam" Property="Stroke" Value="{DynamicResource HealthLimited}" />
+        <Setter TargetName="Beam" Property="Visibility" Value="Visible" />
+        <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource HealthLimited}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Off}">
+        <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource HealthOff}" />
+        <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource HealthOff}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- Regler der Meldestufe: rastet auf den Stufen 1 bis 5 ein, bedienbar mit Pfeiltasten, Pos1 und Ende. -->
   <Style x:Key="LevelSlider" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
     <Setter Property="Minimum" Value="1" />
     <Setter Property="Maximum" Value="5" />
@@ -98,23 +412,4 @@
     <Setter Property="IsSnapToTickEnabled" Value="True" />
     <Setter Property="IsMoveToPointEnabled" Value="True" />
   </Style>
-
-  <!-- Zustand als Form und Farbe, daneben steht immer der Text. -->
-  <DataTemplate x:Key="HealthIcon" DataType="{x:Type vm:Health}">
-    <TextBlock x:Name="Icon" Text="■" Foreground="#D13438" FontSize="14" VerticalAlignment="Center" />
-    <DataTemplate.Triggers>
-      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Ok}">
-        <Setter TargetName="Icon" Property="Text" Value="●" />
-        <Setter TargetName="Icon" Property="Foreground" Value="#2E9E5B" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Limited}">
-        <Setter TargetName="Icon" Property="Text" Value="▲" />
-        <Setter TargetName="Icon" Property="Foreground" Value="#C98A00" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding}" Value="{x:Static vm:Health.Off}">
-        <Setter TargetName="Icon" Property="Text" Value="○" />
-        <Setter TargetName="Icon" Property="Foreground" Value="#80858C" />
-      </DataTrigger>
-    </DataTemplate.Triggers>
-  </DataTemplate>
 </ResourceDictionary>

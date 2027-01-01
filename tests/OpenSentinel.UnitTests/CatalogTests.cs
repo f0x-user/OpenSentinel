@@ -95,7 +95,8 @@ public partial class CatalogTests
         var files = SourceFiles("*.xaml").ToList();
         foreach (var file in files)
         {
-            foreach (var element in XDocument.Load(file).Descendants())
+            // Schriftnamen sieht niemand.
+            foreach (var element in XDocument.Load(file).Descendants().Where(element => element.Name.LocalName != "FontFamily"))
             {
                 var values = element.Attributes()
                     .Where(attribute => visible.Contains(attribute.Name.LocalName))

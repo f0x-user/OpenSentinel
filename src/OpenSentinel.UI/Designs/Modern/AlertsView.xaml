@@ -5,9 +5,8 @@
   <UserControl.Resources>
     <!-- Zusatzangabe eines Zeitleisteneintrags; leer wird sie ausgeblendet. -->
     <DataTemplate x:Key="StepExtra">
-      <StackPanel x:Name="Extra" Margin="0,2,0,0">
-        <TextBlock Style="{StaticResource Secondary}"
-                   Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+      <StackPanel x:Name="Extra" Margin="0,6,0,0">
+        <TextBlock Style="{StaticResource Label}" Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
         <TextBlock Style="{StaticResource Body}" Text="{Binding}" />
       </StackPanel>
       <DataTemplate.Triggers>
@@ -18,41 +17,46 @@
     </DataTemplate>
   </UserControl.Resources>
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{l:T Alerts.Title}" />
+    <DockPanel DockPanel.Dock="Top">
+      <TextBlock DockPanel.Dock="Right" Margin="12,0,0,16" VerticalAlignment="Bottom" Style="{StaticResource Secondary}" Text="{Binding Summary}" />
+      <TextBlock Style="{StaticResource PageTitle}" Text="{l:T Alerts.Title}" />
+    </DockPanel>
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <ComboBox Width="150" Margin="0,0,12,4" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" DisplayMemberPath="Name"
+      <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" DisplayMemberPath="Name"
                 AutomationProperties.Name="{l:T Alerts.FilterLevel}" />
-      <CheckBox Margin="0,0,12,4" VerticalAlignment="Center" Content="{l:T Alerts.OnlyOpen}" IsChecked="{Binding OnlyOpen}" />
-      <TextBlock Margin="0,0,6,4" VerticalAlignment="Center" Style="{StaticResource Body}" Text="{l:T Alerts.Search}" />
-      <TextBox Width="220" Margin="0,0,12,4" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+      <TextBlock Margin="0,0,8,6" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{l:T Alerts.Search}" />
+      <TextBox Width="220" Margin="0,0,14,6" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                AutomationProperties.Name="{l:T Alerts.SearchName}" />
-      <TextBlock Margin="0,0,0,4" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Summary}" />
+      <CheckBox Style="{StaticResource Chip}" VerticalAlignment="Center" Content="{l:T Alerts.OnlyOpen}" IsChecked="{Binding OnlyOpen}" />
     </WrapPanel>
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Margin="0,0,0,8" Text="{Binding Unreported}"
                Visibility="{Binding HasUnreported, Converter={StaticResource Visible}}" />
 
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="2*" MinWidth="260" />
-        <ColumnDefinition Width="8" />
+        <ColumnDefinition Width="2*" MinWidth="250" />
+        <ColumnDefinition Width="12" />
         <ColumnDefinition Width="3*" MinWidth="300" />
       </Grid.ColumnDefinitions>
 
-      <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"
+      <ListBox Margin="-3,0,0,0" Padding="0" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Item}"
+               ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="{l:T Alerts.List}">
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <StackPanel Margin="0,6">
-              <DockPanel>
-                <ContentControl Content="{Binding Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" HorizontalAlignment="Right"
-                           Text="{Binding Status}" />
-              </DockPanel>
-              <TextBlock Margin="0,4,0,0" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Title}" />
-              <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
-              <TextBlock Style="{StaticResource Secondary}" Text="{Binding Time}" />
-            </StackPanel>
+            <DockPanel>
+              <ContentControl Width="5" Margin="6,8,0,8" Content="{Binding Level}" ContentTemplate="{StaticResource LevelEdge}" Focusable="False" />
+              <StackPanel Margin="11,9,12,10">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Style="{StaticResource Label}" Text="{Binding Status}" />
+                  <TextBlock Style="{StaticResource Label}" Text="{Binding Time}" />
+                </DockPanel>
+                <TextBlock Margin="0,3,0,2" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Title}" />
+                <TextBlock Style="{StaticResource Cell}" Text="{Binding Program}" ToolTip="{Binding ProgramPath}" />
+                <ContentControl Margin="0,7,0,0" Content="{Binding Level}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
+              </StackPanel>
+            </DockPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
@@ -60,11 +64,12 @@
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"
                     AutomationProperties.Name="{l:T Alerts.Splitter}" />
 
-      <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+      <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0,3" Padding="0">
         <DockPanel>
           <Border DockPanel.Dock="Top">
             <Border.Style>
               <Style TargetType="Border" BasedOn="{StaticResource Notice}">
+                <Setter Property="Margin" Value="18,16,18,0" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Message}" Value="">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -75,23 +80,25 @@
             <TextBlock Style="{StaticResource Body}" Text="{Binding Message}" />
           </Border>
 
-          <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0"
-                      Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
-            <WrapPanel>
-              <Button Margin="0,0,8,0" Content="{l:T Alerts.Acknowledge}" Command="{Binding AcknowledgeCommand}" />
-              <Button Content="{l:T Export.Program}" Command="{Binding Export.ExportProgramCommand}"
-                      CommandParameter="{Binding Detail.ProgramPath}" ToolTip="{Binding Export.LockReason}"
-                      ToolTipService.IsEnabled="{Binding Export.IsLocked}" ToolTipService.ShowOnDisabled="True" />
-            </WrapPanel>
-            <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}"
-                       Text="{l:T Alerts.AcknowledgeHint}" />
-          </StackPanel>
+          <Border DockPanel.Dock="Bottom" Padding="20,12" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
+                  Visibility="{Binding HasDetail, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <WrapPanel>
+                <Button Margin="0,0,8,0" Style="{StaticResource Primary}" Content="{l:T Alerts.Acknowledge}" Command="{Binding AcknowledgeCommand}" />
+                <Button Content="{l:T Export.Program}" Command="{Binding Export.ExportProgramCommand}"
+                        CommandParameter="{Binding Detail.ProgramPath}" ToolTip="{Binding Export.LockReason}"
+                        ToolTipService.IsEnabled="{Binding Export.IsLocked}" ToolTipService.ShowOnDisabled="True" />
+              </WrapPanel>
+              <TextBlock Margin="0,8,0,0" Style="{StaticResource Label}" Text="{l:T Alerts.AcknowledgeHint}" />
+            </StackPanel>
+          </Border>
 
-          <Grid>
-            <TextBlock Style="{StaticResource Secondary}" Text="{l:T Alerts.SelectHint}"
+          <Grid Margin="20,0,6,0">
+            <TextBlock Margin="0,20" Style="{StaticResource Secondary}" Text="{l:T Alerts.SelectHint}"
                        Visibility="{Binding HasNoDetail, Converter={StaticResource Visible}}" />
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="{l:T Alerts.Details}">
-              <StackPanel DataContext="{Binding Detail}" Margin="0,0,8,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="True" FocusVisualStyle="{StaticResource Focus}"
+                          AutomationProperties.Name="{l:T Alerts.Details}">
+              <StackPanel DataContext="{Binding Detail}" Margin="0,18,14,18">
                 <StackPanel.Style>
                   <Style TargetType="StackPanel">
                     <Style.Triggers>
@@ -101,45 +108,59 @@
                     </Style.Triggers>
                   </Style>
                 </StackPanel.Style>
-                <ContentControl Content="{Binding Level, FallbackValue={x:Null}}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
-                <TextBlock Margin="0,8,0,4" FontSize="18" Style="{StaticResource Heading}" Text="{Binding Title}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" />
-                <TextBlock Margin="0,8,0,0" Style="{StaticResource Body}" Text="{Binding Program}" />
-                <TextBlock Style="{StaticResource Body}" Text="{Binding Period}" />
-                <TextBlock Style="{StaticResource Body}">
+                <StackPanel Orientation="Horizontal">
+                  <ContentControl Content="{Binding Level, FallbackValue={x:Null}}" ContentTemplate="{StaticResource LevelBadge}" Focusable="False" />
+                  <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding Status}" />
+                </StackPanel>
+                <TextBlock Margin="0,12,0,10" FontSize="23" Style="{StaticResource Heading}" Text="{Binding Title}" />
+                <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource Mono}" FontSize="13" Text="{Binding Program}" />
+                <TextBlock Margin="0,8,0,0" Style="{StaticResource Secondary}" Text="{Binding Period}" />
+                <TextBlock Style="{StaticResource Secondary}">
                   <Run Text="{l:T Alerts.Certainty}" />
                   <Run Text="{Binding Certainty, Mode=OneWay}" />
                 </TextBlock>
-                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Reason}" />
-                <TextBlock Style="{StaticResource Body}" Text="{Binding Reason}" />
-                <TextBlock Margin="0,12,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Timeline}" />
+
+                <Border Margin="0,16,0,0" Padding="16,12" CornerRadius="8" Background="{DynamicResource Sunken}">
+                  <StackPanel>
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource Label}" Text="{l:T Alerts.Reason}" />
+                    <TextBlock Style="{StaticResource Body}" FontSize="15" Text="{Binding Reason}" />
+                  </StackPanel>
+                </Border>
+
+                <TextBlock Margin="0,20,0,10" Style="{StaticResource Heading}" Text="{l:T Alerts.Timeline}" />
                 <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                              Padding="10,2,0,2" Margin="0,0,0,10">
-                        <StackPanel>
-                          <TextBlock Style="{StaticResource Secondary}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="26" />
+                          <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Rectangle Width="2" Margin="5,8,0,-8" HorizontalAlignment="Left" Fill="{DynamicResource Line}" />
+                        <Ellipse Width="12" Height="12" Margin="0,3,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Fill="{DynamicResource Surface}" Stroke="{DynamicResource Accent}" StrokeThickness="3" />
+                        <StackPanel Grid.Column="1" Margin="0,0,0,18">
+                          <TextBlock Style="{StaticResource Label}">
                             <Run Text="{Binding Time, Mode=OneWay}" />
                             <Run Text="·" />
                             <Run Text="{Binding Kind, Mode=OneWay}" />
                           </TextBlock>
-                          <TextBlock Style="{StaticResource Body}" Text="{Binding Text}" />
+                          <TextBlock Margin="0,2" FontWeight="SemiBold" Style="{StaticResource Body}" Text="{Binding Text}" />
                           <TextBlock Style="{StaticResource Secondary}" Text="{Binding Program}" />
                           <ContentControl Content="{Binding Files}" Tag="{Binding FilesLabel}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                           <ContentControl Content="{Binding Target}" Tag="{l:T Alerts.Target}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                           <ContentControl Content="{Binding Bytes}" Tag="{l:T Alerts.DataAmount}" ContentTemplate="{StaticResource StepExtra}" Focusable="False" />
                         </StackPanel>
-                      </Border>
+                      </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <StackPanel Visibility="{Binding HasCaveats, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
-                  <TextBlock Margin="0,8,0,4" Style="{StaticResource Heading}" Text="{l:T Alerts.Caveats}" />
+                  <TextBlock Margin="0,6,0,8" Style="{StaticResource Heading}" Text="{l:T Alerts.Caveats}" />
                   <ItemsControl ItemsSource="{Binding Caveats}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding}" />
+                        <TextBlock Margin="0,0,0,4" Style="{StaticResource Secondary}" Text="{Binding}" />
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
