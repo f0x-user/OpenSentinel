@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using OpenSentinel.UI.Shell;
 using OpenSentinel.UI.ViewModels;
 
@@ -66,4 +68,27 @@ public class ShellTests
         // Die Mitte liegt auf dem gefüllten Kreis oder dem weißen Zeichen.
         Assert.Equal(255, bitmap.GetPixel(16, 16).A);
     });
+
+    [Fact]
+    public void Windows_nennt_OpenSentinel_als_Absender()
+    {
+        var program = Path.ChangeExtension(typeof(AppIdentity).Assembly.Location, ".exe");
+
+        Assert.Equal("OpenSentinel", FileVersionInfo.GetVersionInfo(program).FileDescription);
+    }
+
+    [Fact]
+    public void Der_Prozess_bekommt_die_Kennung_der_Verknuepfung()
+    {
+        Assert.Equal("OpenSentinel.UI", AppIdentity.AppUserModelId);
+        Assert.True(AppIdentity.Apply());
+
+        Assert.Equal(0, GetCurrentProcessExplicitAppUserModelID(out var id));
+        Assert.Equal(AppIdentity.AppUserModelId, Marshal.PtrToStringUni(id));
+        Marshal.FreeCoTaskMem(id);
+    }
+
+    [DllImport("shell32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetCurrentProcessExplicitAppUserModelID(out nint appId);
 }

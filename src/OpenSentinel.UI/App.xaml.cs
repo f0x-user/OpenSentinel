@@ -30,6 +30,9 @@ public partial class App : Application, IDisposable
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
 
+        // Vor dem ersten Fenster, sonst gilt für Windows eine selbst gebildete Kennung.
+        AppIdentity.Apply();
+
         _instance = new SingleInstance();
         if (!_instance.IsFirst && _instance.ShowFirst(TimeSpan.FromSeconds(5)))
         {

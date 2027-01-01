@@ -2,6 +2,10 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
+    <!-- Wird zur FileDescription: Windows nennt sie als Absender der Hinweise. -->
+    <AssemblyTitle>OpenSentinel</AssemblyTitle>
+    <!-- Von LibraryImport für den erzeugten Aufrufcode verlangt. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\OpenSentinel.ico</ApplicationIcon>
   </PropertyGroup>
