@@ -56,13 +56,13 @@ public sealed partial class BehaviorAnalyzer
     /// </summary>
     public IReadOnlyList<Alert> Evaluate(DateTime nowUtc, bool force = false)
     {
-        if (!force && nowUtc < _nextEvaluate)
+        if (!force && !Deadline.IsDue(nowUtc, _nextEvaluate, EvaluateInterval))
         {
             return [];
         }
 
         _nextEvaluate = nowUtc + EvaluateInterval;
-        if (nowUtc >= _nextSweep)
+        if (Deadline.IsDue(nowUtc, _nextSweep, SweepInterval))
         {
             _nextSweep = nowUtc + SweepInterval;
             Sweep(nowUtc - Retention);

@@ -106,7 +106,7 @@ public sealed class ProcessTracker
             }
         }
 
-        if (_rundownRequested is { } requested && nowUtc - requested >= RundownDuration)
+        if (_rundownRequested is { } requested && (nowUtc - requested).Duration() >= RundownDuration)
         {
             foreach (var entry in _entries.Values.Where(entry => entry.Unconfirmed))
             {

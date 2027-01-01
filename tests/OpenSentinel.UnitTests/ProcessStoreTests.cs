@@ -145,8 +145,59 @@ public sealed class ProcessStoreTests : IDisposable
 
         var exception = Assert.Throws<StorageException>(() => Open());
 
-        Assert.Contains("beschädigt", exception.Message, StringComparison.Ordinal);
+        Assert.True(ProcessStore.IsDamage(exception));
         Assert.Equal(content, File.ReadAllBytes(_temp.File(ProcessStore.FileName)));
+    }
+
+    [Fact]
+    public void Damaged_database_is_set_aside_and_deleted_after_the_retention_time()
+    {
+        var content = Enumerable.Repeat((byte)7, 8192).ToArray();
+        File.WriteAllBytes(_temp.File(ProcessStore.FileName), content);
+        File.WriteAllBytes(_temp.File(ProcessStore.FileName + "-wal"), content);
+
+        ProcessStore.SetAside(_temp.Path);
+
+        var copy = _temp.File("damaged-" + ProcessStore.FileName);
+        Assert.Equal(content, File.ReadAllBytes(copy));
+        Assert.Equal(content, File.ReadAllBytes(copy + "-wal"));
+        using (var store = Open())
+        {
+            store.Save([], []);
+            Assert.True(File.Exists(copy));
+        }
+
+        File.SetLastWriteTimeUtc(copy, DateTime.UtcNow.AddDays(-8));
+        using (var store = Open())
+        {
+            store.Save([], []);
+        }
+
+        Assert.Empty(Directory.GetFiles(_temp.Path, "damaged-*"));
+    }
+
+    [Fact]
+    public void Damaged_database_stays_while_someone_reads_it()
+    {
+        Open().Dispose();
+        using var reader = new FileStream(_temp.File(ProcessStore.FileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        Assert.Throws<StorageException>(() => ProcessStore.SetAside(_temp.Path));
+
+        Assert.True(File.Exists(_temp.File(ProcessStore.FileName)));
+    }
+
+    [Fact]
+    public void Folder_belongs_to_one_store_at_a_time()
+    {
+        using (Open())
+        {
+            var exception = Assert.Throws<StorageException>(() => Open());
+            Assert.False(ProcessStore.IsDamage(exception));
+        }
+
+        Open().Dispose();
+        Assert.False(File.Exists(_temp.File("opensentinel.lock")));
     }
 
     private ProcessStore Open(long maxBytes = 100 * 1024 * 1024) => new(_temp.Path, maxBytes, 7, TimeProvider.System);

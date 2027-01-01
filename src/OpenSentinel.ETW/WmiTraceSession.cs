@@ -42,7 +42,7 @@ public sealed class WmiTraceSession(TraceSessionNames names, Func<int, bool> isW
 
         try
         {
-            if (!WmiActivityEventReader.TryRead(data.EventData(), data.Version, data.TimeStamp.ToUniversalTime(), out var operation))
+            if (!WmiActivityEventReader.TryRead(data.EventData(), data.Version, Time(data), out var operation))
             {
                 CountReadError();
             }

@@ -41,7 +41,7 @@ public sealed class FileTraceSession(TraceSessionNames names, Action<FileEvent> 
         try
         {
             if (KernelFileEventReader.TryRead(
-                (int)data.ID, data.Version, data.EventData(), data.TimeStamp.ToUniversalTime(), data.ProcessID, out var result))
+                (int)data.ID, data.Version, data.EventData(), Time(data), data.ProcessID, out var result))
             {
                 handle(result);
             }

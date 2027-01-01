@@ -34,7 +34,8 @@ internal sealed class AnalysisPipeline
     private long? _rebuilt;
     private long? _failureReported;
     private long? _slowReported;
-    private DateTime _pausedUntilUtc;
+    private long _paused;
+    private TimeSpan _pause;
 
     /// <param name="settings">Wird erst hier und unter demselben Fehlerschutz aufgerufen.</param>
     /// <param name="baseline">Der aktuelle Lernstand, für jeden Aufbau neu gelesen.</param>
@@ -193,7 +194,7 @@ internal sealed class AnalysisPipeline
     /// <summary>Neue oder geänderte Warnungen und Lernstände; bei einem Fehler nichts.</summary>
     public (IReadOnlyList<Alert> Alerts, IReadOnlyList<BaselineEntry> Baseline) Evaluate(DateTime nowUtc, bool force = false)
     {
-        if ((force || nowUtc >= _pausedUntilUtc) && Analyzer is { } analyzer)
+        if ((force || _time.GetElapsedTime(_paused) >= _pause) && Analyzer is { } analyzer)
         {
             try
             {
@@ -209,7 +210,7 @@ internal sealed class AnalysisPipeline
                 }
 
                 // Sehr große Prozessbäume dürfen die Verarbeitung nicht aufhalten: höchstens rund ein Zehntel der Zeit.
-                _pausedUntilUtc = nowUtc + (duration * PauseFactor);
+                (_paused, _pause) = (_time.GetTimestamp(), duration * PauseFactor);
                 foreach (var alert in alerts)
                 {
                     Report(alert);

@@ -45,7 +45,7 @@ public sealed class ModuleTraceSession(TraceSessionNames names, Action<ModuleLoa
 
         try
         {
-            if (KernelImageEventReader.TryRead(data.EventData(), data.Version, data.TimeStamp.ToUniversalTime(), out var module))
+            if (KernelImageEventReader.TryRead(data.EventData(), data.Version, Time(data), out var module))
             {
                 handle(module);
             }

@@ -10,7 +10,7 @@ namespace OpenSentinel.Service;
 internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source, ILogger logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan CounterInterval = TimeSpan.FromSeconds(5);
+    private const long CounterInterval = 5000;
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(60);
 
     private long _dropped;
@@ -26,6 +26,22 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
         if (!writer.TryWrite(record))
         {
             Interlocked.Increment(ref _dropped);
+        }
+    }
+
+    /// <summary>Für ausgeschaltete Überwachungen: Nach einem harten Abbruch liefe ihre Sitzung sonst unbemerkt weiter.</summary>
+    protected async Task StopLeftoverAsync(string sessionName, CancellationToken stoppingToken)
+    {
+        if (!Environment.IsPrivilegedProcess)
+        {
+            return;
+        }
+
+        // Erst wenn feststeht, dass kein zweiter Dienst mit denselben Daten läuft.
+        await ((Task)buffer.Ready.Task).WaitAsync(stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!stoppingToken.IsCancellationRequested && await buffer.Ready.Task.ConfigureAwait(false))
+        {
+            TraceSessionBase.StopLeftover(sessionName);
         }
     }
 
@@ -82,15 +98,15 @@ internal abstract class ActivityMonitor(ActivityBuffer buffer, GapSource source,
             LoadInventory(pipeline, requested);
 
             var reported = default(Reported);
-            var nextCounters = Now + CounterInterval;
+            var nextCounters = Environment.TickCount64 + CounterInterval;
             while (!stoppingToken.IsCancellationRequested && !session.Ended.IsCompleted)
             {
                 await WaitAsync(PollInterval, stoppingToken).ConfigureAwait(false);
                 pipeline.Tick(Now);
-                if (Now >= nextCounters)
+                if (Environment.TickCount64 >= nextCounters)
                 {
                     reported = Report(pipeline, reported);
-                    nextCounters = Now + CounterInterval;
+                    nextCounters = Environment.TickCount64 + CounterInterval;
                 }
             }
 

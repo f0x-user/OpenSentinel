@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
 
 namespace OpenSentinel.Storage;
@@ -71,12 +72,12 @@ public sealed partial class ProcessStore
         var retention = Attempt(() =>
         {
             // Pakete zuerst: Ihre kurze Frist soll nicht auf einen Rückstand der übrigen Daten warten.
-            if (now >= _nextPacketRetention)
+            if (Deadline.IsDue(now, _nextPacketRetention, PacketRetentionInterval))
             {
                 DeleteExpiredPackets(now, NormalBudget);
             }
 
-            if (now >= _nextRetention)
+            if (Deadline.IsDue(now, _nextRetention, RetentionInterval))
             {
                 RetentionStep(now, NormalBudget);
             }
@@ -90,7 +91,8 @@ public sealed partial class ProcessStore
                 action();
                 return null;
             }
-            catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException)
+            // Eine beschädigte Datenbank lässt sich nicht bereinigen; das entscheidet der Aufrufer.
+            catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException && !IsDamage(exception))
             {
                 return exception.Message;
             }
@@ -118,6 +120,7 @@ public sealed partial class ProcessStore
         ApplyAlertRetention(nowUtc);
         ApplyConfigurationRetention(nowUtc);
         _nextRetention = nowUtc + RetentionInterval;
+        StorageFiles.DeleteDamagedBefore(_path, cutoff);
         _archive.DeleteBefore(cutoff);
         return true;
     }

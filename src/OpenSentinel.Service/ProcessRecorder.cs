@@ -1,6 +1,7 @@
 using System.Data.Common;
 using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Collections;
 using OpenSentinel.Core.Processes;
 using OpenSentinel.ETW;
 using OpenSentinel.FileSystem;
@@ -12,12 +13,16 @@ using OpenSentinel.Storage;
 namespace OpenSentinel.Service;
 
 /// <summary>Verarbeitet die Ereignisse zu Datensätzen und speichert sie stapelweise. Nicht threadsicher.</summary>
+/// <param name="replaceDamaged">
+/// Stellt die schon geschlossene, beschädigte Datenbank beiseite und liefert eine neue. Ohne Angabe bleibt es beim Fehler.
+/// </param>
 internal sealed class ProcessRecorder(
     ProcessStore store,
     DevicePathResolver paths,
     FileInspector inspector,
     ILogger logger,
-    AnalysisPipeline? analysis = null)
+    AnalysisPipeline? analysis = null,
+    Func<ProcessStore>? replaceDamaged = null)
 {
     private const int MaxUnsaved = 20_000;
     private const int MaxUnsavedActivities = 100_000;
@@ -26,6 +31,7 @@ internal sealed class ProcessRecorder(
     private const int ActivityBatch = 10_000;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(1);
 
+    private ProcessStore? _store = store;
     private readonly ProcessTracker _tracker = new();
     private readonly Dictionary<ProcessKey, ProcessInfo> _unsaved = [];
     private readonly List<MonitoringGap> _gaps = [];
@@ -44,6 +50,11 @@ internal sealed class ProcessRecorder(
     private bool _openRecordsClosed;
     private bool _storageFailed;
     private bool _maintenanceFailed;
+    private long _discarded;
+    private DateTime _discardedSince;
+
+    /// <summary>Die aktuelle Ablage; fehlt, solange eine beschädigte noch nicht ersetzt ist. Der Aufrufer gibt sie frei.</summary>
+    public ProcessStore? Store => _store;
 
     public void BeginRundown(DateTime nowUtc)
     {
@@ -161,7 +172,7 @@ internal sealed class ProcessRecorder(
         var result = AcknowledgeResult.Rejected;
         if (Flush())
         {
-            Guard(() => result = store.Acknowledge(acknowledgement.Id, acknowledgement.Seen, nowUtc));
+            Guard(current => result = current.Acknowledge(acknowledgement.Id, acknowledgement.Seen, nowUtc));
         }
 
         // Nur beim ersten Mal, sonst ließe sich das Ereignisprotokoll füllen.
@@ -199,9 +210,9 @@ internal sealed class ProcessRecorder(
             if (!_openRecordsClosed && Flush())
             {
                 // Datensätze aus einem früheren Lauf, deren Prozess nicht mehr existiert.
-                Guard(() =>
+                Guard(current =>
                 {
-                    store.CloseOpenExcept(running, requested);
+                    current.CloseOpenExcept(running, requested);
                     _openRecordsClosed = true;
                 });
             }
@@ -214,7 +225,7 @@ internal sealed class ProcessRecorder(
     public void FlushIfDue(DateTime nowUtc)
     {
         Analyze(nowUtc);
-        if (nowUtc >= _nextFlush || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch
+        if (Deadline.IsDue(nowUtc, _nextFlush, FlushInterval) || _unsaved.Count >= 1000 || _activities.Count >= ActivityBatch
             || _unsavedPackets.Count + _unsavedFlows.Count >= ActivityBatch)
         {
             Flush();
@@ -237,20 +248,31 @@ internal sealed class ProcessRecorder(
             return true;
         }
 
-        var saved = Guard(() => store.Save(
-            _unsaved.Values, _gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns,
-            _unsavedPackets, _unsavedFlows, _unsavedAlerts.Values, _unsavedBaseline.Values));
+        // Was inzwischen verworfen werden musste, steht als Lücke dabei, sobald wieder gespeichert werden kann.
+        IReadOnlyCollection<MonitoringGap> gaps = _discarded == 0
+            ? _gaps
+            : [.. _gaps, new MonitoringGap(
+                _discardedSince, GapKind.StorageUnavailable, _discarded, "Nicht speicherbare Datensätze wurden verworfen.", DateTime.UtcNow)];
+        string? maintenanceError = null;
+        var saved = Guard(current =>
+        {
+            current.Save(
+                _unsaved.Values, gaps, _unsavedFiles, _unsavedRegistry, _unsavedConnections, _unsavedDns,
+                _unsavedPackets, _unsavedFlows, _unsavedAlerts.Values, _unsavedBaseline.Values);
+            maintenanceError = current.MaintenanceError;
+        });
         if (saved)
         {
+            _discarded = 0;
             _unsavedAlerts.Clear();
             _unsavedBaseline.Clear();
             // Wie bei Speicherfehlern nur einmal je Störung melden.
-            if (store.MaintenanceError is { } error && !_maintenanceFailed)
+            if (maintenanceError is { } error && !_maintenanceFailed)
             {
                 ServiceLog.MaintenanceFailed(logger, error);
             }
 
-            _maintenanceFailed = store.MaintenanceError is not null;
+            _maintenanceFailed = maintenanceError is not null;
         }
 
         // Nach einem Fehler wird erneut versucht, der Speicherbedarf aber begrenzt. Warnungen und Lernstand
@@ -259,7 +281,10 @@ internal sealed class ProcessRecorder(
         {
             if (!saved)
             {
-                ServiceLog.DataDiscarded(logger, _unsaved.Count + _gaps.Count + activities);
+                var count = _unsaved.Count + _gaps.Count + activities;
+                ServiceLog.DataDiscarded(logger, count);
+                _discardedSince = _discarded == 0 ? DateTime.UtcNow : _discardedSince;
+                _discarded += count;
             }
 
             _unsaved.Clear();
@@ -322,11 +347,11 @@ internal sealed class ProcessRecorder(
         }
     }
 
-    private bool Guard(Action action)
+    private bool Guard(Action<ProcessStore> action)
     {
         try
         {
-            action();
+            action(_store ?? Replace());
             _storageFailed = false;
             return true;
         }
@@ -339,7 +364,26 @@ internal sealed class ProcessRecorder(
                 _storageFailed = true;
             }
 
+            // Ersetzt wird beim nächsten Versuch. Bis dahin bleibt alles Ausstehende im Speicher.
+            if (replaceDamaged is not null && ProcessStore.IsDamage(exception))
+            {
+                _store?.Dispose();
+                _store = null;
+            }
+
             return false;
         }
+    }
+
+    private ProcessStore Replace()
+    {
+        _store = replaceDamaged!();
+        // Die neue Datenbank kennt noch keinen der laufenden Prozesse.
+        foreach (var process in _tracker.Running)
+        {
+            _unsaved.TryAdd(process.Key, process);
+        }
+
+        return _store;
     }
 }

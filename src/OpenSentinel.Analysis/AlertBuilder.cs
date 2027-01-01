@@ -62,7 +62,7 @@ internal static class AlertBuilder
     public static bool HasLossGap(IReadOnlyList<MonitoringGap> gaps, DateTime firstUtc, DateTime lastUtc) => gaps.Any(gap =>
         // Pakete nutzt die Analyse nicht.
         gap.Source != GapSource.Packets
-        && gap.Kind is GapKind.EventsLost or GapKind.EventsDropped or GapKind.SessionEnded or GapKind.ReadError or GapKind.StateEvicted
+        && gap.Kind is GapKind.EventsLost or GapKind.EventsDropped or GapKind.SessionEnded or GapKind.ReadError or GapKind.StateEvicted or GapKind.StorageUnavailable
         && gap.TimeUtc <= lastUtc && (gap.EndUtc ?? gap.TimeUtc) >= firstUtc);
 
     public static Confidence FromWeaknesses(int count) => count switch

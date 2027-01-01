@@ -29,7 +29,7 @@ internal sealed class WmiMonitor(
             : null;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        options.Value.Enabled ? base.ExecuteAsync(stoppingToken) : Task.CompletedTask;
+        options.Value.Enabled ? base.ExecuteAsync(stoppingToken) : StopLeftoverAsync(sessionNames.WmiSession, stoppingToken);
 
     protected override Pipeline CreatePipeline()
     {

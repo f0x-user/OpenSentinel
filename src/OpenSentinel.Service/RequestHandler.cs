@@ -44,7 +44,7 @@ internal sealed class RequestHandler(
     }
 
     private MonitoringState State() =>
-        !buffer.Ready.Task.IsCompletedSuccessfully ? MonitoringState.Starting
+        !buffer.Ready.Task.IsCompletedSuccessfully ? buffer.StorageFailed ? MonitoringState.Unavailable : MonitoringState.Starting
         : buffer.Ready.Task.Result ? MonitoringState.Running
         : MonitoringState.Unavailable;
 

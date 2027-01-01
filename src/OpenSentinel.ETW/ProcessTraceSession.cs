@@ -80,7 +80,7 @@ public sealed class ProcessTraceSession(TraceSessionNames names) : TraceSessionB
 
         try
         {
-            var time = data.TimeStamp.ToUniversalTime();
+            var time = Time(data);
             var payload = data.EventData();
             ProcessEvent? result = null;
             if (id == 2)
@@ -120,7 +120,7 @@ public sealed class ProcessTraceSession(TraceSessionNames names) : TraceSessionB
             var commandLine = data.CommandLine;
             if (!string.IsNullOrEmpty(commandLine))
             {
-                Write(new CommandLineObserved(data.TimeStamp.ToUniversalTime(), data.ProcessID, commandLine, isRundown));
+                Write(new CommandLineObserved(Time(data), data.ProcessID, commandLine, isRundown));
             }
         }
         catch (Exception)

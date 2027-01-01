@@ -38,7 +38,7 @@ public sealed class RegistryTraceSession(TraceSessionNames names, Action<Registr
             }
 
             if (KernelRegistryEventReader.TryRead(
-                operation, data.Version, data.EventData(), data.TimeStamp.ToUniversalTime(), data.ProcessID, out var result))
+                operation, data.Version, data.EventData(), Time(data), data.ProcessID, out var result))
             {
                 handle(result);
             }

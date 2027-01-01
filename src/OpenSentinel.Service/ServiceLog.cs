@@ -38,8 +38,14 @@ internal static partial class ServiceLog
     [LoggerMessage(EventId = 1306, Level = LogLevel.Error, Message = "Speicherfehler, die Daten werden vorerst zurückgehalten: {Reason}")]
     public static partial void StorageError(ILogger logger, string reason);
 
-    [LoggerMessage(EventId = 1307, Level = LogLevel.Critical, Message = "Speicher nicht verfügbar, es findet keine Überwachung statt: {Reason}")]
-    public static partial void StorageUnavailable(ILogger logger, string reason);
+    [LoggerMessage(EventId = 1307, Level = LogLevel.Critical, Message = "Speicher nicht verfügbar, es findet keine Überwachung statt. Neuer Versuch alle {Seconds} s: {Reason}")]
+    public static partial void StorageUnavailable(ILogger logger, double seconds, string reason);
+
+    [LoggerMessage(EventId = 1311, Level = LogLevel.Information, Message = "Speicher wieder verfügbar, die Überwachung beginnt.")]
+    public static partial void StorageAvailable(ILogger logger);
+
+    [LoggerMessage(EventId = 1312, Level = LogLevel.Critical, Message = "Die Datenbank war beschädigt und wurde beiseitegestellt. Eine neue ist angelegt, frühere Einträge und Warnungen fehlen darin.")]
+    public static partial void DatabaseReplaced(ILogger logger);
 
     [LoggerMessage(EventId = 1308, Level = LogLevel.Error, Message = "{Count} nicht speicherbare Datensätze wurden verworfen.")]
     public static partial void DataDiscarded(ILogger logger, int count);

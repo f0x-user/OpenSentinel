@@ -15,8 +15,15 @@ internal sealed record Acknowledgement(Guid Id, RiskLevel Seen, TaskCompletionSo
 /// <summary>Übergabe von der Datei-, Registry-, Netzwerk-, Modul- und WMI-Überwachung und vom Paketmitschnitt an die Verarbeitungsschleife.</summary>
 internal sealed class ActivityBuffer
 {
-    // Muss die Wartezeit von 3 s auch unter Last überbrücken.
+    private bool _storageFailed;
+
     private const int Capacity = 300_000;
+
+    /// <summary>
+    /// Darüber wartet die Verarbeitung nicht mehr auf verspätete Prozessstarts. Sonst begrenzte allein die Wartezeit
+    /// den Durchsatz: Was in 3 s anfällt, passte bei sehr hoher Last nicht mehr in den Puffer.
+    /// </summary>
+    public const int HighWater = 100_000;
 
     public Channel<FileAccessRecord> Files { get; } = Channel.CreateBounded<FileAccessRecord>(Capacity);
 
@@ -41,6 +48,13 @@ internal sealed class ActivityBuffer
 
     /// <summary>Ob die Sitzung einer eingeschalteten Überwachung gerade läuft. Ausgeschaltete fehlen.</summary>
     public ConcurrentDictionary<GapSource, bool> Running { get; } = [];
+
+    /// <summary>Ob der Speicher gerade nicht verfügbar ist und deshalb nicht überwacht wird.</summary>
+    public bool StorageFailed
+    {
+        get => Volatile.Read(ref _storageFailed);
+        set => Volatile.Write(ref _storageFailed, value);
+    }
 
     /// <summary>Wahr, sobald gespeichert werden kann; falsch, wenn nicht überwacht wird.</summary>
     public TaskCompletionSource<bool> Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

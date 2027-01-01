@@ -19,6 +19,12 @@ public enum GapKind
 
     /// <summary>Ältere Daten wurden wegen einer Obergrenze gelöscht.</summary>
     DataDeleted,
+
+    /// <summary>Der Speicher war nicht benutzbar; in dieser Zeit wurde nicht überwacht oder Daten gingen verloren.</summary>
+    StorageUnavailable,
+
+    /// <summary>Die Datenbank war beschädigt und wurde durch eine neue ersetzt.</summary>
+    DatabaseReplaced,
 }
 
 /// <summary>Welche Überwachung von einer Lücke betroffen ist.</summary>

@@ -50,7 +50,7 @@ public sealed class NetworkTraceSession(TraceSessionNames names, Action<NetworkE
         try
         {
             NetworkEvent? result = null;
-            var time = data.TimeStamp.ToUniversalTime();
+            var time = Time(data);
             if (isDns)
             {
                 if (DnsClientEventReader.TryRead((int)data.ID, data.Version, data.EventData(), time, data.ProcessID, out var answer))

@@ -29,7 +29,8 @@ internal sealed class ProcessMonitor(
     // Bis dahin sind auch verspätet zugestellte Prozessstarts verarbeitet.
     private static readonly TimeSpan ActivityDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan CounterInterval = TimeSpan.FromSeconds(5);
+    private const long CounterInterval = 5000;
+    private static readonly TimeSpan StorageRetryDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(60);
 
     private static DateTime Now => DateTime.UtcNow;
@@ -55,20 +56,18 @@ internal sealed class ProcessMonitor(
             return;
         }
 
-        ProcessStore store;
-        try
+        var opener = new StoreOpener(
+            () => DataDirectory.Prepare(options.Value.DataDirectory),
+            directory => new ProcessStore(directory, options.Value, TimeProvider.System),
+            RecordConfiguration,
+            logger);
+        if (await OpenStoreAsync(opener, stoppingToken).ConfigureAwait(false) is not { } store)
         {
-            var directory = DataDirectory.Prepare(options.Value.DataDirectory);
-            store = new ProcessStore(directory, options.Value, TimeProvider.System);
-            RecordConfiguration(store);
-        }
-        catch (Exception exception) when (exception is StorageException or DbException or IOException or UnauthorizedAccessException)
-        {
-            ServiceLog.StorageUnavailable(logger, exception.Message);
             return;
         }
 
-        using (store)
+        ProcessRecorder? recorder = null;
+        try
         {
             var inspector = new FileInspector(verifier);
             await using (inspector.ConfigureAwait(false))
@@ -76,15 +75,60 @@ internal sealed class ProcessMonitor(
                 var analysis = analysisOptions.Value.Enabled
                     ? new AnalysisPipeline(
                         () => AnalysisPipeline.CreateSettings(analysisOptions.Value, analysisSources),
-                        store.ReadBaseline,
+                        () => (recorder is null ? store : recorder.Store)?.ReadBaseline() ?? [],
                         TimeProvider.System,
                         logger)
                     : null;
-                var recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger, analysis);
+                recorder = new ProcessRecorder(store, new DevicePathResolver(), inspector, logger, analysis, () => opener.Replace());
                 activities.Ready.TrySetResult(true);
                 await MonitorAsync(recorder, stoppingToken).ConfigureAwait(false);
             }
         }
+        finally
+        {
+            (recorder is null ? store : recorder.Store)?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Öffnet den Speicher und versucht es bei einem Fehler weiter, etwa bei voller Festplatte oder wenn ein früherer
+    /// Dienst noch nicht beendet ist. Sonst bliebe der Rechner bis zum nächsten Start unüberwacht.
+    /// </summary>
+    private async Task<ProcessStore?> OpenStoreAsync(StoreOpener opener, CancellationToken stoppingToken)
+    {
+        DateTime? failedSince = null;
+        var reported = "";
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var store = opener.Open(failedSince is { } since
+                    ? new MonitoringGap(since, GapKind.StorageUnavailable, 1, "Der Speicher war nicht verfügbar, es wurde nicht überwacht.", Now)
+                    : null);
+                if (failedSince is not null)
+                {
+                    ServiceLog.StorageAvailable(logger);
+                }
+
+                activities.StorageFailed = false;
+                return store;
+            }
+            catch (Exception exception) when (exception is StorageException or DbException or IOException or UnauthorizedAccessException)
+            {
+                failedSince ??= Now;
+                activities.StorageFailed = true;
+                // Nur bei einem neuen Grund, sonst alle 30 s dieselbe Meldung.
+                if (exception.Message != reported)
+                {
+                    reported = exception.Message;
+                    ServiceLog.StorageUnavailable(logger, StorageRetryDelay.TotalSeconds, reported);
+                }
+            }
+
+            await WaitAsync(StorageRetryDelay, stoppingToken).ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     /// <summary>Hält fest, was sich an den Einstellungen seit dem letzten Start geändert hat.</summary>
@@ -191,8 +235,8 @@ internal sealed class ProcessMonitor(
     // Während die Prozesssitzung nicht läuft, gehen die anderen Zugriffe weiter.
     private async Task IdleAsync(ProcessRecorder recorder, TimeSpan duration, CancellationToken stoppingToken)
     {
-        var end = Now + duration;
-        while (!stoppingToken.IsCancellationRequested && Now < end)
+        var end = Environment.TickCount64 + (long)duration.TotalMilliseconds;
+        while (!stoppingToken.IsCancellationRequested && Environment.TickCount64 < end)
         {
             PumpActivities(recorder, Now - ActivityDelay);
             recorder.FlushIfDue(Now);
@@ -214,8 +258,13 @@ internal sealed class ProcessMonitor(
             recorder.AddGap(gap);
         }
 
+        // Zeiten aus der Zukunft gibt es nur nach einer zurückgestellten Uhr; darauf zu warten hielte alles dahinter auf.
+        var future = until == DateTime.MaxValue ? until : Now + ActivityDelay;
+        bool IsDue(DateTime time) => time <= until || time > future;
+
         var files = 0;
-        while (files < MaxActivitiesPerRound && activities.Files.Reader.TryPeek(out var next) && next.LastUtc <= until
+        var waitingFiles = activities.Files.Reader.Count - ActivityBuffer.HighWater;
+        while (files < MaxActivitiesPerRound && activities.Files.Reader.TryPeek(out var next) && (files < waitingFiles || IsDue(next.LastUtc))
             && activities.Files.Reader.TryRead(out var record))
         {
             recorder.Handle(record);
@@ -223,7 +272,8 @@ internal sealed class ProcessMonitor(
         }
 
         var registry = 0;
-        while (registry < MaxActivitiesPerRound && activities.Registry.Reader.TryPeek(out var next) && next.TimeUtc <= until
+        var waitingRegistry = activities.Registry.Reader.Count - ActivityBuffer.HighWater;
+        while (registry < MaxActivitiesPerRound && activities.Registry.Reader.TryPeek(out var next) && (registry < waitingRegistry || IsDue(next.TimeUtc))
             && activities.Registry.Reader.TryRead(out var record))
         {
             recorder.Handle(record);
@@ -231,7 +281,7 @@ internal sealed class ProcessMonitor(
         }
 
         var connections = 0;
-        while (connections < MaxActivitiesPerRound && activities.Connections.Reader.TryPeek(out var next) && next.LastUtc <= until
+        while (connections < MaxActivitiesPerRound && activities.Connections.Reader.TryPeek(out var next) && IsDue(next.LastUtc)
             && activities.Connections.Reader.TryRead(out var connection))
         {
             recorder.Handle(connection);
@@ -239,7 +289,7 @@ internal sealed class ProcessMonitor(
         }
 
         var dns = 0;
-        while (dns < MaxActivitiesPerRound && activities.Dns.Reader.TryPeek(out var next) && next.TimeUtc <= until
+        while (dns < MaxActivitiesPerRound && activities.Dns.Reader.TryPeek(out var next) && IsDue(next.TimeUtc)
             && activities.Dns.Reader.TryRead(out var record))
         {
             recorder.Handle(record);
@@ -247,7 +297,7 @@ internal sealed class ProcessMonitor(
         }
 
         var modules = 0;
-        while (modules < MaxActivitiesPerRound && activities.Modules.Reader.TryPeek(out var next) && next.TimeUtc <= until
+        while (modules < MaxActivitiesPerRound && activities.Modules.Reader.TryPeek(out var next) && IsDue(next.TimeUtc)
             && activities.Modules.Reader.TryRead(out var module))
         {
             recorder.Handle(module);
@@ -255,7 +305,7 @@ internal sealed class ProcessMonitor(
         }
 
         var queries = 0;
-        while (queries < MaxActivitiesPerRound && activities.Wmi.Reader.TryPeek(out var next) && next.TimeUtc <= until
+        while (queries < MaxActivitiesPerRound && activities.Wmi.Reader.TryPeek(out var next) && IsDue(next.TimeUtc)
             && activities.Wmi.Reader.TryRead(out var query))
         {
             recorder.Handle(query);
@@ -286,7 +336,7 @@ internal sealed class ProcessMonitor(
     private async Task<TraceCounters> PumpAsync(ProcessTraceSession session, ProcessRecorder recorder, CancellationToken stoppingToken)
     {
         var counters = default(TraceCounters);
-        var nextCounters = Now + CounterInterval;
+        var nextCounters = Environment.TickCount64 + CounterInterval;
 
         while (!stoppingToken.IsCancellationRequested && !session.Ended.IsCompleted)
         {
@@ -297,10 +347,10 @@ internal sealed class ProcessMonitor(
                 handled++;
             }
 
-            if (Now >= nextCounters)
+            if (Environment.TickCount64 >= nextCounters)
             {
                 counters = ReportCounters(session, recorder, counters);
-                nextCounters = Now + CounterInterval;
+                nextCounters = Environment.TickCount64 + CounterInterval;
             }
 
             var more = PumpActivities(recorder, Now - ActivityDelay);

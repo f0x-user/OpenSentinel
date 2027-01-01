@@ -4,6 +4,7 @@ using OpenSentinel.Core.Activity;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Configuration;
 using OpenSentinel.Core.Processes;
+using SQLitePCL;
 
 namespace OpenSentinel.Storage;
 
@@ -11,12 +12,14 @@ namespace OpenSentinel.Storage;
 public sealed partial class ProcessStore : IDisposable
 {
     public const string FileName = "opensentinel.db";
+    internal const string LockFileName = "opensentinel.lock";
     internal const int SchemaVersion = 7;
 
     // Archive bekommen höchstens diesen Anteil der Größengrenze, eine Datei höchstens ein Fünftel davon.
     private const int ArchiveShare = 4;
     private const int MinArchiveFiles = 5;
 
+    private readonly FileStream _lock;
     private readonly SqliteConnection _connection;
     private readonly string _path;
     private readonly long _maxBytes;
@@ -47,6 +50,7 @@ public sealed partial class ProcessStore : IDisposable
         _retention = TimeSpan.FromDays(retentionDays);
         _time = time;
         _maxArchiveBytes = maxBytes / ArchiveShare;
+        _lock = Lock(directory);
         _archive = new EventArchive(directory, Math.Min(maxArchiveFileBytes, _maxArchiveBytes / MinArchiveFiles));
         // Ohne Verbindungspool wird die Datei beim Freigeben wirklich geschlossen.
         _connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString());
@@ -59,14 +63,38 @@ public sealed partial class ProcessStore : IDisposable
         catch (SqliteException exception)
         {
             _connection.Dispose();
+            _lock.Dispose();
             throw new StorageException(
-                $"Datenbank „{_path}“ kann nicht verwendet werden (möglicherweise beschädigt), sie wird nicht verändert oder gelöscht: {exception.Message}",
+                $"Datenbank „{_path}“ kann nicht verwendet werden, sie wird nicht verändert oder gelöscht: {exception.Message}",
                 exception);
         }
         catch
         {
             _connection.Dispose();
+            _lock.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Ob der Fehler bedeutet, dass die Datenbank selbst beschädigt ist, nicht nur gerade unbenutzbar.</summary>
+    public static bool IsDamage(Exception exception) =>
+        (exception as SqliteException ?? exception.InnerException as SqliteException)
+            is { SqliteErrorCode: raw.SQLITE_CORRUPT or raw.SQLITE_NOTADB };
+
+    /// <summary>Stellt eine beschädigte Datenbank im selben Ordner beiseite. Sie darf nicht geöffnet sein.</summary>
+    /// <exception cref="StorageException">Nicht möglich, etwa weil gerade jemand liest.</exception>
+    public static void SetAside(string directory)
+    {
+        try
+        {
+            using (Lock(directory))
+            {
+                StorageFiles.SetAside(Path.Combine(directory, FileName));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StorageException($"Die beschädigte Datenbank lässt sich nicht beiseitestellen: {exception.Message}", exception);
         }
     }
 
@@ -74,6 +102,9 @@ public sealed partial class ProcessStore : IDisposable
     /// Speichert alles oder nichts. Danach folgt ein Schritt der Bereinigung; scheitert er, steht der Grund in
     /// <see cref="MaintenanceError"/>.
     /// </summary>
+    /// <exception cref="SqliteException">
+    /// Bei einer beschädigten Datenbank (<see cref="IsDamage"/>) auch dann, wenn nur die Bereinigung darauf stieß.
+    /// </exception>
     public void Save(
         IReadOnlyCollection<ProcessInfo> processes,
         IReadOnlyCollection<MonitoringGap> gaps,
@@ -236,6 +267,22 @@ public sealed partial class ProcessStore : IDisposable
         _packetInsert?.Dispose();
         _flowUpsert?.Dispose();
         _connection.Dispose();
+        _lock.Dispose();
+    }
+
+    // Zwei Dienste mit denselben Daten würden sich auch gegenseitig die ETW-Sitzungen beenden. Windows gibt die Sperre
+    // nach einem harten Abbruch selbst frei; der Ordner schützt sie vor anderen Konten.
+    private static FileStream Lock(string directory)
+    {
+        try
+        {
+            return new FileStream(
+                Path.Combine(directory, LockFileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StorageException($"Der Datenordner ist nicht verwendbar oder gehört schon zu einem laufenden Dienst: {exception.Message}", exception);
+        }
     }
 
     private void Initialize()

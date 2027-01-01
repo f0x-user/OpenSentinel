@@ -37,7 +37,7 @@ internal sealed class ModuleMonitor(
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        options.Value.Enabled ? base.ExecuteAsync(stoppingToken) : Task.CompletedTask;
+        options.Value.Enabled ? base.ExecuteAsync(stoppingToken) : StopLeftoverAsync(sessionNames.ModuleSession, stoppingToken);
 
     protected override Pipeline CreatePipeline()
     {

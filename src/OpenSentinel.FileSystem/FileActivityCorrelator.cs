@@ -104,7 +104,7 @@ public sealed class FileActivityCorrelator(
     /// <summary>Gibt Datensätze mit Änderungen aus, die älter als <see cref="MaxHold"/> sind.</summary>
     public void Tick(DateTime nowUtc)
     {
-        while (_due.TryPeek(out var next) && (next.State.Segment != next.Segment || nowUtc - next.Segment.FirstUtc >= MaxHold))
+        while (_due.TryPeek(out var next) && (next.State.Segment != next.Segment || (nowUtc - next.Segment.FirstUtc).Duration() >= MaxHold))
         {
             _due.Dequeue();
             if (next.State.Segment == next.Segment)

@@ -57,7 +57,7 @@ public sealed class ConnectionCorrelator(
     /// <summary>Gibt fällige Zwischenstände aus und schließt UDP-Verbindungen ohne Verkehr ab.</summary>
     public void Tick(DateTime nowUtc)
     {
-        while (_due.TryPeek(out var next) && (!IsPending(next.Connection, next.Version) || nowUtc - next.SinceUtc >= MaxHold))
+        while (_due.TryPeek(out var next) && (!IsPending(next.Connection, next.Version) || (nowUtc - next.SinceUtc).Duration() >= MaxHold))
         {
             _due.Dequeue();
             if (IsPending(next.Connection, next.Version))

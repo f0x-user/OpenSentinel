@@ -1,3 +1,4 @@
+using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
 
 namespace OpenSentinel.ETW;
@@ -25,6 +26,7 @@ public abstract class TraceSessionBase : IDisposable
     private readonly TaskCompletionSource<string> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<TraceEventSession> _owned = [];
     private readonly List<(TraceEventSession Session, Thread Thread)> _running = [];
+    private readonly EventClock _clock = new();
     private long _readErrors;
     private long _dropped;
     private long _eventsLost;
@@ -50,6 +52,16 @@ public abstract class TraceSessionBase : IDisposable
         }
 
         return new TraceCounters(Interlocked.Read(ref _readErrors), Interlocked.Read(ref _dropped), _eventsLost);
+    }
+
+    /// <summary>
+    /// Beendet eine nach einem harten Abbruch verwaiste Sitzung, die der Dienst nicht mehr braucht. Benötigte
+    /// übernimmt der nächste Start unter demselben Namen.
+    /// </summary>
+    public static void StopLeftover(string name)
+    {
+        using var session = TraceEventSession.GetActiveSession(name);
+        session?.Stop(noThrow: true);
     }
 
     /// <summary>Beendet die eigenen Sitzungen.</summary>
@@ -90,6 +102,9 @@ public abstract class TraceSessionBase : IDisposable
     protected virtual void OnStopped()
     {
     }
+
+    /// <summary>Zeit eines Ereignisses nach der Systemuhr.</summary>
+    protected DateTime Time(TraceEvent data) => _clock.Correct(data.TimeStamp.ToUniversalTime());
 
     protected void CountReadError() => Interlocked.Increment(ref _readErrors);
 
