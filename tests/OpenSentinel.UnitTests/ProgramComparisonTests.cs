@@ -614,6 +614,25 @@ public class ProgramComparisonTests
     }
 
     [Fact]
+    public void Jede_neue_Adresse_ohne_Namen_wird_einzeln_gemeldet()
+    {
+        var scenario = Known();
+        Update(scenario);
+        var app = Run(scenario, Updated);
+        scenario.Send(app, 3, 5000, ip: "93.184.216.1");
+        var first = scenario.Single(10);
+
+        scenario.Send(app, 12, 9_000_000, ip: "93.184.216.2");
+        var second = Assert.Single(scenario.Evaluate(20));
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(
+            [("93.184.216.1", 5000L), ("93.184.216.2", 9_000_000L)],
+            second.Steps.Where(step => step.Indicator == K.NewDestination).Select(step => (step.Target!, step.Bytes!.Value)));
+        Assert.Contains("an 2 neue Ziele", Reason(second), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Information_gibt_es_je_Programm_einmal_und_stuendlich()
     {
         var scenario = Known();

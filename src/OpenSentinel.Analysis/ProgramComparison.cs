@@ -493,7 +493,11 @@ internal sealed class ProgramComparison(
             first ??= Memory.First(program, BaselineKind.ProgramDestination, ProgramMemory.ManyDestinations);
             if (first is { } seen && Judge(seen).Update is { } update)
             {
-                destinations.Add(new Destination(group.First().Process, group.First().Traffic.Target, update, [.. group.Select(e => e.Traffic)]));
+                // Bekannt sind Adressen ohne Namen nur gemeinsam; gemeldet wird jede für sich.
+                destinations.AddRange(group
+                    .GroupBy(entry => DestinationName.ShortenOrAddress(entry.Traffic.Target))
+                    .Select(target => new Destination(
+                        target.First().Process, target.First().Traffic.Target, update, [.. target.Select(entry => entry.Traffic)])));
             }
         }
 
