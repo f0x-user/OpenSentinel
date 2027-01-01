@@ -3,7 +3,12 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\OpenSentinel.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Dasselbe Symbol noch einmal als Ressource für die Fenster. -->
+    <Resource Include="Assets\OpenSentinel.ico" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSentinel.IntegrationTests" />
     <InternalsVisibleTo Include="OpenSentinel.UnitTests" />

@@ -2,6 +2,7 @@ using OpenSentinel.Analysis;
 
 namespace OpenSentinel.UnitTests;
 
+[Collection(AllocationTests.Name)]
 public class SystemDataClassifierTests
 {
     [Theory]

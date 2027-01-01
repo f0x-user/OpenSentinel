@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
+using OpenSentinel.UI.Designs;
 
 namespace OpenSentinel.UnitTests;
 
@@ -14,16 +15,18 @@ internal static class UiThread
     /// <summary>Arbeitet alle anstehenden Aufgaben ab, auch Layout und Bindungen.</summary>
     public static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
-    public static void UseTheme(string theme)
+    public static void UseTheme(string theme, string design)
     {
         var dictionaries = Application.Current.Resources.MergedDictionaries;
         dictionaries.Clear();
-        dictionaries.Add(Load($"/PresentationFramework.Fluent;component/Themes/Fluent.{theme}.xaml"));
-        dictionaries.Add(Load("/OpenSentinel.UI;component/Theme.xaml"));
+        dictionaries.Add(Fluent(theme));
+        Design.Find(design).Apply(Application.Current.Resources, highContrast: false);
     }
 
-    private static ResourceDictionary Load(string path) =>
-        new() { Source = new Uri("pack://application:,,," + path, UriKind.Absolute) };
+    public static ResourceDictionary Fluent(string theme) => new()
+    {
+        Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{theme}.xaml", UriKind.Absolute),
+    };
 
     private static Dispatcher Start()
     {
@@ -31,7 +34,7 @@ internal static class UiThread
         var thread = new Thread(() =>
         {
             _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            UseTheme("Light");
+            UseTheme("Light", "classic");
             PresentationTraceSources.Refresh();
             ready.SetResult(Dispatcher.CurrentDispatcher);
             Dispatcher.Run();

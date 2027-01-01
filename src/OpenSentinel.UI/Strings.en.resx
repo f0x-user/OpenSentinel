@@ -262,6 +262,9 @@
   <data name="Settings.Title"><value>Settings</value></data>
   <data name="Settings.Interface"><value>Interface</value></data>
   <data name="Settings.Language"><value>Language</value></data>
+  <data name="Settings.Design"><value>Design</value></data>
+  <data name="Settings.DesignClassic"><value>Classic</value></data>
+  <data name="Settings.DesignModern"><value>Modern</value></data>
   <data name="Settings.StartWithWindows"><value>Start with Windows</value></data>
   <data name="Settings.StartWithWindowsHint"><value>Starts the interface hidden in the notification area after you sign in.</value></data>
   <data name="Settings.NotifyLevel"><value>Notification level</value></data>

@@ -2,7 +2,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using OpenSentinel.UI.ViewModels;
 
-namespace OpenSentinel.UI.Views;
+namespace OpenSentinel.UI.Designs.Modern;
 
 public partial class ProcessesView : UserControl
 {

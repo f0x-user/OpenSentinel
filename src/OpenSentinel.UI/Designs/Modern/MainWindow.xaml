@@ -1,10 +1,12 @@
-<Window x:Class="OpenSentinel.UI.Views.MainWindow"
+<designs:MainWindowBase x:Class="OpenSentinel.UI.Designs.Modern.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:OpenSentinel.UI.Localization"
-        xmlns:views="clr-namespace:OpenSentinel.UI.Views"
+        xmlns:designs="clr-namespace:OpenSentinel.UI.Designs"
+        xmlns:views="clr-namespace:OpenSentinel.UI.Designs.Modern"
         xmlns:vm="clr-namespace:OpenSentinel.UI.ViewModels"
         Title="OpenSentinel" Width="1200" Height="800" MinWidth="900" MinHeight="600"
+        Icon="pack://application:,,,/OpenSentinel.UI;component/Assets/OpenSentinel.ico"
         WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
@@ -76,4 +78,4 @@
 
     <ContentControl Grid.Row="1" Grid.Column="1" Margin="16,8,16,16" Content="{Binding CurrentPage}" Focusable="False" />
   </Grid>
-</Window>
+</designs:MainWindowBase>

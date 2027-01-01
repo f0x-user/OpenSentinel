@@ -1,33 +1,85 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.UI.Designs;
 using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 using OpenSentinel.UI.ViewModels;
-using OpenSentinel.UI.Views;
 
 namespace OpenSentinel.UnitTests;
 
 /// <summary>
 /// Lädt jede Seite und das Popup mit erfundenen Daten und wertet Bindungsfehler als Fehlschlag. Mit
-/// OPENSENTINEL_SCREENSHOTS entstehen zusätzlich Bilder in hell und dunkel.
+/// OPENSENTINEL_SCREENSHOTS entstehen zusätzlich Bilder in hell und dunkel. Alles läuft für jedes Design.
 /// </summary>
 public class ViewTests
 {
     private static readonly string? Screenshots = Environment.GetEnvironmentVariable("OPENSENTINEL_SCREENSHOTS");
 
-    public static TheoryData<PageKind, string, int, int> Pages()
+    public static TheoryData<string, PageKind, string, int, int> Pages()
     {
-        var data = new TheoryData<PageKind, string, int, int>();
-        foreach (var page in Enum.GetValues<PageKind>())
+        var data = new TheoryData<string, PageKind, string, int, int>();
+        foreach (var design in Design.All)
         {
-            data.Add(page, "Light", 1200, 800);
-            data.Add(page, "Dark", 1200, 800);
-            data.Add(page, "Light", 900, 600);
+            foreach (var page in Enum.GetValues<PageKind>())
+            {
+                data.Add(design.Id, page, "Light", 1200, 800);
+                data.Add(design.Id, page, "Dark", 1200, 800);
+                data.Add(design.Id, page, "Light", 900, 600);
+            }
+        }
+
+        return data;
+    }
+
+    public static TheoryData<string, string> Themes()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var design in Design.All)
+        {
+            data.Add(design.Id, "Light");
+            data.Add(design.Id, "Dark");
+        }
+
+        return data;
+    }
+
+    public static TheoryData<string, string> ThemesWithContrast()
+    {
+        var data = Themes();
+        foreach (var design in Design.All)
+        {
+            data.Add(design.Id, "HC");
+        }
+
+        return data;
+    }
+
+    public static TheoryData<string, PageKind, string, string> Languages()
+    {
+        var data = new TheoryData<string, PageKind, string, string>();
+        foreach (var design in Design.All)
+        {
+            data.Add(design.Id, PageKind.Overview, "Übersicht", "Overview");
+            data.Add(design.Id, PageKind.Alerts, "Warnungen", "Alerts");
+            data.Add(design.Id, PageKind.Processes, "Prozesse", "Processes");
+            data.Add(design.Id, PageKind.Timeline, "Zeitleiste", "Timeline");
+            data.Add(design.Id, PageKind.Settings, "Einstellungen", "Settings");
+        }
+
+        return data;
+    }
+
+    public static TheoryData<string, WindowState> States()
+    {
+        var data = new TheoryData<string, WindowState>();
+        foreach (var design in Design.All)
+        {
+            data.Add(design.Id, WindowState.Normal);
+            data.Add(design.Id, WindowState.Maximized);
         }
 
         return data;
@@ -35,14 +87,14 @@ public class ViewTests
 
     [Theory]
     [MemberData(nameof(Pages))]
-    public void Seite_laedt_ohne_Bindungsfehler(PageKind page, string theme, int width, int height) => Check(theme, () =>
+    public void Seite_laedt_ohne_Bindungsfehler(string design, PageKind page, string theme, int width, int height) => Check(design, theme, () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
         var main = new MainViewModel(
             client, client, new FixedTime(),
             new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
-        var window = new MainWindow { DataContext = main };
+        var window = NewWindow(design, main);
 
         // Erst leer anzeigen, dann füllen, wie beim echten Start.
         var root = Show(window, width, height);
@@ -73,21 +125,20 @@ public class ViewTests
             Assert.NotEmpty(Descendants<GridViewRowPresenter>(window));
         }
 
-        Save(window, root, $"{page}-{theme}-{width}");
+        Save(window, root, $"{design}-{page}-{theme}-{width}");
         window.Close();
     });
 
     [Theory]
-    [InlineData("Light")]
-    [InlineData("Dark")]
-    public void Zustaende_ohne_Daten_und_ohne_Verbindung_laden(string theme) => Check(theme, () =>
+    [MemberData(nameof(Themes))]
+    public void Zustaende_ohne_Daten_und_ohne_Verbindung_laden(string design, string theme) => Check(design, theme, () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
         var main = new MainViewModel(
             client, client, new FixedTime(),
             new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications { Disabled = true }));
-        var window = new MainWindow { DataContext = main };
+        var window = NewWindow(design, main);
         var root = Show(window, 900, 600);
         foreach (var page in Enum.GetValues<PageKind>().Reverse())
         {
@@ -98,31 +149,27 @@ public class ViewTests
             UiThread.Pump();
         }
 
-        Save(window, root, $"Getrennt-{theme}");
+        Save(window, root, $"{design}-Getrennt-{theme}");
         client.Answer = (request, _) => Task.FromResult(SampleData.Answer(request));
         main.RefreshAsync().GetAwaiter().GetResult();
         client.Answer = (_, _) => Task.FromException<Core.Messages.PipeResponse>(
             new UI.Connection.ConnectionException(UI.Connection.ConnectionFailure.UntrustedServer));
         main.RefreshAsync().GetAwaiter().GetResult();
         UiThread.Pump();
-        Save(window, root, $"Veraltet-{theme}");
+        Save(window, root, $"{design}-Veraltet-{theme}");
         window.Close();
     });
 
     [Theory]
-    [InlineData(PageKind.Overview, "Übersicht", "Overview")]
-    [InlineData(PageKind.Alerts, "Warnungen", "Alerts")]
-    [InlineData(PageKind.Processes, "Prozesse", "Processes")]
-    [InlineData(PageKind.Timeline, "Zeitleiste", "Timeline")]
-    [InlineData(PageKind.Settings, "Einstellungen", "Settings")]
-    public void Sprachwechsel_aendert_die_offene_Seite_sofort(PageKind page, string german, string english) => Check("Light", () =>
+    [MemberData(nameof(Languages))]
+    public void Sprachwechsel_aendert_die_offene_Seite_sofort(string design, PageKind page, string german, string english) => Check(design, "Light", () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
         var settings = new SettingsViewModel(
             new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications(), Localizer.Current);
         var main = new MainViewModel(client, client, new FixedTime(), settings);
-        var window = new MainWindow { DataContext = main };
+        var window = NewWindow(design, main);
         var root = Show(window, 1200, 800);
         try
         {
@@ -136,7 +183,7 @@ public class ViewTests
 
             Assert.Contains(english, Texts(window));
             Assert.DoesNotContain(german, Texts(window));
-            Save(window, root, $"{page}-en");
+            Save(window, root, $"{design}-{page}-en");
         }
         finally
         {
@@ -148,13 +195,13 @@ public class ViewTests
     });
 
     [Theory]
-    [InlineData("Light")]
-    [InlineData("Dark")]
-    public void Popup_laedt_und_nimmt_den_Fokus_nicht(string theme) => Check(theme, () =>
+    [MemberData(nameof(Themes))]
+    public void Popup_laedt_und_nimmt_den_Fokus_nicht(string design, string theme) => Check(design, theme, () =>
     {
         var popup = new PopupViewModel(new FakeClient(), new FixedTime());
         popup.AddAsync([.. SampleData.Alerts().Where(alert => alert.Level >= RiskLevel.High)]).GetAwaiter().GetResult();
-        var window = new PopupWindow { DataContext = popup };
+        var window = Design.Find(design).CreatePopupWindow();
+        window.DataContext = popup;
         Assert.False(window.ShowActivated);
         Assert.True(window.Topmost);
         window.Show();
@@ -164,7 +211,7 @@ public class ViewTests
         UiThread.Pump();
         popup.PreviousCommand.Execute(null);
         UiThread.Pump();
-        Save(window, (FrameworkElement)window.Content, $"Popup-{theme}");
+        Save(window, (FrameworkElement)window.Content, $"{design}-Popup-{theme}");
 
         // Schließen über das Fenster heißt „Später“.
         window.Close();
@@ -172,17 +219,15 @@ public class ViewTests
     });
 
     [Theory]
-    [InlineData("Light")]
-    [InlineData("Dark")]
-    [InlineData("HC")]
-    public void Regler_der_Meldestufe(string theme) => Check(theme == "HC" ? "Light" : theme, () =>
+    [MemberData(nameof(ThemesWithContrast))]
+    public void Regler_der_Meldestufe(string design, string theme) => Check(design, theme == "HC" ? "Light" : theme, () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
         var settings = new SettingsViewModel(
             new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications());
         var main = new MainViewModel(client, client, new FixedTime(), settings);
-        var window = new MainWindow { DataContext = main };
+        var window = NewWindow(design, main);
         if (theme == "HC")
         {
             // Ein Fluent-Thema mit Herkunftsangabe ersetzt WPF durch das von Windows, darum nur die Einträge am Fenster.
@@ -209,7 +254,7 @@ public class ViewTests
         Assert.Equal("Meldestufe", peer.GetName());
         Assert.StartsWith("Ab Mittel (Standard). ", peer.GetHelpText(), StringComparison.Ordinal);
         Assert.DoesNotContain(Visible(window), text => text == Localizer.Current["Settings.CriticalOnly"]);
-        Save(window, root, $"Meldestufe-{theme}-3");
+        Save(window, root, $"{design}-Meldestufe-{theme}-3");
 
         // Die Befehle hinter Pfeiltasten und Pos1.
         Slider.IncreaseSmall.Execute(null, slider);
@@ -223,7 +268,7 @@ public class ViewTests
         Assert.Contains("Nur Kritisch", Visible(window));
         Assert.Contains(Localizer.Current["Settings.CriticalOnly"], Visible(window));
         Assert.StartsWith("Nur Kritisch. ", peer.GetHelpText(), StringComparison.Ordinal);
-        Save(window, root, $"Meldestufe-{theme}-1");
+        Save(window, root, $"{design}-Meldestufe-{theme}-1");
         window.Close();
 
         static List<string> Visible(Window window) =>
@@ -231,9 +276,8 @@ public class ViewTests
     });
 
     [Theory]
-    [InlineData("Light")]
-    [InlineData("Dark")]
-    public void Export_in_Warnung_Prozess_Einstellungen_und_Statuszeile(string theme) => Check(theme, () =>
+    [MemberData(nameof(Themes))]
+    public void Export_in_Warnung_Prozess_Einstellungen_und_Statuszeile(string design, string theme) => Check(design, theme, () =>
     {
         using var directory = new TempDirectory();
         var client = new FakeClient();
@@ -243,7 +287,7 @@ public class ViewTests
             client, client, new FixedTime(),
             new SettingsViewModel(new UiSettingsStore(directory.File("ui.json")), new FakeAutostart(), new FakeWindowsNotifications()),
             shell);
-        var window = new MainWindow { DataContext = main };
+        var window = NewWindow(design, main);
         var root = Show(window, 900, 600);
         main.RefreshAsync().GetAwaiter().GetResult();
 
@@ -253,14 +297,14 @@ public class ViewTests
         var button = Assert.Single(Buttons(window, "Programm exportieren…"));
         Assert.True(button.IsEnabled);
         Assert.Equal(SampleData.LongPath, button.CommandParameter);
-        Save(window, root, $"Export-Warnung-{theme}");
+        Save(window, root, $"{design}-Export-Warnung-{theme}");
 
         main.SelectedPage = PageKind.Processes;
         main.Processes.RefreshAsync().GetAwaiter().GetResult();
         main.Processes.Selected = main.Processes.Rows.First(row => row.Pid == 4001);
         UiThread.Pump();
         Assert.True(Assert.Single(Buttons(window, "Programm exportieren…")).IsEnabled);
-        Save(window, root, $"Export-Prozess-{theme}");
+        Save(window, root, $"{design}-Export-Prozess-{theme}");
 
         main.SelectedPage = PageKind.Settings;
         UiThread.Pump();
@@ -269,19 +313,19 @@ public class ViewTests
         Assert.Empty(Buttons(window, "Ordner öffnen"));
         all.BringIntoView();
         UiThread.Pump();
-        Save(window, root, $"Export-Einstellungen-{theme}");
+        Save(window, root, $"{design}-Export-Einstellungen-{theme}");
 
         all.Command.Execute(null);
         UiThread.Pump();
         Assert.False(all.IsEnabled);
         Assert.Contains("Export läuft", Descendants<TextBlock>(window).Where(block => block.IsVisible).Select(block => block.Text));
-        Save(window, root, $"Export-laeuft-{theme}");
+        Save(window, root, $"{design}-Export-laeuft-{theme}");
 
         running.SetResult(0);
         UiThread.Pump();
         Assert.True(all.IsEnabled);
         Assert.Single(Buttons(window, "Ordner öffnen"));
-        Save(window, root, $"Export-fertig-{theme}");
+        Save(window, root, $"{design}-Export-fertig-{theme}");
 
         client.Answer = (_, _) => Task.FromException<Core.Messages.PipeResponse>(
             new UI.Connection.ConnectionException(UI.Connection.ConnectionFailure.NotRunning));
@@ -294,7 +338,7 @@ public class ViewTests
         Assert.True(ToolTipService.GetShowOnDisabled(button));
         all.BringIntoView();
         UiThread.Pump();
-        Save(window, root, $"Export-gesperrt-{theme}");
+        Save(window, root, $"{design}-Export-gesperrt-{theme}");
         window.Close();
 
         static List<Button> Buttons(Window window, string text) =>
@@ -302,11 +346,12 @@ public class ViewTests
     });
 
     [Theory]
-    [InlineData(WindowState.Normal)]
-    [InlineData(WindowState.Maximized)]
-    public void Minimieren_blendet_aus_und_Oeffnen_stellt_die_Groesse_wieder_her(WindowState state) => UiThread.Run(() =>
+    [MemberData(nameof(States))]
+    public void Minimieren_blendet_aus_und_Oeffnen_stellt_die_Groesse_wieder_her(string design, WindowState state) => UiThread.Run(() =>
     {
-        var window = new MainWindow { ShowActivated = false };
+        UiThread.UseTheme("Light", design);
+        var window = Design.Find(design).CreateMainWindow();
+        window.ShowActivated = false;
         window.Show();
         window.WindowState = state;
         UiThread.Pump();
@@ -355,10 +400,17 @@ public class ViewTests
         return root;
     }
 
-    private static void Check(string theme, Action test) => UiThread.Run(() =>
+    private static MainWindowBase NewWindow(string design, MainViewModel main)
     {
-        UiThread.UseTheme(theme);
-        using var errors = new BindingErrors();
+        var window = Design.Find(design).CreateMainWindow();
+        window.DataContext = main;
+        return window;
+    }
+
+    private static void Check(string design, string theme, Action test) => UiThread.Run(() =>
+    {
+        UiThread.UseTheme(theme, design);
+        using var errors = BindingErrors.Listen();
         test();
         Assert.Empty(errors.Messages);
     });
@@ -392,28 +444,5 @@ public class ViewTests
         Directory.CreateDirectory(Screenshots);
         using var file = File.Create(Path.Combine(Screenshots, name + ".png"));
         encoder.Save(file);
-    }
-
-    private sealed class BindingErrors : TraceListener, IDisposable
-    {
-        public List<string> Messages { get; } = [];
-
-        public BindingErrors()
-        {
-            PresentationTraceSources.DataBindingSource.Listeners.Add(this);
-            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
-        }
-
-        public override void Write(string? message)
-        {
-        }
-
-        public override void WriteLine(string? message) => Messages.Add(message ?? "");
-
-        protected override void Dispose(bool disposing)
-        {
-            PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
-            base.Dispose(disposing);
-        }
     }
 }

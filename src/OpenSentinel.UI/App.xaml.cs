@@ -1,15 +1,14 @@
-using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Markup;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using OpenSentinel.Core.Text;
 using OpenSentinel.UI.Connection;
+using OpenSentinel.UI.Designs;
 using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 using OpenSentinel.UI.Shell;
 using OpenSentinel.UI.ViewModels;
-using OpenSentinel.UI.Views;
 
 namespace OpenSentinel.UI;
 
@@ -23,10 +22,7 @@ public partial class App : Application, IDisposable
     private SentinelClient? _action;
     private TrayController? _tray;
     private MainViewModel? _viewModel;
-    private PopupViewModel? _popup;
-    private MainWindow? _window;
-    private PopupWindow? _popupWindow;
-    private bool _exiting;
+    private WindowHost? _windows;
     private bool _reportingError;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -46,25 +42,30 @@ public partial class App : Application, IDisposable
         var store = new UiSettingsStore(UiSettingsStore.DefaultPath);
         var text = Localizer.Current;
         text.Language = Localizer.Choose(store.Load().Language, CultureInfo.CurrentUICulture);
-        text.Changed += ApplyLanguage;
         var settings = new SettingsViewModel(
             store, new RegistryAutostart(Environment.ProcessPath!), new RegistryWindowsNotifications(), text);
         _viewModel = new MainViewModel(_poll, _action, TimeProvider.System, settings);
-        _popup = new PopupViewModel(_poll, TimeProvider.System, text);
-        _tray = new TrayController(text, ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
+        var popup = new PopupViewModel(_poll, TimeProvider.System, text);
+        _windows = new WindowHost(_viewModel, popup, Design.Find(settings.SelectedDesign.Id));
+        _windows.ApplyDesign();
+        text.Changed += _windows.ApplyLanguage;
+        // Die Wahl kommt aus einer Liste im alten Fenster; erst wenn sie fertig ist, wird es ersetzt.
+        settings.DesignChanged += id => Dispatcher.BeginInvoke(() => _windows.Use(Design.Find(id)));
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        _tray = new TrayController(text, _windows.ShowMainWindow, ShowWarnings, ShowAlert, ExitApplication);
 
-        var notifications = new NotificationCoordinator(_popup, () => settings.MinimumLevel);
+        var notifications = new NotificationCoordinator(popup, () => settings.MinimumLevel);
         notifications.HintRequested += _tray.Show;
         // async void: Unerwartete Fehler landen so in der Meldung statt unbemerkt zu verschwinden.
         _viewModel.AlertsUpdated += async alerts => await notifications.UpdateAsync(alerts);
         _viewModel.PropertyChanged += (_, _) => _tray.Update(_viewModel.TrayState, _viewModel.ToolTip);
-        _popup.PropertyChanged += (_, _) => UpdatePopup();
-        _popup.DetailsRequested += ShowAlert;
+        popup.PropertyChanged += (_, _) => _windows.UpdatePopup();
+        popup.DetailsRequested += ShowAlert;
 
         _tray.Update(_viewModel.TrayState, _viewModel.ToolTip);
         _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() =>
         {
-            ShowMainWindow();
+            _windows.ShowMainWindow();
             _instance.ConfirmShown();
         }));
         if (!_instance.IsFirst)
@@ -77,7 +78,7 @@ public partial class App : Application, IDisposable
 
         if (!e.Args.Contains(HiddenArgument, StringComparer.OrdinalIgnoreCase))
         {
-            ShowMainWindow();
+            _windows.ShowMainWindow();
         }
 
         _ = _viewModel.RunAsync(_stop.Token);
@@ -92,6 +93,8 @@ public partial class App : Application, IDisposable
 
     public void Dispose()
     {
+        // Das Ereignis ist statisch und hielte die Anwendung sonst fest.
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _tray?.Dispose();
         _poll?.Dispose();
         _action?.Dispose();
@@ -100,86 +103,25 @@ public partial class App : Application, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void ShowMainWindow()
-    {
-        if (_window is null)
-        {
-            _window = new MainWindow { DataContext = _viewModel };
-            ApplyLanguage();
-            _window.Closing += OnWindowClosing;
-            _window.IsVisibleChanged += (_, _) =>
-            {
-                _viewModel!.IsWindowVisible = _window.IsVisible;
-                if (_window.IsVisible)
-                {
-                    _ = _viewModel.RefreshAsync();
-                }
-            };
-        }
-
-        _window.Restore();
-
-        // Kurz im Vordergrund halten: Windows erlaubt Activate allein nicht immer.
-        _window.Topmost = true;
-        _window.Activate();
-        _window.Topmost = false;
-    }
+    // Hell, dunkel oder hoher Kontrast können gewechselt haben. Fluent stellt sich zuerst um, darum nachrangig.
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => _windows?.ApplyDesign());
 
     private void ShowWarnings()
     {
         _viewModel!.SelectedPage = PageKind.Alerts;
-        ShowMainWindow();
+        _windows!.ShowMainWindow();
     }
 
     private void ShowAlert(Guid id)
     {
         _viewModel!.ShowAlert(id);
-        ShowMainWindow();
-    }
-
-    // Schließen blendet nur aus; beendet wird über das Menü im Infobereich.
-    private void OnWindowClosing(object? sender, CancelEventArgs e)
-    {
-        if (!_exiting)
-        {
-            e.Cancel = true;
-            _window!.Hide();
-        }
-    }
-
-    private void UpdatePopup()
-    {
-        if (_popup!.HasItems && _popupWindow is null)
-        {
-            _popupWindow = new PopupWindow { DataContext = _popup };
-            ApplyLanguage();
-            _popupWindow.Closed += (_, _) => _popupWindow = null;
-            _popupWindow.Show();
-        }
-        else if (!_popup.HasItems)
-        {
-            var window = _popupWindow;
-            _popupWindow = null;
-            window?.Close();
-        }
-    }
-
-    // Nach dieser Angabe wählen Vorleseprogramme die Aussprache.
-    private void ApplyLanguage()
-    {
-        var language = XmlLanguage.GetLanguage(Localizer.Current.Culture.Name);
-        foreach (var window in new Window?[] { _window, _popupWindow })
-        {
-            if (window is not null)
-            {
-                window.Language = language;
-            }
-        }
+        _windows!.ShowMainWindow();
     }
 
     private void ExitApplication()
     {
-        _exiting = true;
+        _windows!.IsExiting = true;
         Shutdown();
     }
 

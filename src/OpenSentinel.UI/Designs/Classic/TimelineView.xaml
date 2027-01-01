@@ -1,4 +1,4 @@
-<UserControl x:Class="OpenSentinel.UI.Views.TimelineView"
+<UserControl x:Class="OpenSentinel.UI.Designs.Classic.TimelineView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:OpenSentinel.UI.Localization">

@@ -262,6 +262,9 @@
   <data name="Settings.Title"><value>Einstellungen</value></data>
   <data name="Settings.Interface"><value>Oberfläche</value></data>
   <data name="Settings.Language"><value>Sprache</value></data>
+  <data name="Settings.Design"><value>Design</value></data>
+  <data name="Settings.DesignClassic"><value>Klassisch</value></data>
+  <data name="Settings.DesignModern"><value>Modern</value></data>
   <data name="Settings.StartWithWindows"><value>Mit Windows starten</value></data>
   <data name="Settings.StartWithWindowsHint"><value>Startet die Oberfläche nach der Anmeldung ausgeblendet im Infobereich.</value></data>
   <data name="Settings.NotifyLevel"><value>Meldestufe</value></data>

@@ -1,6 +1,6 @@
 using System.Windows.Controls;
 
-namespace OpenSentinel.UI.Views;
+namespace OpenSentinel.UI.Designs.Classic;
 
 public partial class SettingsView : UserControl
 {

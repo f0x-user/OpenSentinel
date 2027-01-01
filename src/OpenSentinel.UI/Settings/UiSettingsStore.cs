@@ -5,7 +5,8 @@ namespace OpenSentinel.UI.Settings;
 
 /// <param name="NotifyLevel">Meldestufe: 1 meldet nur Kritisch, 5 auch Information.</param>
 /// <param name="Language">Kürzel der gewählten Sprache; ohne Wahl gilt die Anzeigesprache von Windows.</param>
-public sealed record UiSettings(int NotifyLevel = UiSettings.DefaultNotifyLevel, string? Language = null)
+/// <param name="Design">Kennung des gewählten Designs; ohne Wahl gilt das klassische.</param>
+public sealed record UiSettings(int NotifyLevel = UiSettings.DefaultNotifyLevel, string? Language = null, string? Design = null)
 {
     /// <summary>Ab Mittel.</summary>
     public const int DefaultNotifyLevel = 3;
@@ -29,7 +30,7 @@ public sealed class UiSettingsStore(string path)
             var stored = file is { Exists: true, Length: <= MaxBytes }
                 ? JsonSerializer.Deserialize<StoredSettings>(File.ReadAllBytes(path))
                 : null;
-            return stored is null ? new UiSettings() : new UiSettings(Level(stored), stored.Language);
+            return stored is null ? new UiSettings() : new UiSettings(Level(stored), stored.Language, DesignId(stored));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -52,6 +53,13 @@ public sealed class UiSettingsStore(string path)
         _ => UiSettings.DefaultNotifyLevel,
     };
 
+    // Auch eine unbekannte Kennung oder ein falscher Typ ersetzt nur sich selbst.
+    private static string? DesignId(StoredSettings stored) =>
+        stored.Design is { ValueKind: JsonValueKind.String } value
+            ? Designs.Design.All.FirstOrDefault(design => design.Id == value.GetString())?.Id
+            : null;
+
     /// <summary>Die Datei, wie sie gelesen wird; <c>NotifyMedium</c> wird nicht mehr geschrieben.</summary>
-    private sealed record StoredSettings(JsonElement? NotifyLevel, JsonElement? NotifyMedium, string? Language);
+    private sealed record StoredSettings(
+        JsonElement? NotifyLevel, JsonElement? NotifyMedium, string? Language, JsonElement? Design);
 }

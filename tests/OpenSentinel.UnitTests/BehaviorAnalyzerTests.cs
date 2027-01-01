@@ -6,6 +6,7 @@ using K = OpenSentinel.Core.Alerts.IndicatorKind;
 
 namespace OpenSentinel.UnitTests;
 
+[Collection(AllocationTests.Name)]
 public class BehaviorAnalyzerTests
 {
     private const string Stealer = Scenario.User + @"\Downloads\tool.exe";

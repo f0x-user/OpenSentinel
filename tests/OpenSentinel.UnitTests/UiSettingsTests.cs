@@ -45,6 +45,34 @@ public sealed class UiSettingsTests : IDisposable
         Assert.Equal(new UiSettings(expected, "en"), new UiSettingsStore(_directory.File("ui.json")).Load());
     }
 
+    [Theory]
+    [InlineData("\"modern\"", "modern")]
+    [InlineData("\"classic\"", "classic")]
+    [InlineData("\"neu\"", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("null", null)]
+    [InlineData("2", null)]
+    [InlineData("true", null)]
+    [InlineData("{}", null)]
+    [InlineData("[\"modern\"]", null)]
+    public void Unbrauchbares_Design_ersetzt_nur_sich_selbst(string design, string? expected)
+    {
+        var file = _directory.File("ui.json");
+        File.WriteAllText(file, $$"""{"NotifyLevel":4,"Language":"en","Design":{{design}}}""");
+
+        Assert.Equal(new UiSettings(4, "en", expected), new UiSettingsStore(file).Load());
+    }
+
+    [Fact]
+    public void Design_wird_gespeichert_und_gelesen()
+    {
+        Assert.Null(Store.Load().Design);
+
+        Store.Save(new UiSettings(4, "en", "modern"));
+
+        Assert.Equal(new UiSettings(4, "en", "modern"), Store.Load());
+    }
+
     [Fact]
     public void Der_alte_Schalter_wird_nicht_mehr_geschrieben()
     {

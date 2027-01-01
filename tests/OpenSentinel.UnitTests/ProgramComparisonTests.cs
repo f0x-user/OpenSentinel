@@ -9,6 +9,7 @@ using K = OpenSentinel.Core.Alerts.IndicatorKind;
 namespace OpenSentinel.UnitTests;
 
 /// <summary>Vergleich je Programm vor und nach einem Update.</summary>
+[Collection(AllocationTests.Name)]
 public class ProgramComparisonTests
 {
     // Im Programmordner: Dort bewertet die Bewertung je Vorgang nichts, und nur der Vergleich meldet.

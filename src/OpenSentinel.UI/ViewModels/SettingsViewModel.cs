@@ -3,10 +3,24 @@ using System.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenSentinel.Core.Alerts;
 using OpenSentinel.Core.Messages;
+using OpenSentinel.UI.Designs;
 using OpenSentinel.UI.Localization;
 using OpenSentinel.UI.Settings;
 
 namespace OpenSentinel.UI.ViewModels;
+
+/// <summary>Ein Design in der Auswahlliste; der Name wechselt mit der Sprache.</summary>
+public sealed partial class DesignOption(string id, string textKey) : ObservableObject
+{
+    public string Id { get; } = id;
+
+    internal string TextKey { get; } = textKey;
+
+    [ObservableProperty]
+    public partial string Name { get; internal set; } = "";
+
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// Seite „Einstellungen“: Änderbar ist nur, was die Oberfläche selbst betrifft. Vom Dienst und von Windows wird
@@ -21,6 +35,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly Localizer _text;
     private bool? _reportSigned;
     private string? _messageKey;
+    private string _designId;
+
+    [ObservableProperty]
+    public partial DesignOption SelectedDesign { get; set; }
 
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
@@ -53,7 +71,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedLanguage = Languages.First(language => language.Code == _text.Language);
         SetServiceStatus(null);
         ReadWindowsNotifications();
-        NotifyLevel = store.Load().NotifyLevel;
+        var stored = store.Load();
+        _designId = Design.Find(stored.Design).Id;
+        Designs = [.. Design.All.Select(design => new DesignOption(design.Id, design.TextKey))];
+        NameDesigns();
+        SelectedDesign = Designs.First(design => design.Id == _designId);
+        NotifyLevel = stored.NotifyLevel;
         try
         {
             StartWithWindows = autostart.IsEnabled;
@@ -65,6 +88,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public IReadOnlyList<LanguageOption> Languages { get; } = Localizer.Languages;
+
+    public IReadOnlyList<DesignOption> Designs { get; }
+
+    /// <summary>Ein anderes Design wurde gewählt; mit seiner Kennung.</summary>
+    public event Action<string>? DesignChanged;
 
     /// <summary>Die Karte „Export“; setzt das Hauptfenster.</summary>
     public ExportViewModel? Export { get; internal set; }
@@ -92,6 +120,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(NotifyLevelName));
         OnPropertyChanged(nameof(NotifyLevelHint));
         OnPropertyChanged(nameof(NotifyLevelSummary));
+        NameDesigns();
     }
 
     /// <summary>Liest den Stand von Windows neu; bei einem Lesefehler erscheint kein Hinweis.</summary>
@@ -120,6 +149,34 @@ public sealed partial class SettingsViewModel : ObservableObject
         false => "Common.Off",
         null => "Common.Unknown",
     }];
+
+    private void NameDesigns()
+    {
+        foreach (var design in Designs)
+        {
+            design.Name = _text[design.TextKey];
+        }
+    }
+
+    partial void OnSelectedDesignChanged(DesignOption value)
+    {
+        // Baut ein Fenster ab, darf seine Liste die Wahl nicht leeren.
+        if (value is null)
+        {
+            SelectedDesign = Designs.First(design => design.Id == _designId);
+            return;
+        }
+
+        // Der Start selbst speichert nichts.
+        if (value.Id == _designId)
+        {
+            return;
+        }
+
+        _designId = value.Id;
+        Save(settings => settings with { Design = value.Id });
+        DesignChanged?.Invoke(value.Id);
+    }
 
     private void Report(string? key)
     {
