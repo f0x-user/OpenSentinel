@@ -1,5 +1,5 @@
 # OpenSentinel.Process
 
-Prozessverfolgung (`ProcessTracker`), Gerätepfade (`DevicePathResolver`), Schwärzung der Kommandozeile (`CommandLineRedactor`), Dateiprüfung mit SHA-256 (`FileInspector`), Signaturprüfung (`WinTrustSignatureVerifier`) und Versionsressource (`VersionResource`).
+Process tracking (`ProcessTracker`), device paths (`DevicePathResolver`), redaction of the command line (`CommandLineRedactor`), file inspection with SHA-256 (`FileInspector`), signature check (`WinTrustSignatureVerifier`) and version resource (`VersionResource`).
 
-Bei Hash und Signatur ist vermerkt, ob die geprüfte Datei nachweislich die des laufenden Prozesses ist (`RunningImage`); sonst gelten sie als nicht bestätigt. Die Versionsressource liefert den ursprünglichen Dateinamen (`OriginalName`), mit dem umbenannte Werkzeuge erkannt werden. Die Signaturprüfung erfolgt offline ohne Sperrprüfung. Netzwerkpfade werden nie geöffnet.
+For hash and signature, it is noted whether the checked file is demonstrably the file of the running process (`RunningImage`). Otherwise, they count as not confirmed. The version resource provides the original file name (`OriginalName`), with which renamed tools are detected. The signature check is performed offline, without a revocation check. Network paths are never opened.

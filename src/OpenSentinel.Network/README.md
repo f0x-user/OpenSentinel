@@ -1,5 +1,5 @@
 # OpenSentinel.Network
 
-Verbindungen, DNS und optionaler Paketmitschnitt.
+Connections, DNS and optional packet capture.
 
-Verbindungen (TCP und UDP mit Bytezahlen) und DNS-Anfragen über ETW (`NetworkTraceSession`, `KernelNetworkEventReader`, `DnsClientEventReader`), Zuordnung zu Prozessen und abgeleitetem Hostnamen (`ConnectionCorrelator`). `ServiceIdentity` zählt nur DNS-Ereignisse des Windows-DNS-Dienstes. Ordner `Capture` mit `PacketCapture`: optionaler Mitschnitt mit Npcap, nur Kopfdaten, DNS-Fragen sowie TLS-Servername, ALPN und Version, keine Paketinhalte. Blockierte Verbindungen (WFP) sind nicht umgesetzt.
+Connections (TCP and UDP with byte counts) and DNS queries via ETW (`NetworkTraceSession`, `KernelNetworkEventReader`, `DnsClientEventReader`), attribution to processes and derived host name (`ConnectionCorrelator`). `ServiceIdentity` counts only DNS events of the Windows DNS service. Folder `Capture` with `PacketCapture`: optional capture with Npcap, header data only, DNS questions and TLS server name, ALPN and version, no packet contents. Blocked connections (WFP) are not implemented.

@@ -1,363 +1,363 @@
-# Grenzen und Risiken
+# Limits and risks
 
-Stand: Version 1.0.0. OpenSentinel macht Aktivitäten sichtbar. Es kann nicht garantieren, jeden Angriff zu erkennen, und ersetzt keinen Virenschutz.
+Status: version 1.0.0. OpenSentinel makes activity visible. It cannot guarantee that every attack is detected, and it does not replace antivirus software.
 
-## 1. Was die Quellen leisten
+## 1. What the sources provide
 
-| Funktion | Einstufung | Grenze |
+| Function | Rating | Limit |
 |---|---|---|
-| Prozessstart und -ende | zuverlässig, solange keine Ereignisse verloren gehen | Vor dem Dienststart beendete Prozesse fehlen |
-| Kommandozeile | eingeschränkt | Kann vom Prozess irreführend gewählt sein; für bereits laufende Prozesse separat zu ermitteln |
-| Datei geöffnet, erstellt, gelöscht, umbenannt | weitgehend | Bis der Bestand beim Start geladen ist, können Pfade bereits offener Dateien fehlen |
-| Datei gelesen | **eingeschränkt** | Zeigt Leseanforderungen, keinen Beweis für die Nutzung des Inhalts. Zugriffe über eingeblendete Dateien (Memory Mapping) erscheinen nicht zuverlässig als Lesevorgang des Prozesses |
-| Datei verschoben | abgeleitet | Auf demselben Laufwerk ein Umbenennen, sonst Kopieren und Löschen |
-| Registry | weitgehend | Nur Schlüssel, Wertname und Art des Zugriffs; Inhalt, Datentyp und Größe liefert die Quelle nicht |
-| Geplante Aufgaben, Dienste | abgeleitet | Oft ändert ein Windows-Dienst im Auftrag eines anderen Programms; der Auslöser ist dann nicht direkt sichtbar |
-| TCP- und UDP-Verbindungen | weitgehend | Proxy, VPN und lokale Vermittler verdecken das echte Ziel oder den Auslöser |
-| Datenmengen | eingeschränkt | Nutzdaten der Transportebene, nicht die Bytes auf der Leitung |
-| DNS-Namen | **eingeschränkt** | Programme mit eigenem DNS (z. B. DoH im Browser) umgehen den Windows-Client. Mehrere Domains können dieselbe IP nutzen |
-| Paketmitschnitt | optional | Pakete tragen keine PID; Zuordnung über Adressen, Ports und Zeit |
-| TLS | nur Metadaten | Inhalte sind verschlüsselt und werden nicht entschlüsselt. Der Servername ist nur sichtbar, wenn er unverschlüsselt übertragen wird; bei ECH nicht, bei QUIC nicht vorgesehen |
+| Process start and end | reliable, as long as no events are lost | Processes that ended before the service started are missing |
+| Command line | limited | The process may have chosen it misleadingly; for processes already running, it must be determined separately |
+| File opened, created, deleted, renamed | largely | Until the inventory is loaded at startup, paths of files that were already open may be missing |
+| File read | **limited** | Shows read requests, not proof that the content was used. Accesses through memory mapping do not reliably appear as a read by the process |
+| File moved | derived | On the same drive a rename, otherwise copy and delete |
+| Registry | largely | Only key, value name and type of access; the source does not provide content, data type or size |
+| Scheduled tasks, services | derived | A Windows service often changes something on behalf of another program; the trigger is then not directly visible |
+| TCP and UDP connections | largely | Proxy, VPN and local intermediaries hide the real target or trigger |
+| Data volumes | limited | Transport-layer payload, not the bytes on the wire |
+| DNS names | **limited** | Programs with their own DNS (e.g. DoH in a browser) bypass the Windows client. Several domains can use the same IP |
+| Packet capture | optional | Packets carry no PID; attribution via addresses, ports and time |
+| TLS | metadata only | Content is encrypted and is not decrypted. The server name is visible only if it is sent unencrypted; not with ECH, and not planned for QUIC |
 
-Verbindungsübersicht und Paketmitschnitt sind verschiedene Ebenen: Die erste zeigt, *wer* mit *wem* spricht, die zweite einzelne Pakete.
+The connection overview and packet capture are different levels. The first shows *who* talks to *whom*. The second shows individual packets.
 
-## 2. Grundsätzliche Grenzen
+## 2. Basic limits
 
-- ETW erfasst nicht jede Systemoperation und garantiert keine Zustellung. Bei Überlast gehen Ereignisse verloren.
-- ETW liefert in Echtzeit mit Verzögerung, laut TraceEvent-Dokumentation typischerweise rund 3 Sekunden. „Sofortige“ Warnungen kommen entsprechend später.
-- Software mit Admin- oder Kernelrechten kann ETW-Sitzungen beenden, den Dienst stoppen oder Daten fälschen. Ein beendeter Kollektor wird gemeldet, soweit er es noch kann.
-- Aktivitäten vor dem Dienststart, etwa früh im Bootvorgang, fehlen.
-- Innerhalb eines Browsers ist nicht erkennbar, welche Website oder Erweiterung eine Aktivität ausgelöst hat. Das betrifft auch KI-Dienste im Browser.
-- Aktivitäten in WSL 2 oder virtuellen Maschinen sind nur von außen sichtbar.
+- ETW does not capture every system operation and does not guarantee delivery. Under overload, events are lost.
+- ETW delivers in real time with a delay. According to the TraceEvent documentation, the delay is typically about 3 seconds. "Immediate" alerts therefore arrive correspondingly later.
+- Software with administrator or kernel rights can end ETW sessions, stop the service or fabricate data. A stopped collector is reported, as far as it still can be.
+- Activities before the service starts, for example early in the boot process, are missing.
+- Inside a browser, it is not recognizable which website or extension triggered an activity. This also applies to AI services in the browser.
+- Activities in WSL 2 or virtual machines are visible only from the outside.
 
-### Prozessüberwachung
+### Process monitoring
 
-- **Schwärzung:** Nur bekannte Muster. Nicht erkannt werden zum Beispiel `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim` und kodierte Befehle (`-EncodedCommand`) sowie Werte ohne Anführungszeichen, die mit `-` beginnen.
-- **Hash und Signatur** beschreiben die Datei zum Prüfzeitpunkt kurz nach dem Start. Wird sie dazwischen ausgetauscht, passt das Ergebnis nicht zum laufenden Programm.
-- **Zwischenspeicher:** Der Hash wird bei jedem Start neu berechnet, nur das Signaturergebnis wird je Pfad und Hash wiederverwendet. Das kostet bei großen Programmen mehr Lesezugriffe. Während der Prüfung ist Schreiben gesperrt; nur eine schon vorher beschreibbar eingeblendete Datei (Memory Mapping) ließe sich noch gezielt hin und zurück ändern.
-- **Signatur:** Prüfung nur offline, widerrufene Zertifikate werden nicht erkannt. „Gültig“ heißt vertrauenswürdige Kette, nicht harmlos. Eine veränderte Windows-Datei ohne eigene Signatur erscheint als „nicht signiert“, nicht als „verändert“.
-- **Nicht geprüfte Dateien:** Netzwerkpfade, Pfade mit Verknüpfungen und nicht lokal vorhandene Cloud-Dateien werden nicht gelesen, weil das eine Netzwerkverbindung auslösen könnte. Über 4 GB, nach 30 s (bei großen Dateien länger) oder wenn ein anderes Programm die Datei zurückhält, bricht die Prüfung mit einem sichtbaren Fehler ab. Dateien über 64 MB haben eine eigene Warteschlange. Massenhafte Programmstarts können die Prüfung trotzdem verzögern; eine volle Warteschlange wird im Datensatz vermerkt.
-- **Verlorenes Endereignis:** Der Prozess gilt bis zum nächsten Bestand als laufend. Noch ausstehende Dateiprüfungen gehen beim Beenden verloren.
-- **Datenordner:** Besitzer und Verknüpfung werden nur am Ordner selbst geprüft, nicht an übergeordneten Ordnern eines selbst gewählten Pfads. Ein vorhandener Ordner, auf den weitere Konten Zugriff haben, wird abgelehnt.
+- **Redaction:** Only known patterns are redacted. Not detected are, for example, `net user name kennwort`, `curl -u a:b`, `mysql -pGeheim`, encoded commands (`-EncodedCommand`) and values without quotation marks that begin with `-`.
+- **Hash and signature** describe the file at the time of the check, shortly after the start. If the file is replaced in between, the result does not match the running program.
+- **Cache:** The hash is recalculated at every start. Only the signature result is reused per path and hash. For large programs, this costs more reads. During the check, writing is blocked. Only a file that was already mapped writable beforehand (memory mapping) could still be changed selectively back and forth.
+- **Signature:** Checked offline only. Revoked certificates are not detected. "Valid" means a trusted chain, not harmless. A modified Windows file without its own signature appears as "not signed", not as "modified".
+- **Unchecked files:** Network paths, paths with links and cloud files that are not present locally are not read, because that could trigger a network connection. For files over 4 GB, a check running past 30 s (longer for large files), or a file held back by another program, the check aborts with a visible error. Files over 64 MB have their own queue. Mass program starts can still delay the check. A full queue is noted in the record.
+- **Lost end event:** The process counts as running until the next inventory. Pending file checks are lost when it ends.
+- **Data folder:** Owner and link are checked only on the folder itself, not on the parent folders of a self-chosen path. An existing folder that other accounts can access is rejected.
 
-### Datei- und Registry-Überwachung
+### File and registry monitoring
 
-- **Lesen:** Gezählt werden Leseanforderungen und die gelieferten Bytes. Zugriffe über eingeblendete Dateien (Memory Mapping) fehlen. Ein gezähltes Lesen beweist nicht, dass das Programm den Inhalt verwendet hat.
-- **Schreiben über eingeblendete Dateien** erscheint nicht als Schreibvorgang. Außerhalb der Windows- und Programmordner bleibt das Öffnen der Datei sichtbar, innerhalb steht es nur in der Sammelzeile. Ein Programm kann Änderungen so verbergen.
-- **Attribute:** Änderungen an Attributen und an Zeitstempeln sind nicht unterscheidbar.
-- **Kopieren** erscheint als Lesen und Erstellen, nicht als eigener Vorgang. Harte Verweise zählen als Erstellen.
-- **Zuordnung:** Arbeitet Windows im Auftrag eines Programms, ist sie `inferred`. Das gilt auch für Zugriffe, die der Kernel kurz nach dem Prozessende noch in dessen Namen ausführt. Ändert ein Windows-Dienst etwas für ein anderes Programm, steht dort der Dienst.
-- **Unbekannte Pfade:** In den ersten Sekunden nach dem Start kann bei Registry-Schlüsseln der Anfang fehlen, er wird dann als `?` gespeichert. Ob beim Laden des Bestands Einträge verloren gehen, ist nicht feststellbar.
-- **Sammelzeilen** nennen keine Pfade. Wer nur liest und dabei in den Windows- und Programmordnern bleibt, ist nur an der Anzahl erkennbar, außer bei erkannten Zugangsdaten.
-- **Kategorien** beruhen auf Pfad und Dateiname. Umbenannte, ungewöhnlich abgelegte oder über kurze 8.3-Namen geöffnete Zugangsdaten werden nicht als solche erkannt. Ein Obsidian-Vault wird erst erkannt, nachdem ein Zugriff auf dessen Ordner `.obsidian` gesehen wurde.
-- **Programmbindung:** Sehr kurzlebige Programme sind bei der Prüfung oft schon beendet. Hash und Signatur gelten dann als nicht bestätigt.
-- **Speicherbedarf:** Die Datenbank wächst bei hoher Dateiaktivität schnell, im Versuch um rund 12 MB in 20 s mit fortlaufenden Builds. `MaxTotalSizeMB` kann daher deutlich vor `RetentionDays` greifen; dann gilt [Speicherverwaltung](#speicherverwaltung). Bei normaler Nutzung waren es rund 33 MB je Stunde; der Standard von 1024 MB reicht dann für etwa 30 Betriebsstunden.
+- **Reading:** Counted are read requests and the bytes delivered. Accesses through memory mapping are missing. A counted read does not prove that the program used the content.
+- **Writing through memory-mapped files** does not appear as a write operation. Outside the Windows and program folders, opening the file remains visible. Inside them, it appears only in the summary line. A program can hide changes this way.
+- **Attributes:** Changes to attributes and timestamps cannot be distinguished.
+- **Copying** appears as reading and creating, not as a separate operation. Hard links count as creating.
+- **Attribution:** If Windows works on behalf of a program, the attribution is `inferred`. This also applies to accesses that the kernel still performs in the name of a process shortly after it has ended. If a Windows service changes something for another program, the service is shown.
+- **Unknown paths:** In the first seconds after startup, the beginning of a registry key path may be missing. It is then stored as `?`. Whether entries are lost when the inventory is loaded cannot be determined.
+- **Summary lines** name no paths. Anyone who only reads and stays within the Windows and program folders is recognizable only by the count, except in recognized credential access.
+- **Categories** are based on path and file name. Renamed, unusually placed or short 8.3-named credentials are not recognized as such. An Obsidian vault is recognized only after an access to its `.obsidian` folder has been seen.
+- **Program binding:** Very short-lived programs have often already ended at the time of the check. Hash and signature are then considered not confirmed.
+- **Storage requirements:** The database grows quickly under high file activity. In a test, it grew by about 12 MB in 20 s with continuous builds. `MaxTotalSizeMB` can therefore take effect well before `RetentionDays`. In that case, [Storage management](#storage-management) applies. Under normal use, the database grew by about 33 MB per hour. The default of 1024 MB then suffices for about 30 hours of operation.
 
-### Netzwerküberwachung
+### Network monitoring
 
-- **Blockierte Verbindungen:** Von der Firewall verworfene Versuche werden nicht eigens ausgewiesen. Die dafür vorgesehene WFP-Quelle ist nicht umgesetzt.
-- **UDP** kennt keinen Verbindungsaufbau. Erstes und letztes Paket begrenzen den Zeitraum, die Richtung bleibt unbekannt.
-- **Hostnamen** sind abgeleitet. Teilen sich mehrere Domains eine Adresse, kann der falsche Name erscheinen.
-- **DNS:** Programme mit eigenem DNS umgehen die Quelle; ihre Verbindungen bleiben ohne Hostname. Bei mehreren Netzen kann dieselbe Anfrage mit zwei Ergebnissen erscheinen, zum Beispiel als erfolgreich und als abgebrochen (1223) oder unbeantwortet (1460).
+- **Blocked connections:** Attempts discarded by the firewall are not shown separately. The WFP source intended for this is not implemented.
+- **UDP** has no connection setup. The first and last packet limit the time span. The direction remains unknown.
+- **Host names** are derived. If several domains share an address, the wrong name can appear.
+- **DNS:** Programs with their own DNS bypass the source. Their connections remain without a host name. With several networks, the same request can appear with two results, for example as successful and as aborted (1223), or as unanswered (1460).
 
-### Paketmitschnitt (optional)
+### Packet capture (optional)
 
-- **Umfang:** Nur IPv4 und IPv6 auf Ethernet-, Loopback- und IP-Adaptern. Loopback wird im normalen Betrieb nicht mitgeschnitten, Pakete mit VLAN-Kennung ebenfalls nicht.
-- **Einzelne Pakete:** höchstens 2000 je Sekunde, zuzüglich höchstens 2000 mit DNS- oder TLS-Namen. Darüber zählen Pakete nur in den Flüssen. Gespeichert werden höchstens 500.000; bei voller Rate reicht das nur für rund vier Minuten.
-- **TLS-Namen** fehlen bei ECH und QUIC, bei stark zerteiltem Verbindungsaufbau und wenn das ClientHello mehr als 2048 Byte in einem Segment belegt.
-- **Zuordnung** zu Prozessen gelingt nur, wenn ETW dieselbe Verbindung gesehen hat. Im Versuch war das bei 94 von 118 TCP- und UDP-Flüssen der Fall.
-- **Unbekannte Richtung:** Gehört keine der Adressen zum Adapter, steht die Quelle als „lokal“.
-- **Neue Adapter** werden bis zu 30 s später erfasst. Kommt ein Adapter nach einem Ausfall zurück, fehlen so lange auch seine Adressen: Die Richtung seiner Pakete bleibt unbekannt, und als eigene Adresse kann die der Gegenstelle erscheinen.
-- **Ausfall eines Adapters** startet den ganzen Mitschnitt neu, auch auf den übrigen. Gemessen wurden Lücken von 1 bis 2 s. Der Fehlertext von Npcap darin ist englisch.
-- **Größengrenze:** Ist sie erreicht, behält der Mitschnitt rund ein Zehntel von `MaxTotalSizeMB`, geschätzt nach Zeilenzahl und Namenslänge. Bei vielen IPv6-Adressen kann es etwas mehr sein. Darüber werden die ältesten Pakete und Flüsse gelöscht.
-- **Npcap** verarbeitet fremde Daten in einem Treiber eines Drittanbieters. Fehler darin kann OpenSentinel nicht abfangen.
+- **Scope:** Only IPv4 and IPv6 on Ethernet, loopback and IP adapters. In normal operation, loopback is not captured. Packets with a VLAN tag are not captured either.
+- **Individual packets:** At most 2000 per second, plus at most 2000 with DNS or TLS names. Above that, packets count only in the flows. At most 500,000 are stored. At full rate, that is enough for only about four minutes.
+- **TLS names** are missing with ECH and QUIC, with heavily fragmented connection setup, and when the ClientHello occupies more than 2048 bytes in one segment.
+- **Attribution** to processes succeeds only if ETW has seen the same connection. In a test, this was the case for 94 of 118 TCP and UDP flows.
+- **Unknown direction:** If none of the addresses belongs to the adapter, the source is shown as "local".
+- **New adapters** are captured up to 30 s later. If an adapter returns after an outage, its addresses are missing for that time. The direction of its packets remains unknown, and the peer's address can appear as its own.
+- **Adapter failure** restarts the entire capture, including on the other adapters. Gaps of 1 to 2 s were measured. The Npcap error text in it is in English.
+- **Size limit:** When the limit is reached, the capture keeps about a tenth of `MaxTotalSizeMB`, estimated from the line count and name length. With many IPv6 addresses, it can be somewhat more. Beyond that, the oldest packets and flows are deleted.
+- **Npcap** processes untrusted data in a third-party driver. OpenSentinel cannot catch errors in that driver.
 
-### Verhaltensanalyse
+### Behavior analysis
 
-- **Flüchtiger Zustand:** Prozesse, Fakten und offene Vorgänge gehen bei einem Neustart verloren. Der Lernstand (24 Stunden) bleibt erhalten.
-- **Zeitfenster:** Eine Archivübergabe verbindet Prozesse nur innerhalb von 10 Minuten. Ein Ablauf über mehr Zeit bildet keinen Vorgang. Bewertet werden 10 Minuten, Fakten bleiben 15 Minuten gemerkt.
-- **Lernzeit:** In den ersten 24 Stunden fehlen die Merkmale „neues Programm“, „geändertes Programm“ und „neues Ziel“.
-- **Netzziele:** Nur Adressen im Internet werden bewertet, nicht im lokalen Netz.
-- **Bibliotheken:** Vor dem Start geladene Module fehlen. Ob ein Modul ausgewertet wird, entscheidet der Ort, nicht die Dateiendung.
-- **Signierte und untergeschobene Programme:** Signierte schädliche Programme und untergeschobene Bibliotheken werden nur teilweise erkannt.
-- **Nicht prüfbare Programme:** Unter Windows ordnet die Analyse ein Programm ohne Prüfergebnis nach seinem Ort ein. Außerhalb davon gilt es als nicht vertraut.
-- **Skriptprogramme:** Node, Python, dotnet und ähnliche können Mittel auslösen, etwa wenn sie nach dem Packen Daten senden.
-- **Befehlsmuster:** Erkannt werden nur `certutil` mit `-urlcache`, PowerShell mit kodiertem Befehl und PowerShell mit verstecktem Fenster und Download. Andere Befehle bleiben unbewertet.
-- **Defender:** Änderungen an Windows Defender über WMI erscheinen als Änderung durch `MsMpEng`.
-- **Größe:** Ein Vorgang umfasst höchstens 5000 Prozesse; darüber hinausgehende fehlen in der Bewertung.
-- **Warnungsspeicher:** Viele Warnungen können ältere verdrängen, siehe [Speicherverwaltung](#speicherverwaltung).
-- **Lesen mit `alerts`:** Der Befehl legt `-shm`- und `-wal`-Dateien neben der Datenbank an.
-- **Massenhafte Dateiänderungen:** Keine eigene Regel, etwa für Verschlüsselungsschadsoftware.
-- **Computerdaten über Windows-Funktionen:** Wer direkt Funktionen wie `GlobalMemoryStatusEx`, `GetAdaptersAddresses`, `NetUserEnum`, `GetSystemFirmwareTable` oder die CPU-Anweisung `CPUID` nutzt, ist **nicht** sichtbar. Erkannt werden nur ausgewählte Registry-Werte, WMI-Klassen und Auskunftsprogramme. Schlüssel, die fast jedes Programm liest, fehlen absichtlich.
-- **Computerdaten in Dateien:** Den Inhalt prüft OpenSentinel nicht. „Vermutlich gespeichert“ heißt nur, dass kurz danach eine Datendatei mit bekannter Endung geschrieben wurde. Andere Endungen, Dateien in geschützten Ordnern und das Senden ohne Zwischenspeichern zählen nicht.
-- **Computerdaten, Zuordnung:** WMI-Abfragen ohne passende Startzeit des Prozesses und Abfragen von anderen Rechnern werden verworfen. Abfragen, die ein Dienst für ein Programm stellt, gehören dem Dienst. Auskunftsprogramme zählen nur, wenn ein nicht geschütztes und nicht signiertes Programm oder ein Werkzeug wie `cmd` sie startet; direkt aus dem Explorer oder von einem signierten Programm gestartet zählen sie nicht.
-- **Computerdaten, Fehlalarme:** Inventar-, Diagnose- und Installationsprogramme lesen genau diese Angaben. Programme unter `C:\Windows` und in den Programmordnern melden allein nie eine Warnung, auch nicht mit `ReportSignedSystemProfiling`. In zwei Stunden normaler Nutzung erreichten sechs Programme die Schwelle von vier Arten, darunter ein Browser und ein Mailprogramm; alle lagen in diesen Ordnern. Signierte Programme an anderen Orten bleiben bei Information, außer die Option ist eingeschaltet; dann erscheinen sie als Niedrig oder Mittel, auch wenn derselbe Vorgang weitere Merkmale zeigt. Auskunftsprogramme, die ein signiertes Programm direkt startet, zählen auch dann nicht. `cmd` oder PowerShell mit Ausgabe in eine Datei können als Niedrig erscheinen.
+- **Volatile state:** Processes, facts and open operations are lost on restart. The baseline (24 hours) is kept.
+- **Time window:** An archive handover links processes only within 10 minutes. A sequence over a longer time does not form an operation. Operations are rated over 10 minutes. Facts are remembered for 15 minutes.
+- **Learning period:** In the first 24 hours, the indicators "new program", "changed program" and "new destination" are missing.
+- **Network targets:** Only addresses on the internet are evaluated, not addresses on the local network.
+- **Libraries:** Modules loaded before startup are missing. Whether a module is evaluated depends on its location, not on its file extension.
+- **Signed and substituted programs:** Signed harmful programs and substituted libraries are detected only partially.
+- **Programs that cannot be verified:** Under Windows, the analysis classifies a program without a check result by its location. Outside the protected locations, it counts as not trusted.
+- **Script programs:** Node, Python, dotnet and similar programs can trigger a Medium alert, for example when they send data after packing.
+- **Command patterns:** Only `certutil` with `-urlcache`, PowerShell with an encoded command, and PowerShell with a hidden window and download are detected. Other commands remain unrated.
+- **Defender:** Changes to Windows Defender through WMI appear as changes by `MsMpEng`.
+- **Size:** An operation comprises at most 5000 processes. Processes beyond that are missing from the rating.
+- **Alert storage:** Many alerts can push out older ones. See [Storage management](#storage-management).
+- **Reading with `alerts`:** The command creates `-shm` and `-wal` files next to the database.
+- **Mass file changes:** No dedicated rule, for example for ransomware.
+- **Computer data through Windows functions:** Anyone who calls functions such as `GlobalMemoryStatusEx`, `GetAdaptersAddresses`, `NetUserEnum`, `GetSystemFirmwareTable` or the CPU instruction `CPUID` directly is **not** visible. Only selected registry values, WMI classes and information tools are detected. Keys that almost every program reads are deliberately missing.
+- **Computer data in files:** OpenSentinel does not check the content. "Probably stored" only means that shortly afterwards a data file with a known extension was written. Other extensions, files in protected folders and sending without intermediate storage do not count.
+- **Computer data, attribution:** WMI queries without a matching process start time, and queries from other computers, are discarded. Queries that a service makes for a program belong to the service. Information tools count only if an unprotected, unsigned program or a tool such as `cmd` starts them. Tools started directly from Explorer or by a signed program do not count.
+- **Computer data, false alarms:** Inventory, diagnostic and installation programs read exactly this information. Programs under `C:\Windows` and in the program folders never raise an alert on their own, not even with `ReportSignedSystemProfiling`. In two hours of normal use, six programs reached the threshold of four kinds, including a browser and a mail program. All of them were in these folders. Signed programs in other locations remain at Information, unless the option is enabled. If it is enabled, they appear as Low or Medium, even if the same operation shows further indicators. Information tools that a signed program starts directly do not count, even then. `cmd` or PowerShell with output to a file can appear as Low.
 
-### Vergleich nach Updates
+### Comparison after updates
 
-- **Erste 24 Stunden:** Ohne Vorgeschichte ist kein Vergleich möglich. Jedes installierte Programm, das vier Arten Computerdaten liest, bekommt deshalb anfangs einmal eine Warnung Niedrig.
-- **Dienst war aus:** Ein Update in dieser Zeit erkennt der Dienst nur an einem neuen Hash der Programmdatei. Wurde nur eine Bibliothek ausgetauscht, bleibt es unbemerkt.
-- **Später Beginn:** Verhalten, das erst mehr als 30 Tage nach einem Update zum ersten Mal auftritt, gilt nicht als Folge des Updates.
-- **Unbeobachtet Gleiches:** Nutzt ein Programm nach einem Update Ziele oder Daten, die es vorher schon kannte, ergibt das höchstens Information. Was es inhaltlich überträgt, ist nicht erkennbar.
-- **Werkzeuge:** Programme wie `node`, `python` oder `powershell` werden nicht verglichen. Startet ein installiertes Programm sie mit einem Skript, zählen nur erkannte Auskunftsprogramme für das Programm.
-- **Ziele ohne Namen** zählen zusammen als ein Ziel: Hat ein Programm schon früher Adressen ohne Domain angesprochen, fällt eine weitere nicht auf. Bei Anbietern, die viele Kunden unter einer Domain führen, unterscheidet der Vergleich nur bekannte wie `github.io`. Ab 20 Zielen merkt sich der Dienst keine weiteren; die Warnung zeigt höchstens 20 und nennt die Gesamtzahl. Kommt danach ein weiteres Ziel mit kleiner Übertragung hinzu, öffnet das eine bestätigte Warnung nicht wieder.
-- **Verdrängung:** Außerhalb der Programmordner merkt sich der Dienst höchstens 500 Programme. Wer viele signierte Programme nacheinander startet, kann dort die Vorgeschichte anderer verdrängen. In der Datenbank gilt ab 100.000 Einträgen nur das Alter.
+- **First 24 hours:** Without history, no comparison is possible. Every installed program that reads four kinds of computer data therefore receives one Low alert at the start.
+- **Service was off:** An update during this time is detected by the service only through a new hash of the program file. If only a library was replaced, the update goes unnoticed.
+- **Late start:** Behavior that appears for the first time more than 30 days after an update does not count as a consequence of the update.
+- **Unobserved same behavior:** If a program uses targets or data after an update that it already knew, the result is at most Information. What it transmits in content is not recognizable.
+- **Tools:** Programs such as `node`, `python` or `powershell` are not compared. If an installed program starts them with a script, only recognized information tools count for that program.
+- **Targets without names** count together as one target. If a program has already contacted addresses without a domain earlier, another one is not noticed. For providers that host many customers under one domain, the comparison distinguishes only known ones, such as `github.io`. From 20 targets on, the service no longer remembers further ones. The alert shows at most 20 and states the total. If another target with a small transfer comes after that, this does not reopen an acknowledged alert.
+- **Eviction:** Outside the program folders, the service remembers at most 500 programs. Anyone who starts many signed programs one after another can push out the history of others there. In the database, from 100,000 entries on, only age applies.
 
 ### Export
 
-- **Kein Schutz nach dem Export:** Die ZIP-Datei können alle Programme des Benutzers lesen. Aufbewahrung und Größengrenze gelten für sie nicht.
-- **Auswahl eines Programms:** Ereignisse ohne bekannten Prozess fehlen dann; `summary.txt` nennt ihre Anzahl. Die Auswahl gilt für alle Versionen eines Programms.
-- **Doppelte Zeilen** sind möglich, wenn der Dienst während des Exports Daten ins Archiv verschiebt.
-- **Abbruch:** Ist die Datenbank gesperrt, wirkt Strg+C erst nach bis zu 30 Sekunden. Endet der Prozess hart, entfernt Windows die halbe Datei kurz danach.
-- **Ziel:** Namen mit `~` und folgender Ziffer werden abgelehnt, weil sie Kurznamen sein können. Auf dem Laufwerk müssen mindestens 500 MB frei bleiben.
-- **Ohne laufenden Dienst** kann SQLite beim Lesen `-wal` und `-shm` neben der Datenbank anlegen.
-- **Gleiche Version nötig:** Dienst und Oberfläche müssen gemeinsam aktualisiert werden, sonst verbinden sie sich nicht.
+- **No protection after export:** All programs of the user can read the ZIP file. Retention and the size limit do not apply to it.
+- **Selection of a program:** Events without a known process are then missing. `summary.txt` states their count. The selection applies to all versions of a program.
+- **Duplicate lines** are possible if the service moves data into the archive during the export.
+- **Cancellation:** If the database is locked, Ctrl+C takes effect only after up to 30 seconds. If the process is killed, Windows removes the half-written file shortly afterwards.
+- **Target:** Names with `~` followed by a digit are rejected, because they can be short names. At least 500 MB must remain free on the drive.
+- **Without a running service,** SQLite may create `-wal` and `-shm` files next to the database when reading.
+- **Same version required:** Service and user interface must be updated together. Otherwise, they do not connect.
 
-### Oberfläche
+### User interface
 
-- **Gleiches Benutzerkonto:** Programme unter dem berechtigten Konto können über die Pipe dasselbe wie die Oberfläche: Daten lesen, Warnungen bestätigen, Verbindungen belegen. Sie können die Oberfläche auch beenden oder nachahmen. Dienst und Überwachung laufen davon unabhängig weiter.
-- **Nur ein Benutzer** je Rechner kann die Oberfläche nutzen.
-- **Benachrichtigungen** gibt es nur, solange die Oberfläche läuft. Windows zeigt Hinweise im Infobereich nicht an, wenn Benachrichtigungen ausgeschaltet sind oder „Nicht stören“ aktiv ist. Warnungen der Stufe Mittel stehen dann nur in der Oberfläche. Sie weist auf ausgeschaltete Benachrichtigungen hin (`ToastEnabled = 0` des Benutzers), nicht aber auf „Nicht stören“ oder andere Einstellungen, die Hinweise unterdrücken. Das Popup ab Hoch hängt davon nicht ab. Als Absender zeigt Windows „OpenSentinel.UI“ mit einem Standardsymbol.
-- **Verzögerung:** Die Oberfläche fragt alle 3 Sekunden ab. Das kommt zur Verzögerung von ETW hinzu.
-- **Nach dem Start des Dienstes** ist die Prozessliste einige Sekunden unvollständig, bis alle laufenden Prozesse erfasst sind.
-- **Mengen:** höchstens 1000 Warnungen, 5000 Prozesse, 300 Einträge je Bereich eines Prozesses und 500 Einträge je Abfrage der Zeitleiste. Wird gekürzt, zeigt die Oberfläche das an.
-- **Zeitleiste:** Massenzugriffe in Windows- und Programmordnern stehen nur zusammengefasst beim Prozess.
-- **Suche in der Zeitleiste** unterscheidet Groß- und Kleinschreibung nur bei Umlauten und anderen Zeichen außerhalb von ASCII.
-- **Suche nach Sätzen:** Begründungen und Lücken werden als Kennung mit Werten gespeichert. Die Suche der Zeitleiste findet sie in jeder Sprache, aber nur innerhalb des festen Satzes oder eines eingesetzten Wertes, nicht über die Grenze hinweg (gefunden wird „umbenanntes Werkzeug“, nicht „Werkzeug powershell“).
-- **Sprache:** Warnungen und Lücken aus Versionen vor 1.0.0 bleiben deutsch. Fehlertexte von Windows und .NET, das Ereignisprotokoll und die Konsolenmeldungen der Befehle werden nicht übersetzt.
-- **Eigene Warnung:** Die Oberfläche ist nicht signiert. Das Einschalten des Autostarts kann deshalb selbst als Autostart eines unbekannten Programms bewertet werden.
-- **`dotnet`-Telemetrie:** Nach dem Packen von Dokumenten kann sie weiter eine Warnung Mittel auslösen. Eine Ausnahme wurde verworfen, weil sie ausnutzbar wäre. Abhilfe: `DOTNET_CLI_TELEMETRY_OPTOUT=1` setzen.
+- **Same user account:** Programs under the authorized account can do the same as the interface through the pipe: read data, acknowledge alerts and occupy connections. They can also terminate or imitate the interface. The service and monitoring continue to run independently of this.
+- **Only one user** per computer can use the interface.
+- **Notifications** exist only while the interface is running. Windows does not show notices in the notification area if notifications are switched off or "Do not disturb" is active. Alerts of level Medium are then only in the interface. The interface points out switched-off notifications (`ToastEnabled = 0` of the user), but not "Do not disturb" or other settings that suppress notices. The popup from High upward does not depend on this. Windows shows "OpenSentinel" as the sender.
+- **Delay:** The interface queries the service every 3 seconds. This adds to the ETW delay.
+- **After the service starts,** the process list is incomplete for a few seconds, until all running processes are captured.
+- **Quantities:** At most 1000 alerts, 5000 processes, 300 entries per area of a process and 500 entries per timeline query. If a list is cut short, the interface shows this.
+- **Timeline:** Mass accesses in Windows and program folders appear only combined, at the process.
+- **Search in the timeline** distinguishes upper and lower case only for umlauts and other non-ASCII characters.
+- **Search for sentences:** Reasons and gaps are stored as an identifier with values. The timeline search finds them in every language, but only within the fixed sentence or an inserted value, not across that boundary (it finds "renamed tool", not "tool powershell").
+- **Language:** Alerts and gaps from versions before 1.0.0 remain in German. Error texts from Windows and .NET, the event log and the console messages of the commands are not translated.
+- **Own alert:** The interface is not signed. Enabling autostart can therefore itself be rated as autostart of an unknown program.
+- **`dotnet` telemetry:** After packing documents, it can still trigger an alert of Medium. An exception was rejected because it would be exploitable. Remedy: set `DOTNET_CLI_TELEMETRY_OPTOUT=1`.
 
 ### Designs
 
-- Beim Wechsel des Designs bleiben Seite und Auswahl, aber nicht die Scrollposition und der gewählte Reiter innerhalb einer Seite.
-- Der Wechsel zwischen hell, dunkel und hohem Kontrast in Windows ist in der laufenden Anwendung nur mit „Modern“ in der Übersicht geprüft. „Klassisch“ und das Popup sind dafür nur an Bildern mit Beispieldaten geprüft.
+- When switching designs, the page and the selection remain, but not the scroll position and not the selected tab within a page.
+- Switching between light, dark and high contrast in Windows has been tested in the running application only with "Modern" in the overview. "Classic" and the popup have been tested for this only with images that use sample data.
 
-### Speicherverwaltung
+### Storage management
 
-- **Archive sind nicht in der Oberfläche durchsuchbar.** Sie zeigt nur die Lücke mit Zeitraum. Lesen lassen sie sich als Administrator, siehe [Installation.md](Installation.md#archive-lesen). Windows PowerShell 5.1 liest ohne Meldung nur den ersten Block einer Datei.
-- **Bei anhaltend hoher Last** reicht der Verlauf kürzer zurück als `RetentionDays`. Ist auch das Archiv voll, wird das älteste Archiv gelöscht.
-- **Aufbewahrung in Archiven** gilt tageweise: Einträge können bis zu einen Tag länger liegen.
-- **Doppelte Einträge:** Nach einem Absturz im falschen Augenblick steht ein Block in Archiv und Datenbank. Eine lange ruhende Verbindung kann archiviert sein und mit ihren Gesamtzahlen erneut erscheinen. Bytes aus beiden Quellen daher nicht einfach addieren.
-- **Offene Warnungen ab Hoch** sind nicht unbegrenzt geschützt: Über 5000 oder nach 365 Tagen werden auch sie gelöscht. Startet eine Flut unter ständig wechselnden Programmpfaden, trifft es dann die ältesten.
-- **Extreme Last:** Bei rund 6000 angelegten Dateien je Sekunde gingen im Versuch in 45 s keine Ereignisse verloren. Eine Zusage ist das nicht: Ein schwächerer Rechner, mehr Last oder Programme mit höherer Priorität können den Puffer weiter füllen. Verluste stehen als Lücke in der Zeitleiste. Der Arbeitsspeicher stieg auf rund 620 MB.
-- **Gesenkte Grenze:** Nach dem Neustart mit kleinerem `MaxTotalSizeMB` dauert es bei großen Datenbanken einige Minuten, bis sie eingehalten ist.
-- **Umstellung älterer Datenbanken:** Beim ersten Start schreibt der Dienst die Aktivitätstabellen neu. Das braucht vorübergehend etwa noch einmal so viel Platz wie die Datenbank. Gemessen: 227 MB in 3 s, 899 MB in 11 s. Ein Abbruch dabei schadet nicht, der nächste Start wiederholt sie. Von Schema 7 auf 9 stellte der Dienst eine Datenbank mit 524 MB ohne merkliche Verzögerung um.
-- **Kurzes Überschreiten** ist bei großen Schreibmengen auf langsamen Rechnern oder Datenträgern möglich, in einem Test in der CI waren es rund 10 %; der nächste Speichervorgang holt es auf. Länger dauern kann es, wenn ein anderes Programm die Datenbank dauerhaft lesend offen hält oder Archive gegen Löschen sperrt. Der Dienst meldet Fehler der Bereinigung mit Ereignis 1310.
+- **Archives cannot be searched in the interface.** The interface shows only the gap with its time span. Administrators can read the archives, see [Installation.md](Installation.md#reading-archives). Windows PowerShell 5.1 reads only the first block of a file, without any message.
+- **With sustained high load,** the history reaches back less far than `RetentionDays`. If the archive is also full, the oldest archive is deleted.
+- **Retention in archives** applies per day. Entries can remain up to one day longer.
+- **Duplicate entries:** After a crash at the wrong moment, a block exists in both the archive and the database. A long-idle connection can be archived and reappear with its totals. Therefore, do not simply add bytes from both sources.
+- **Open alerts from High upward** are not protected indefinitely. Above 5000 alerts, or after 365 days, they too are deleted. If a flood starts under constantly changing program paths, the oldest ones are hit.
+- **Extreme load:** At about 6000 created files per second, no events were lost in 45 s in the test. This is not a guarantee. A weaker computer, more load or programs with higher priority can still fill the buffer. Losses appear as gaps in the timeline. Memory rose to about 620 MB.
+- **Lowered limit:** After a restart with a smaller `MaxTotalSizeMB`, it takes several minutes for large databases to comply.
+- **Conversion of older databases:** At the first start, the service rewrites the activity tables. This temporarily needs about as much space again as the database. Measured: 227 MB in 3 s, 899 MB in 11 s. An abort during this does no harm. The next start repeats it. From schema 7 to 9, the service converted a database of 524 MB without noticeable delay.
+- **Brief exceeding** of the limit is possible with large write volumes on slow computers or drives. In a CI test, it was about 10%. The next storage operation corrects it. It can last longer if another program keeps the database open for reading permanently, or locks archives against deletion. The service reports cleanup errors with event 1310.
 
-### Stabilität
+### Stability
 
-- **Beschädigte Datenbank:** Der Dienst beginnt eine neue. Frühere Einträge und Warnungen stehen dann nur noch in der beiseitegestellten Datei, die Lernzeit von 24 Stunden beginnt neu. Ein Schaden fällt erst auf, wenn die betroffene Stelle gelesen wird. Beiseitestellen scheitert, solange jemand liest; der Dienst versucht es weiter.
-- **Volle Festplatte:** Zurückgehaltene Daten liegen nur im Arbeitsspeicher. Was nicht hineinpasst, wird verworfen und gezählt.
-- **Harter Abbruch:** Die ETW-Sitzungen laufen weiter, bis der Dienst oder Windows neu startet. Der nächste Start übernimmt sie und beendet die Sitzungen inzwischen ausgeschalteter Funktionen.
-- **Priorität:** Der Dienst läuft eine Stufe über normal. Auf Rechnern mit wenigen Kernen kann das andere Programme unter Volllast spürbar bremsen; gemessen ist nur ein Rechner mit 8 logischen Kernen.
-- **Uhrumstellung:** Der Abgleich erfolgt höchstens einmal je Sekunde. Ereignisse, die im Augenblick der Umstellung entstehen, können mit der alten Zeit erscheinen. Geprüft nur mit Unit-Tests, die Uhr des Rechners wurde nicht verstellt.
-- **Ruhezustand:** Nach dem Aufwachen läuft die Überwachung weiter. Die Zeit dazwischen erscheint nicht als Lücke, weil in ihr nichts laufen konnte.
-- **Langer Lauf:** Geprüft sind zwei Stunden, nicht Tage. Er lag in der Lernzeit von 24 Stunden, in der neue und geänderte Programme noch nicht bewertet werden. Die Zahl der Fehlalarme danach ist nicht gemessen. Später meldete der Dienst bei rund 45 Minuten Nutzung durch fremde Programme nur Information, auch nach künstlich beendeter Lernzeit; das ist zu kurz für eine Aussage.
+- **Damaged database:** The service starts a new one. Earlier entries and alerts are then only in the file that was set aside, and the 24-hour learning period starts again. Damage becomes apparent only when the affected part is read. Setting the file aside fails as long as someone is reading it. The service keeps trying.
+- **Full disk:** Held-back data exists only in memory. What does not fit is discarded and counted.
+- **Hard abort:** The ETW sessions keep running until the service or Windows restarts. The next start takes them over and ends the sessions of functions that have since been switched off.
+- **Priority:** The service runs one level above normal. On computers with few cores, this can noticeably slow other programs under full load. Only one computer with 8 logical cores has been measured.
+- **Clock change:** The comparison takes place at most once per second. Events that arise at the moment of the change can appear with the old time. Tested only with unit tests. The computer's clock was not changed.
+- **Sleep:** After waking up, monitoring continues. The time in between does not appear as a gap, because nothing could run during it.
+- **Long run:** Two hours have been tested, not days. The test lay within the 24-hour learning period, in which new and changed programs are not yet evaluated. The number of false alarms afterwards has not been measured. Later, at about 45 minutes of use of other programs, the service reported only Information, even after the learning period was artificially ended. That is too short to draw conclusions.
 
 ### Installation
 
-- **Nicht signiert:** SmartScreen und die Abfrage nach Administratorrechten nennen einen unbekannten Herausgeber. Die SHA-256-Prüfsumme zeigt nur, dass die Datei die aus dem Release ist.
-- **.NET ist enthalten:** Windows Update aktualisiert es nicht. Sicherheitsupdates kommen erst mit einer neuen Version von OpenSentinel, und die sucht OpenSentinel nicht selbst.
-- **Ein Konto:** Nur das bei der Installation angemeldete Konto kann die Daten ansehen. Andere Konten desselben Rechners werden überwacht, sehen aber keine Warnungen.
-- **Autostart anderer Konten:** Die Deinstallation entfernt den Autostart nur bei Konten, die gerade angemeldet sind. Ein übrig gebliebener Eintrag zeigt ins Leere. Ebenso löscht sie `ui.json` nur beim eingetragenen Konto.
-- **Spuren, die Windows selbst anlegt**, bleiben nach der Deinstallation: etwa Einträge in `HKCU\…\Start\TileProperties`, im Benachrichtigungscenter, im Kompatibilitätsspeicher und im Ereignisprotokoll. OpenSentinel ändert diese Verwaltungsdaten von Windows nicht.
-- **Abbruch beim Update:** Ab dem Kopieren lässt sich ein Update nicht mehr abbrechen. Wird der Installer hart beendet, steht die Überwachung, bis er erneut gelaufen ist.
+- **Not signed:** SmartScreen and the administrator prompt name an unknown publisher. The SHA-256 checksum shows only that the file is the one from the release.
+- **.NET is included:** Windows Update does not update it. Security updates come only with a new version of OpenSentinel, and OpenSentinel does not search for them itself.
+- **One account:** Only the account that was signed in during installation can view the data. Other accounts on the same computer are monitored, but do not see any alerts.
+- **Autostart of other accounts:** Uninstalling removes the autostart only for accounts that are currently signed in. A leftover entry points to nothing. Likewise, it deletes `ui.json` only for the registered account.
+- **Traces that Windows itself creates** remain after uninstalling: for example, entries in `HKCU\…\Start\TileProperties`, in the notification center, in the compatibility store and in the event log. OpenSentinel does not change these Windows management data.
+- **Abort during update:** From the point of copying on, an update can no longer be aborted. If the installer is terminated hard, monitoring stays stopped until the installer has run again.
 
-## 3. Projektrisiken
+## 3. Project risks
 
-| Risiko | Folge | Gegenmaßnahme |
+| Risk | Consequence | Countermeasure |
 |---|---|---|
-| Zu viele Dateiereignisse | Last, Verluste | eigene Sitzung, Zusammenfassung, Last gemessen (Abschnitt 5) |
-| Unvollständige Prozesszuordnung | falsche Verdächtigung | Zuordnungsqualität speichern, bei `unknown` keine hohe Risikostufe |
-| Fehlalarme (Backup, Virenscanner, Indexdienst) | Warnungen werden ignoriert | nur Ereignisketten bewerten, Ausnahmen, Testdatensatz |
-| Sensible Metadaten in der Datenbank | Datenschutzproblem bei Zugriff durch Dritte | Zugriffsrechte, Schwärzung, kurze Aufbewahrung |
-| Dienst mit hohen Rechten | Angriffsziel | kleine Pipe-Schnittstelle, strikte Prüfung, Sicherheitsprüfung |
-| Provider ändern sich je Windows-Version | fehlende Felder | Ereignisversion prüfen, Ausweichweg, Test auf Windows 10 und 11 |
-| Npcap für alle Benutzer offen | jedes Programm kann mitschneiden | Hinweis anzeigen, wenn die Beschränkung auf Administratoren aus ist; nie selbst ändern |
+| Too many file events | load, losses | own session, summary, load measured (section 5) |
+| Incomplete process attribution | false suspicion | store attribution quality; no high risk level at `unknown` |
+| False alarms (backup, virus scanner, indexing service) | alerts are ignored | rate only event chains, exceptions, test data set |
+| Sensitive metadata in the database | privacy problem if accessed by third parties | access rights, redaction, short retention |
+| Service with high rights | attack target | small pipe interface, strict checks, security review |
+| Providers change per Windows version | missing fields | check event version, fallback path, test on Windows 10 and 11 |
+| Npcap open to all users | every program can capture | show a notice if the restriction to administrators is off; never change it ourselves |
 
-## 4. Noch nicht praktisch geprüft
+## 4. Not yet tested in practice
 
-Noch offen:
+Still open:
 
-| Nr. | Prüfung |
+| No. | Test |
 |---|---|
-| V2 | Startereignis auf Windows 10: Version und `ProcessSequenceNumber` |
-| W2 | Computerdaten in virtuellen Maschinen: Schlüssel von VirtualBox, VMware und Hyper-V-Gast nur nach Dokumentation |
+| V2 | Start event on Windows 10: version and `ProcessSequenceNumber` |
+| W2 | Computer data in virtual machines: keys of VirtualBox, VMware and Hyper-V guest only from documentation |
 
-**Fälschbarkeit:** Normale Benutzer können sich nicht als Quelle der Kernel-Provider für Prozesse, Dateien, Registry und Netzwerk registrieren (geprüft, Zugriff verweigert). Beim **DNS-Client ist es möglich**: Der Ereigniskopf nennt aber den echten Absender. Deshalb zählen nur Ereignisse des Windows-DNS-Dienstes. Geprüft nur unter Windows 11. Software mit Adminrechten kann weiterhin alle Quellen fälschen.
+**Spoofability:** Normal users cannot register as a source of the kernel providers for processes, files, registry and network (tested, access denied). For the **DNS client, it is possible**. The event header nonetheless names the real sender. For this reason, only events of the Windows DNS service count. Tested only under Windows 11. Software with administrator rights can still forge all sources.
 
-## 5. Praktisch geprüft
+## 5. Tested in practice
 
-Am 2026-12-31 mit einem Prüfprogramm und Adminrechten auf Windows 11 Pro, Build 26200:
+On 2026-12-31 with a test program and administrator rights on Windows 11 Pro, build 26200:
 
-| Nr. | Ergebnis |
+| No. | Result |
 |---|---|
-| V1 | 400 von 400 kurzlebigen Prozessen mit richtiger Kommandozeile. Mit einer zweiten privaten Systemsitzung parallel: 200 von 200 in beiden. Der `NT Kernel Logger` war nicht Teil des Versuchs |
-| V2 | Startereignis Version 4 mit Sequenznummern; 400 von 400 Prozessen mit richtigem Start, Ende, Exitcode, Pfad und Elternprozess. Bestand: 262 von 263 laufenden Prozessen |
-| V3 | Nach hartem Abbruch laufen Sitzungen weiter und lassen sich unter gleichem Namen übernehmen. Eine von außen beendete Sitzung wird nach 36 ms bemerkt |
-| V4 | Prozess-ID stimmt bei direkten Zugriffen. Beim Kopieren und bei verzögertem Schreiben steht dort PID 4; dann zählt der öffnende Prozess. Eingeblendete Dateien erzeugen kein Leseereignis |
-| V5 | `FilePath` ist beim Umbenennen der **neue** Name; der alte stammt aus dem Öffnen |
-| V6 | Ruhig: rund 1.000 Datei- und 3.000 bis 4.000 Registry-Ereignisse/s. Vier parallele Builds: rund 40.000 Dateiereignisse/s |
-| V7 | TCP, UDP und QUIC, ein- und ausgehend: richtige Prozess-ID in den Nutzdaten, nicht im Ereigniskopf. Ports in Netzwerk-Reihenfolge, Bytezahlen bei TCP und UDP exakt. Rund 2.200 Ereignisse/s Grundlast |
-| V8 | Die Ereignisse 3018 und 3020 kommen vom DNS-Dienst und nennen den anfragenden Prozess. 3006 und 3008 kommen vom Programm selbst |
+| V1 | 400 of 400 short-lived processes with the correct command line. With a second private system session in parallel: 200 of 200 in both. The `NT Kernel Logger` was not part of the test |
+| V2 | Start event version 4 with sequence numbers; 400 of 400 processes with correct start, end, exit code, path and parent process. Inventory: 262 of 263 running processes |
+| V3 | After a hard abort, sessions keep running and can be taken over under the same name. A session ended from outside is noticed after 36 ms |
+| V4 | Process ID correct for direct accesses. For copying and delayed writing, PID 4 appears there. Then the opening process counts. Memory-mapped files produce no read event |
+| V5 | `FilePath` is the **new** name when renaming. The old name comes from the opening |
+| V6 | Idle: about 1,000 file and 3,000 to 4,000 registry events/s. Four parallel builds: about 40,000 file events/s |
+| V7 | TCP, UDP and QUIC, inbound and outbound: correct process ID in the payload, not in the event header. Ports in network byte order, byte counts for TCP and UDP exact. About 2,200 events/s baseline load |
+| V8 | Events 3018 and 3020 come from the DNS service and name the requesting process. 3006 and 3008 come from the program itself |
 
-**Eigene Last** des Dienstes mit eingeschaltetem Paketmitschnitt, ein Lauf auf demselben Rechner, 100 % entsprechen einem Prozessorkern:
+**Own load** of the service with packet capture enabled, one run on the same computer. 100% corresponds to one processor core:
 
-| Abschnitt | CPU | Arbeitsspeicher |
+| Section | CPU | Memory |
 |---|---|---|
-| Start, 12 s, mit Erstprüfung aller laufenden Programme | 62 % | 130 MB |
-| Ruhe, 10 s | 1 % | 126 MB |
-| fortlaufende Builds, 20 s | 13 % | 322 MB |
+| Start, 12 s, with initial check of all running programs | 62% | 130 MB |
+| Idle, 10 s | 1% | 126 MB |
+| Continuous builds, 20 s | 13% | 322 MB |
 
-Dabei fielen rund 32.000 Pakete an. In keinem Abschnitt meldete der Dienst eine Lücke oder verlorene Ereignisse. Ein Lauf über zwei Stunden steht unter „Stabilität“.
+About 32,000 packets were captured in this run. In no section did the service report a gap or lost events. A run over two hours is listed under "Stability".
 
-Verloren ging bei V1 bis V3 und bei V7 kein Ereignis. Zustellung nach 0,8 s im Median, höchstens 1,3 s.
+No event was lost in V1 to V3 and in V7. Delivery took 0.8 s at the median, at most 1.3 s.
 
-**Verhaltensanalyse**, mit Adminrechten auf Windows 11:
+**Behavior analysis**, with administrator rights on Windows 11:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Testkette: 25 Dateien lesen, archivieren, Kindprozess, Übertragung über Loopback, echte ETW-Sitzungen | als mindestens Hoch erkannt |
-| Dieselbe Kette mit 3 Dateien | keine Warnung ab Mittel |
-| Bewertung eines Prozessbaums mit 5000 Prozessen | rund 0,2 s je Auswertung |
-| Dienst unter normaler Nutzung (Builds, Git, Archiv packen, Webabruf, PowerShell, Python), zwei Läufe, beim zweiten die Lernzeit künstlich beendet | kein Hoch, kein Kritisch, keine Lücken, keine eigenen Netzendpunkte. Zwei Warnungen Mittel (45 und 55 Punkte) nach dem Packen von Dokumenten, danach sendete `dotnet` rund 11 KB |
+| Test chain: read 25 files, archive, child process, transfer over loopback, real ETW sessions | recognized as at least High |
+| The same chain with 3 files | no alert from Medium upward |
+| Rating of a process tree with 5000 processes | about 0.2 s per evaluation |
+| Service under normal use (builds, Git, packing archives, web retrieval, PowerShell, Python), two runs, in the second the learning period artificially ended | no High, no Critical, no gaps, no own network endpoints. Two alerts of Medium (45 and 55 points) after packing documents. Afterwards, `dotnet` sent about 11 KB |
 
-Last im Probelauf (100 % entspricht einem Prozessorkern): Start 77 % über 12 s, Ruhe 1,4 %, Nutzung 8,6 bis 10,6 %; Arbeitsspeicher 145 bis 240 MB.
+Load in the trial run (100% corresponds to one processor core): start 77% over 12 s, idle 1.4%, use 8.6 to 10.6%. Memory 145 to 240 MB.
 
-**Oberfläche und Pipe**, ohne Adminrechte auf Windows 11. Der Pipe-Server lief dabei im Test unter einem Namen ohne geschütztes Präfix, denn dieses verlangt Adminrechte:
+**User interface and pipe**, without administrator rights on Windows 11. In this test, the pipe server ran under a name without the protected prefix, because that prefix requires administrator rights:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Pipe unter dem geschützten Präfix anlegen | ohne Adminrechte verweigert |
-| Ganzer Dienst mit Adminrechten, Zugriff über die geschützte Pipe (nur CI, Windows Server) | Stand und Prozessliste kommen an |
-| Zugriff eines nicht eingetragenen Benutzers | verweigert |
-| Zugriff über SMB (Rechnername und 127.0.0.1) | verweigert; ohne `PIPE_REJECT_REMOTE_CLIENTS` kam der Zugriff über den Rechnernamen durch |
-| Weitere Instanz der Pipe durch den berechtigten Benutzer | verweigert |
-| Oberflächenlogik am echten Pipe-Server und einer echten Datenbank: Stand, Prozesse, Zeitleiste, Bestätigen, Ausfall | bestanden |
-| Oberfläche gestartet, ohne Dienst | läuft ohne Adminrechte, meldet die fehlende Verbindung; keine TCP- oder UDP-Endpunkte, 146 MB |
-| Zweiter Start; Name durch ein fremdes Programm belegt | zeigt das erste Fenster; startet trotzdem |
-| Popup auf dem Bildschirm | im Vordergrund, nimmt den Tastaturfokus nicht |
-| Prozessbaum mit einer Kette von 20.000 Prozessen | wird angezeigt, kein Absturz |
+| Create a pipe under the protected prefix | denied without administrator rights |
+| Whole service with administrator rights, access via the protected pipe (CI only, Windows Server) | status and process list arrive |
+| Access by an unregistered user | denied |
+| Access via SMB (computer name and 127.0.0.1) | denied. Without `PIPE_REJECT_REMOTE_CLIENTS`, access via the computer name got through |
+| Second instance of the pipe by the authorized user | denied |
+| Interface logic on the real pipe server and a real database: status, processes, timeline, acknowledgement, failure | passed |
+| Interface started without service | runs without administrator rights, reports the missing connection. No TCP or UDP endpoints, 146 MB |
+| Second start; name occupied by another program | shows the first window; starts anyway |
+| Popup on screen | in the foreground, does not take keyboard focus |
+| Process tree with a chain of 20,000 processes | displayed, no crash |
 
-**Dienst und Oberfläche zusammen**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne:
+**Service and user interface together**, on Windows 11. Service with administrator rights in the console, user interface without:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Alle Tests mit Adminrechten | 1111: 1105 bestanden, 0 fehlgeschlagen, 6 übersprungen |
-| Verbindung über die geschützte Pipe | im ersten Lauf abgewiesen: Der Dienst musste unter der Identität des Clients eine Bibliothek nachladen und durfte es nicht. Behoben, im zweiten Lauf in Ordnung |
-| Übersicht, Warnungen, Prozesse, Zeitleiste | echte Daten, 268 Prozesse |
-| Harmlose Testwarnung: 30 Beispieldokumente lesen und packen | angezeigt, bestätigt, nach dem Anstieg von Niedrig auf Mittel wieder offen |
-| Hinweis im Infobereich bei der Testwarnung | nicht erschienen. Windows-Benachrichtigungen sind auf dem Entwicklungssystem für das Konto ausgeschaltet (`ToastEnabled = 0`), vermutlich die Ursache |
-| Last des Dienstes | höchstens 221 MB, rund 11 Sekunden Rechenzeit in 2 Minuten, davon 8 beim Start; keine Lücken, keine Netzendpunkte |
+| All tests with administrator rights | 1111: 1105 passed, 0 failed, 6 skipped |
+| Connection via the protected pipe | rejected in the first run. The service had to load a library under the client's identity and was not allowed to. Fixed; OK in the second run |
+| Overview, alerts, processes, timeline | real data, 268 processes |
+| Harmless test alert: read and pack 30 sample documents | shown, acknowledged, open again after the rise from Low to Medium |
+| Notice in the notification area for the test alert | did not appear. Windows notifications are switched off for the account on the development system (`ToastEnabled = 0`), probably the cause |
+| Load of the service | at most 221 MB, about 11 seconds of CPU time in 2 minutes, of which 8 at startup. No gaps, no network endpoints |
 
-Beide Läufe dauerten nur rund zwei bis drei Minuten.
+Both runs lasted only about two to three minutes.
 
-**Speicherverwaltung und Computerdaten**, auf Windows 11, Dienst mit Adminrechten in der Konsole, `MaxTotalSizeMB` 100, Oberfläche und laufende Abfragen gleichzeitig. Last: vier Schreiber mit vielen kleinen Dateien und fortlaufende Builds:
+**Storage management and computer data**, on Windows 11, service with administrator rights in the console, `MaxTotalSizeMB` 100, user interface and running queries at the same time. Load: four writers with many small files and continuous builds:
 
-| Lauf | Dateien je Sekunde | Größte Summe | Verlorene Dateiereignisse |
+| Run | Files per second | Largest total | Lost file events |
 |---|---|---|---|
-| 1, vor dem Umbau, 290 s | 6650 | **285 MB, Grenze nicht eingehalten** | je 5 s rund 70.000 bis 140.000 |
-| 2, Schema 7, 150 s | 6100 | 102 MB, an 16 von 773 Messpunkten über der Grenze | mehrere Hunderttausend |
-| 3, endgültiger Stand, 100 s | 7400 | **93,3 MB** | 3956 |
+| 1, before the rework, 290 s | 6650 | **285 MB, limit not kept** | about 70,000 to 140,000 per 5 s |
+| 2, schema 7, 150 s | 6100 | 102 MB, above the limit at 16 of 773 measurement points | several hundred thousand |
+| 3, final state, 100 s | 7400 | **93.3 MB** | 3956 |
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Harter Abbruch, danach Prüfung (Läufe 1 bis 3) und Neustart (Läufe 1 und 2) | Datenbank unbeschädigt, alle Archive lesbar, offene Warnung Hoch erhalten |
-| Kennwort in Kommandozeilen | weder in der Datenbank noch in Archiven im Klartext |
-| Popup bei einer echten Warnung Hoch | in allen drei Läufen sichtbar |
-| Antwortzeiten der Pipe unter Last (Lauf 3) | im Median 8 bis 27 ms, höchstens 962 ms |
-| Programm liest Prozessor, Hardware, Arbeitsspeicher, Benutzerkonten und Netzwerk über Registry und WMI und schreibt eine Datei (Lauf 2) | Warnung Mittel, 50 Punkte, mit richtigem Programm und Fundstellen |
-| WMI-Sitzung im Test: Prozess-ID und Startzeit | stimmen |
-| Netzendpunkte des Dienstes | keine |
+| Hard abort, then check (runs 1 to 3) and restart (runs 1 and 2) | database undamaged, all archives readable, open High alert retained |
+| Password in command lines | neither in the database nor in archives in plain text |
+| Popup for a real High alert | visible in all three runs |
+| Pipe response times under load (run 3) | median 8 to 27 ms, at most 962 ms |
+| Program reads processor, hardware, memory, user accounts and network via registry and WMI and writes a file (run 2) | Medium alert, 50 points, with the correct program and evidence |
+| WMI session in the test: process ID and start time | match |
+| Network endpoints of the service | none |
 
-**Stabilität**, auf Windows 11 mit 8 logischen Kernen, Dienst mit Adminrechten in der Konsole.
+**Stability**, on Windows 11 with 8 logical cores, service with administrator rights in the console.
 
-Dieselbe Last mit altem und neuem Stand, 45 s, `MaxTotalSizeMB` 100:
+The same load with the old and new state, 45 s, `MaxTotalSizeMB` 100:
 
-| Stand | Dateien je Sekunde | Höchster Pufferstand (von 300.000) | Verlorene Dateiereignisse | Arbeitsspeicher | Größte Summe |
+| State | Files per second | Highest buffer fill (of 300,000) | Lost file events | Memory | Largest total |
 |---|---|---|---|---|---|
-| vor der Verbesserung | 6226 | 300.000 | 76.197 | 791 MB | 66,0 MB |
-| danach | 6092 | 89.659 | 0 | 625 MB | 86,9 MB |
+| before the improvement | 6226 | 300,000 | 76,197 | 791 MB | 66.0 MB |
+| after | 6092 | 89,659 | 0 | 625 MB | 86.9 MB |
 
-Zwei Stunden normale Nutzung mit Oberfläche, 100 % entsprechen einem Prozessorkern:
+Two hours of normal use with user interface. 100% corresponds to one processor core:
 
-| Messwert | Dienst | Oberfläche |
+| Measurement | Service | User interface |
 |---|---|---|
-| CPU im Mittel (höchster Minutenwert) | 1,0 % (7,5 %) | 0,4 % (7,0 %) |
-| Arbeitsspeicher im Mittel (höchster Wert) | 249 MB (381 MB) | 224 MB (244 MB) |
-| Privater Speicher, erste und letzte halbe Stunde | 213 und 193 MB | 147 und 165 MB |
-| Handles | 604 bis 631 | 594 bis 720 |
-| Netzereignisse, von 9.267.407 aller Programme | 0 | 0 |
-| TCP- und UDP-Endpunkte in 115 Abfragen | 0 | 0 |
+| CPU average (highest minute value) | 1.0% (7.5%) | 0.4% (7.0%) |
+| Memory average (highest value) | 249 MB (381 MB) | 224 MB (244 MB) |
+| Private memory, first and last half hour | 213 and 193 MB | 147 and 165 MB |
+| Handles | 604 to 631 | 594 to 720 |
+| Network events, of 9,267,407 from all programs | 0 | 0 |
+| TCP and UDP endpoints in 115 queries | 0 | 0 |
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Gegenprobe der Netzmessung: eigene Verbindung des Messprogramms | erkannt |
-| Datenordner im langen Lauf | von 3,5 auf 70,4 MB, Datenbank unbeschädigt |
-| Warnungen und Verlustlücken im langen Lauf | keine |
-| Ruhezustand von knapp fünf Minuten | alle sieben Sitzungen liefen weiter, Ereignisse kamen an |
-| Computerdaten: Arten je Prozess innerhalb von zwei Minuten (196 Prozesse) | eine Art 157, zwei 23, drei 9, vier 3, fünf 4 |
-| Harter Abbruch und Neustart | verwaiste Sitzungen übernommen, Datenbank unbeschädigt |
-| Jede der sieben Sitzungen von außen beendet | nach 1,1 s wieder da, je eine Lücke vermerkt |
-| Beschädigte Datenbank beim Start | nach 0,3 s ersetzt, Lücke vermerkt |
-| Festplatte im Betrieb voll (virtuelles Laufwerk, 300 MB) | Dienst läuft weiter; nach dem Freigeben gespeichert, Datenbank unbeschädigt |
-| Zweiter Dienst mit demselben Datenordner | wartet, übernimmt nach dem Ende des ersten |
-| Start bei ganz voller Festplatte | **nicht geprüft**: Im Versuch reichten die freien 300 KB. Derselbe Ablauf ist nur mit gesperrtem Datenordner belegt |
+| Cross-check of the network measurement: own connection of the measuring program | recognized |
+| Data folder in the long run | from 3.5 to 70.4 MB, database undamaged |
+| Alerts and loss gaps in the long run | none |
+| Sleep of almost five minutes | all seven sessions kept running, events arrived |
+| Computer data: kinds per process within two minutes (196 processes) | one kind 157, two 23, three 9, four 3, five 4 |
+| Hard abort and restart | orphaned sessions taken over, database undamaged |
+| Each of the seven sessions ended from outside | back after 1.1 s, one gap recorded each |
+| Damaged database at start | replaced after 0.3 s, gap recorded |
+| Disk full during operation (virtual drive, 300 MB) | service keeps running. Saved after freeing space, database undamaged |
+| Second service with the same data folder | waits, takes over after the first one ends |
+| Start with a completely full disk | **not tested**: in the trial, the free 300 KB were sufficient. The same sequence is only tested with a locked data folder |
 
-**Ausbau**, auf Windows 11, Dienst mit Adminrechten in der Konsole, Oberfläche ohne. 100 % entsprechen einem Prozessorkern.
+**Extensions**, on Windows 11, service with administrator rights in the console, user interface without. 100% corresponds to one processor core.
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Design und Sprache wechseln, bei offenem Fenster, im Infobereich und mit offenem Popup | ohne Neustart, Seite und Warnung bleiben |
-| Windows auf hell, dunkel und hohen Kontrast umstellen („Modern“, Übersicht) | Farben sofort übernommen, lesbar |
-| Hinweis von Windows bei einer Testwarnung Mittel (P1) | erschienen, rund 14 s nach dem Programmstart |
-| Jede der fünf Meldestufen mit Testwarnungen | 1 nur Kritisch, 2 ab Hoch, 3 ab Mittel, 4 ab Niedrig, 5 auch Information. Popup ab Hoch, auf Stufe 1 nur bei Kritisch |
-| Installiertes Testprogramm liest nach einem Update erstmals Computerdaten, auch wenn nur die Bibliothek ausgetauscht ist (Lernstand künstlich um drei Tage vorverlegt) | Mittel, auf der Standardstufe gemeldet |
-| Dasselbe bei einem Programm, das die Daten schon vorher las | Information, kein Hinweis |
-| Umstellung einer echten Datenbank von Schema 7 auf 9, 524 MB | ohne merkliche Verzögerung, unbeschädigt, alte Warnung erhalten |
-| CPU unter hoher Dateilast, vor und nach diesem Ausbau | beide rund 31 %; mit gleichzeitigem Archivieren rund 45 % |
-| Größengrenze 1024 MB unter Last | höchstens 1003 MB, keine Verlustlücken |
-| Export aller Daten samt Archiv | 30 s über den Befehl, 54 s über die Oberfläche, 26 MB |
-| Export eines Programms | 26 bis 28 s, enthält nur dieses Programm, auch aus dem Archiv |
-| Export mit Strg+C abgebrochen (dreimal), UAC-Abfrage abgelehnt | keine Datei bleibt zurück, die Oberfläche meldet den Abbruch |
-| Netzendpunkte des Dienstes in allen Messungen | 0 |
+| Change design and language with the window open, in the notification area and with a popup open | without restart, page and alert remain |
+| Switch Windows to light, dark and high contrast ("Modern", overview) | colors applied immediately, readable |
+| Notice from Windows for a test alert of Medium (P1) | appeared, about 14 s after program start |
+| Each of the five notification levels with test alerts | 1 only Critical, 2 from High, 3 from Medium, 4 from Low, 5 also Information. Popup from High; at level 1 only for Critical |
+| Installed test program reads computer data for the first time after an update, also if only the library was replaced (baseline artificially moved three days earlier) | Medium, reported at the default level |
+| The same with a program that read the data before | Information, no notice |
+| Switch a real database from schema 7 to 9, 524 MB | without noticeable delay, undamaged, old alert retained |
+| CPU under high file load, before and after these extensions | both about 31%. With simultaneous archiving, about 45% |
+| Size limit 1024 MB under load | at most 1003 MB, no loss gaps |
+| Export of all data including the archive | 30 s via the command, 54 s via the interface, 26 MB |
+| Export of one program | 26 to 28 s, contains only this program, also from the archive |
+| Export cancelled with Ctrl+C (three times), UAC prompt denied | no file remains, the interface reports the cancellation |
+| Network endpoints of the service in all measurements | 0 |
 
-**Paketmitschnitt**, mehrere Adapter:
+**Packet capture**, several adapters:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Zehn Minuten Mitschnitt, davon rund sechs mit Last aus dem Internet, 725 MB; danach drosselte die Gegenstelle | rund 4 % CPU, Arbeitsspeicher höchstens 296 MB und gleichbleibend, keine verlorenen Pakete |
-| Eine Minute Last aus dem lokalen Netz, 4 MB/s | rund 4 % CPU, keine verlorenen Pakete; über 2000 je Sekunde zählen wie vorgesehen nur in den Flüssen |
-| „Ethernet“ aus- und wieder eingeschaltet | je eine Lücke von 1 bis 2 s, danach wieder Pakete |
-| Ruhezustand, knapp vier Minuten | Mitschnitt und Überwachung liefen von selbst weiter |
-| Mitschnitt an der Größengrenze, 1024 MB, vor der Korrektur | **kein Paket blieb gespeichert**, rund 1,3 Millionen Einträge in elf Minuten sofort gelöscht |
-| Dasselbe nach der Korrektur, Grenze 100 MB, 75 s Datei- und Netzlast zugleich | 50.091 Pakete und alle Flüsse bleiben (rund 10 %), Summe höchstens 90,8 MB; rund 51 % CPU, 621 MB Arbeitsspeicher |
-| Rechner ohne Npcap | in der CI (Windows Server) startet und endet der Dienst mit eingeschaltetem Mitschnitt sauber; längerer Betrieb mit Oberfläche **nicht geprüft** |
+| Ten minutes of capture, about six of them with load from the internet, 725 MB. Afterwards the remote end throttled | about 4% CPU, memory at most 296 MB and constant, no lost packets |
+| One minute of load from the local network, 4 MB/s | about 4% CPU, no lost packets. Above 2000 per second, packets count only in the flows, as intended |
+| "Ethernet" switched off and on again | one gap of 1 to 2 s each, then packets again |
+| Sleep, just under four minutes | capture and monitoring continued on their own |
+| Capture at the size limit, 1024 MB, before the fix | **no packet remained stored**. About 1.3 million entries deleted immediately within eleven minutes |
+| The same after the fix, limit 100 MB, 75 s of file and network load at the same time | 50,091 packets and all flows remain (about 10%). Total at most 90.8 MB. About 51% CPU, 621 MB memory |
+| Computer without Npcap | in CI (Windows Server), the service starts and ends cleanly with capture enabled. Longer operation with the user interface **not tested** |
 
-**Installer**, in der Windows Sandbox mit Windows 11, Build 26100, ohne vorhandenes OpenSentinel und ohne Npcap. `scripts/Test-Installer.ps1` lief mit 63 Prüfungen ohne Fehler, auch in der CI auf Windows Server:
+**Installer**, in the Windows Sandbox with Windows 11, build 26100, without an existing OpenSentinel and without Npcap. `scripts/Test-Installer.ps1` ran 63 checks without errors, also in CI on Windows Server:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Neuinstallation | 7 s; Dienst läuft automatisch als LocalSystem, alle sieben Sitzungen aktiv, Zugang und Autostart für das angemeldete Konto |
-| Programmordner | keine Datei und kein Ordner für normale Benutzer änderbar; ein anderer Ort wird abgelehnt |
-| Dienst hart beendet | Windows startet ihn neu, Sitzungen übernommen |
-| Update bei laufender Oberfläche | 9 s; Einstellungen Zeichen für Zeichen gleich, Datenbank erhalten, ausgeschalteter Autostart bleibt aus, keine alten Dateien |
-| Ältere Version | abgelehnt, Dienst läuft weiter |
-| Installer beim Kopieren hart beendet und Dienst gelöscht, danach Reparatur | vollständig wiederhergestellt, Daten erhalten |
-| Deinstallation mit behaltenen Daten, mit verwaisten Sitzungen und laufender Oberfläche | nur Einstellungen und Daten bleiben, eine neue Installation übernimmt sie |
-| Deinstallation mit Daten | keine Dateien, kein Dienst, keine Sitzungen, keine eigenen Einträge in der Registry |
-| Ein anderes Administratorkonto führt den Installer aus | Zugang und Autostart erhält das angemeldete Konto, nicht das des Installers |
-| Neustart von Windows | Dienst läuft 7 s nach dem Systemstart, alle Sitzungen aktiv, Oberfläche im Infobereich; Deinstallation danach ohne Reste |
-| Netzendpunkte des Dienstes | 0 |
+| New installation | 7 s. The service runs automatically as LocalSystem, all seven sessions active, access and autostart for the signed-in account |
+| Program folder | no file and no folder changeable for normal users. Another location is rejected |
+| Service terminated hard | Windows restarts it, sessions taken over |
+| Update while the user interface is running | 9 s. Settings identical character by character, database retained, disabled autostart stays off, no old files |
+| Older version | rejected, service keeps running |
+| Installer terminated hard during copy and service deleted, then repair | fully restored, data retained |
+| Uninstall with retained data, with orphaned sessions and running user interface | only settings and data remain. A new installation takes them over |
+| Uninstall with data | no files, no service, no sessions, no own entries in the registry |
+| Another administrator account runs the installer | access and autostart go to the signed-in account, not to the installer's account |
+| Windows restart | service runs 7 s after system start, all sessions active, user interface in the notification area. Uninstall afterwards without residue |
+| Network endpoints of the service | 0 |
 
-Danach auf dem Entwicklungssystem (Windows 11 Pro, mit Npcap) über den Assistenten und mit echten UAC-Abfragen:
+Afterwards, on the development system (Windows 11 Pro, with Npcap), through the wizard and with real UAC prompts:
 
-| Prüfung | Ergebnis |
+| Test | Result |
 |---|---|
-| Oberfläche nach der Installation | läuft ohne Adminrechte; Programm- und Datenordner sind für das Konto gesperrt |
-| Hinweise von Windows bei zwei Testwarnungen Mittel | unter „OpenSentinel“ verbucht |
-| Export: UAC-Abfrage abgelehnt | keine Datei; „Export abgebrochen“ verschwindet nach 10,0 s |
-| Export bestätigt | 4,5 s einschließlich der Abfrage, Datei vollständig lesbar |
-| Paketmitschnitt an der Grenze von 100 MB, 70 s Dateilast und 1.500 DNS-Fragen je Sekunde mit 247 Zeichen langen Namen | 23.503 Pakete bleiben, Anteil samt Namen rund 10,1 MB; Summe höchstens 86,8 MB, Datenbank unbeschädigt |
-| Deinstallation mit Daten | Dateien, Dienste, Autostart und Startmenü wie vor der Installation; nur acht Registry-Einträge, die Windows selbst angelegt hatte, blieben und wurden von Hand entfernt |
+| User interface after installation | runs without administrator rights. Program and data folders are locked for the account |
+| Windows notices for two test alerts of Medium | logged under "OpenSentinel" |
+| Export: UAC prompt denied | no file. "Export cancelled." disappears after 10.0 s |
+| Export confirmed | 4.5 s including the prompt. File fully readable |
+| Packet capture at the 100 MB limit, 70 s file load and 1,500 DNS queries per second with 247-character names | 23,503 packets remain, share including names about 10.1 MB. Total at most 86.8 MB, database undamaged |
+| Uninstall with data | files, services, autostart and start menu as before the installation. Only eight registry entries that Windows itself had created remained and were removed by hand |

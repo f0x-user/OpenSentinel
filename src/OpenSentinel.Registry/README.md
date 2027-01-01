@@ -1,5 +1,5 @@
 # OpenSentinel.Registry
 
-Registry-Ereignisse mit Prozesszuordnung.
+Registry events with process attribution.
 
-`RegistryActivityCorrelator` löst Schlüsselblöcke zu Pfaden auf und ordnet Zugriffe Prozessen zu, `RegistryClassifier` vergibt Kategorien (z. B. Autostart, Firewall, Defender), `RegistryAccessRecord` ist der Datensatz. Wertdaten werden nicht erfasst.
+`RegistryActivityCorrelator` resolves key blocks to paths and attributes accesses to processes. `RegistryClassifier` assigns categories (e.g. autostart, firewall, Defender). `RegistryAccessRecord` is the record. Value data is not captured.

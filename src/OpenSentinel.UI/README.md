@@ -1,15 +1,14 @@
 # OpenSentinel.UI
 
-WPF-Oberfläche mit Tray-Symbol. Läuft mit normalen Benutzerrechten und spricht nur über die Named Pipe mit dem Dienst
-(`Connection/SentinelClient`). Sie öffnet keine Datenbank und keine Netzwerkverbindung.
+WPF user interface with a tray icon. Runs with normal user rights and communicates with the service only through the named pipe (`Connection/SentinelClient`). It opens no database and no network connection.
 
-| Ordner | Inhalt |
+| Folder | Content |
 |---|---|
-| `ViewModels` | Übersicht, Warnungen, Prozesse, Zeitleiste, Einstellungen, Popup; ohne Fenster testbar |
-| `Designs` | `Classic` und `Modern` mit je eigenen Ansichten und Farben; daneben Auswahl und gemeinsames Fensterverhalten |
-| `Shell` | Fenster öffnen und beim Designwechsel ersetzen, Infobereich, Symbole, nur eine Instanz je Sitzung |
-| `Settings` | `%LocalAppData%\OpenSentinel\ui.json` und Autostart unter `HKCU\...\Run` |
+| `ViewModels` | Overview, alerts, processes, timeline, settings, popup; testable without a window |
+| `Designs` | `Classic` and `Modern`, each with its own views and colors; besides these, the selection and shared window behavior |
+| `Shell` | Open windows and replace them on design change, notification area, icons, only one instance per session |
+| `Settings` | `%LocalAppData%\OpenSentinel\ui.json` and autostart under `HKCU\...\Run` |
 
-- Start: `OpenSentinel.UI.exe`, mit `--tray` ausgeblendet. Minimieren und Schließen blenden aus, Beenden nur über das Menü im Infobereich.
-- Texte vom Dienst können von fremden Programmen stammen und werden vor der Anzeige bereinigt (`DisplayText.Clean`).
-- Die Darstellungstests schreiben Bildschirmfotos mit erfundenen Daten in den Ordner aus `OPENSENTINEL_SCREENSHOTS`.
+- Start: `OpenSentinel.UI.exe`, hidden with `--tray`. Minimizing and closing hide the window. Exit only via the menu in the notification area.
+- Texts from the service can originate from other programs. They are cleaned before display (`DisplayText.Clean`).
+- The display tests write screenshots with invented data to the folder in `OPENSENTINEL_SCREENSHOTS`.

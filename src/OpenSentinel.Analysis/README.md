@@ -1,5 +1,5 @@
 # OpenSentinel.Analysis
 
-Verhaltensanalyse: fasst Beobachtungen zu Vorgängen zusammen, bewertet sie mit Merkmalen, Ketten und Risikostufen und führt die Warnungen fort.
+Behavior analysis: groups observations into operations, rates them with indicators, chains and risk levels, and maintains the alerts.
 
-Wichtige Klassen: `BehaviorAnalyzer` (Eingang und Auswertung), `OperationBuilder` (Vorgänge über Prozessbaum und Archivübergabe), `IndicatorRules` mit `ExecutionRules`, `DataRules`, `SystemDataRules` (mit `SystemDataClassifier`), `NetworkRules`, `ObservationRules` und `CommandPatterns` (Merkmale), `RiskAssessment` (Punkte, Ketten, Stufen), `AlertLedger` (Fortschreibung, Herabstufung, Wiederholungen), `AlertBuilder` und `AlertText` (Warnung und Klartext), `Baseline` (Lernstand), `ProgramClassifier` (Einordnung der Programme). `NetworkScope` unterscheidet Internetadressen selbst; die Bibliothek bindet kein `System.Net` ein.
+Key classes: `BehaviorAnalyzer` (input and evaluation), `OperationBuilder` (operations via process tree and archive handover), `IndicatorRules` with `ExecutionRules`, `DataRules`, `SystemDataRules` (with `SystemDataClassifier`), `NetworkRules`, `ObservationRules` and `CommandPatterns` (indicators), `RiskAssessment` (points, chains, levels), `AlertLedger` (updates, downgrades, repeats), `AlertBuilder` and `AlertText` (alert and plain text), `Baseline` (baseline), `ProgramClassifier` (classification of programs). `NetworkScope` distinguishes internet addresses itself; the library does not link `System.Net`.

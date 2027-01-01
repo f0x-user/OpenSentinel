@@ -1,80 +1,80 @@
-# Sicherheitsmodell
+# Security model
 
-Die Spalte „Status“ zeigt, was bereits umgesetzt ist. Bedrohungen stehen in [ThreatModel.md](ThreatModel.md).
+The "Status" column shows what is already implemented. Threats are listed in [ThreatModel.md](ThreatModel.md).
 
-## Rechte
+## Privileges
 
-| Teil | Konto | Aufgabe |
+| Part | Account | Task |
 |---|---|---|
-| Dienst | LocalSystem | Ereignisse sammeln, auswerten, speichern |
-| Oberfläche | angemeldeter Benutzer, nicht erhöht | anzeigen, Warnungen bestätigen |
+| Service | LocalSystem | Collect, analyze and store events |
+| User interface | signed-in user, not elevated | display, acknowledge alerts |
 
-## Maßnahmen
+## Measures
 
-| Maßnahme | Status |
+| Measure | Status |
 |---|---|
-| Konfiguration nur aus dem Programmverzeichnis, nicht aus dem aktuellen Ordner | umgesetzt |
-| Ungültige Konfiguration verhindert den Start | umgesetzt |
-| Eigener Code bindet keine `System.Net`-Bibliotheken ein; Ausnahme ist der Datentyp `IPAddress` in ETW und Network | umgesetzt, durch Test gesichert |
-| DNS-Ereignisse nur vom Windows-DNS-Dienst annehmen | umgesetzt |
-| Paketmitschnitt standardmäßig aus, nur lesend, ohne Sendefunktionen | umgesetzt, durch Test gesichert |
-| `wpcap.dll` nur aus dem Npcap-Ordner unter System32 laden | umgesetzt |
-| Mitgeschnittene Kopfdaten höchstens 24 Stunden aufbewahren | umgesetzt |
-| Warnung, wenn Npcap nicht auf Administratoren beschränkt ist | umgesetzt; die Einstellung wird nie geändert |
-| Pakete mit bekannten Schwachstellen brechen den Build ab | umgesetzt |
-| CI mit Leserechten und auf Commits festgelegten Actions | umgesetzt |
-| Datenordner nur für SYSTEM und Administratoren | umgesetzt |
-| Schwärzung bekannter Geheimnisse in Kommandozeilen | umgesetzt |
-| Registry-Wertdaten und Paketinhalte nicht speichern (aus Paketen nur Kopfdaten, DNS-Namen und TLS-Servernamen) | umgesetzt |
-| Fehler der Verhaltensanalyse stoppen weder Überwachung noch Speicherung | umgesetzt |
-| Warnungen enthalten nur den Namen eines erkannten Befehlsmusters, nie die Kommandozeile | umgesetzt |
-| Geladene Module werden bewertet, aber nicht gespeichert | umgesetzt |
-| Von WMI-Abfragen nur Klassenname, PID und Zeiten weitergeben; Abfragetext und Benutzername weder speichern noch protokollieren | umgesetzt |
-| Protokoll der Analyse ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt | umgesetzt |
-| Ausnahmen per Prüfsumme nur mit vollständigem SHA-256 | umgesetzt |
-| Warnungsspeicher mit festen Obergrenzen und Aufbewahrung; offene Warnungen ab Hoch weichen zuletzt | umgesetzt |
-| Größengrenze für alle Daten zusammen, Verdrängtes wird vermerkt | umgesetzt |
-| Archive im geschützten Datenordner, nur mit bereits geschwärzten Werten aus der Datenbank, gleiche Aufbewahrungsfrist | umgesetzt |
-| Lesen über `alerts` ändert keine Daten | umgesetzt |
-| Export nur mit Adminrechten, nur als neue Datei auf einem lokalen Laufwerk, ohne Verknüpfungen im Pfad; bei Fehler oder Abbruch bleibt keine Datei | umgesetzt, auch Abbruch und abgelehnte UAC-Abfrage praktisch geprüft |
-| Pipe nur lokal, Zugriff über Benutzer-SID, Prüfung der Gegenstelle auf beiden Seiten | umgesetzt, durch Tests gesichert |
-| Ohne eingetragenen Benutzer keine Pipe | umgesetzt |
-| Oberfläche liest nur und bestätigt Warnungen, kann nichts abschalten oder löschen | umgesetzt |
-| Protokoll geänderter Einstellungen: Vergleich beim Start, Name im Ereignisprotokoll (1800), alter und neuer Wert in der Datenbank | umgesetzt |
-| Netzwerkfreiheit zur Laufzeit nachgewiesen | umgesetzt, zwei Stunden gemessen ([Limitations.md](Limitations.md#5-praktisch-geprüft)) |
-| Installation nur nach `C:\Program Files\OpenSentinel`; keine Datei dort ist für normale Benutzer änderbar | umgesetzt, der Installer wird darauf geprüft |
-| Zugang für das angemeldete Konto, nicht für das Konto, das die Administratorrechte bestätigt | umgesetzt, mit zwei Konten geprüft |
-| Installer lädt nichts nach; Npcap wird nur erwähnt | umgesetzt |
-| Löschen von Benutzerdateien bei der Deinstallation folgt keinen Verknüpfungen | umgesetzt, durch Tests gesichert |
-| Installer signiert | **nein**, nur SHA-256-Prüfsumme |
+| Configuration is read only from the program folder, not from the current folder | implemented |
+| Invalid configuration prevents startup | implemented |
+| Own code does not link `System.Net` libraries; the exception is the data type `IPAddress` in ETW and Network | implemented, secured by test |
+| Accept DNS events only from the Windows DNS service | implemented |
+| Packet capture off by default, read only, without send functions | implemented, secured by test |
+| Load `wpcap.dll` only from the Npcap folder under System32 | implemented |
+| Keep captured header data at most 24 hours | implemented |
+| Warning if Npcap is not restricted to administrators | implemented; the setting is never changed |
+| Packages with known vulnerabilities break the build | implemented |
+| CI with read rights and actions fixed to commits | implemented |
+| Data folder only for SYSTEM and administrators | implemented |
+| Redaction of known secrets in command lines | implemented |
+| Do not store registry value data and packet contents (from packets only header data, DNS names and TLS server names) | implemented |
+| Errors in behavior analysis stop neither monitoring nor storage | implemented |
+| Alerts contain only the name of a recognized command pattern, never the command line | implemented |
+| Loaded modules are evaluated but not stored | implemented |
+| From WMI queries only class name, PID and times are passed on; query text and user name are neither stored nor logged | implemented |
+| Analysis log without paths, destinations and program names; control characters in alert texts replaced | implemented |
+| Exceptions by checksum only with full SHA-256 | implemented |
+| Alert storage with fixed upper limits and retention; open alerts from High upward give way last | implemented |
+| Size limit for all data together; evicted data is recorded | implemented |
+| Archives in the protected data folder, only with values from the database that are already redacted, same retention period | implemented |
+| Reading through `alerts` changes no data | implemented |
+| Export only with administrator rights, only as a new file on a local drive, without links in the path; on error or cancel no file remains | implemented, cancel and denied UAC prompt tested in practice |
+| Pipe only local, access via user SID, check of the counterpart on both sides | implemented, secured by tests |
+| No pipe without a registered user | implemented |
+| User interface only reads and acknowledges alerts; it cannot disable or delete anything | implemented |
+| Log of changed settings: comparison at startup, name in the event log (1800), old and new value in the database | implemented |
+| No network connections of its own at runtime | implemented, measured for two hours ([Limitations.md](Limitations.md#5-tested-in-practice)) |
+| Installation only to `C:\Program Files\OpenSentinel`; no file there is changeable by normal users | implemented, the installer is checked for this |
+| Access for the signed-in account, not for the account that confirms administrator rights | implemented, tested with two accounts |
+| Installer downloads nothing; Npcap is only mentioned | implemented |
+| Deleting user files during uninstall does not follow links | implemented, secured by tests |
+| Installer signed | **no**, only a SHA-256 checksum |
 
-## Pipe zwischen Dienst und Oberfläche
+## Pipe between service and user interface
 
-Der Dienst hat hohe Rechte und seine Daten ergeben ein Nutzungsprofil. Deshalb gilt die Oberfläche als nicht vertrauenswürdig: Jede Nachricht wird behandelt, als käme sie von einem Angreifer unter dem berechtigten Konto.
+The service has high rights, and its data produces a usage profile. For this reason the user interface is treated as untrusted: every message is handled as if it came from an attacker under the authorized account.
 
-**Zugriff**, jede Stufe wirkt für sich:
+**Access**, each level works on its own:
 
-1. **Name:** `\\.\pipe\ProtectedPrefix\Administrators\OpenSentinel`. Unter diesem Präfix können nur Administratoren und SYSTEM Pipes anlegen; ein normales Programm kann den Namen nicht vorab besetzen.
-2. **Nur lokal:** `PIPE_REJECT_REMOTE_CLIENTS`. Eine Verweigerung für die Gruppe NETWORK allein genügt nicht: Im Versuch kam ein SMB-Zugriff auf den eigenen Rechnernamen trotzdem durch. Sie bleibt als zweite Sperre.
-3. **Zugriffsliste:** SYSTEM und Administratoren voll, der eine berechtigte Benutzer nur Lesen und Schreiben, ohne das Recht, weitere Instanzen anzulegen. Keine Vererbung, sonst niemand.
-4. **Prüfung der Gegenstelle:** Nach dem ersten Lesen stellt der Dienst die Benutzer-SID des Clients fest und vergleicht sie genau mit der eingetragenen. Gruppen werden dadurch nie akzeptiert, auch andere Administratoren nicht.
-5. **Prüfung des Dienstes:** Die Oberfläche spricht nur mit einer Pipe, die SYSTEM oder den Administratoren gehört. Sie erlaubt dem Dienst nur, ihre Identität festzustellen (`Identification`), nicht, in ihrem Namen zu handeln.
+1. **Name:** `\\.\pipe\ProtectedPrefix\Administrators\OpenSentinel`. Under this prefix, only administrators and SYSTEM can create pipes. A normal program cannot occupy the name in advance.
+2. **Local only:** `PIPE_REJECT_REMOTE_CLIENTS`. Denying only the NETWORK group is not enough: in a test, an SMB access to the computer's own name still got through. The denial stays as a second barrier.
+3. **Access list:** SYSTEM and administrators have full access. The one authorized user has only read and write, without the right to create further instances. No inheritance, no one else.
+4. **Check of the counterpart:** After the first read, the service determines the client's user SID and compares it exactly with the registered one. Groups are therefore never accepted, and neither are other administrators.
+5. **Check of the service:** The user interface talks only to a pipe owned by SYSTEM or the administrators. It allows the service only to establish its identity (`Identification`), not to act on its behalf.
 
-Der berechtigte Benutzer steht als SID in `OpenSentinel:Interface:AllowedUserSid`. **Ohne Eintrag gibt es keine Pipe.**
+The authorized user is stored as a SID in `OpenSentinel:Interface:AllowedUserSid`. **Without an entry, there is no pipe.**
 
-**Nachrichten:**
+**Messages:**
 
-- Länge (4 Byte) und JSON. Anfragen höchstens 16 KiB, Antworten höchstens 8 MiB; die Länge wird vor dem Reservieren von Speicher geprüft.
-- Feste Liste von Anfragen. Unbekannte Typen, unbekannte oder doppelte Felder, fehlende Pflichtfelder und Werte außerhalb der Grenzen beenden die Verbindung.
-- Höchstens 4 Verbindungen, je Verbindung eine Anfrage zur Zeit, feste Zeitgrenzen für Lesen, Datenbankabfragen und Schreiben.
-- Suchtexte gehen nur als Parameter in die Datenbank, nie in den SQL-Text.
+- Length (4 bytes) and JSON. Requests at most 16 KiB, responses at most 8 MiB. The length is checked before memory is reserved.
+- Fixed list of requests. Unknown types, unknown or duplicate fields, missing required fields, and values outside the limits end the connection.
+- At most 4 connections, one request at a time per connection, fixed time limits for reading, database queries and writing.
+- Search texts are passed only as parameters to the database, never into the SQL text.
 
-**Was die Oberfläche darf:** lesen und Warnungen als gesehen bestätigen. Sie kann weder die Konfiguration ändern noch Überwachung oder Dienst anhalten, noch Daten löschen. Einstellungen des Dienstes ändert nur, wer in seinen Programmordner schreiben darf. So kann ein Programm unter dem Benutzerkonto die Überwachung nicht über die Pipe abschalten.
+**What the user interface may do:** read, and acknowledge alerts as seen. It cannot change the configuration, stop monitoring or the service, or delete data. Only someone who may write to the service's program folder can change the service's settings. So a program under the user account cannot disable monitoring through the pipe.
 
-**Bestätigen** nennt die Stufe, die der Benutzer gesehen hat. Ist die Warnung inzwischen höher, wird abgelehnt; steigt sie später, gilt sie wieder als offen. Jede Bestätigung steht mit Kennung im Ereignisprotokoll, und die Warnung bleibt erhalten.
+**Acknowledging** records the level that the user has seen. If the alert has since risen to a higher level, the acknowledgement is rejected. If the alert rises later, it is open again. Every acknowledgement is recorded with its identifier in the event log, and the alert remains stored.
 
-**Restrisiko:** Programme unter demselben Konto können die Pipe ebenfalls benutzen, also Daten lesen, Warnungen bestätigen oder alle Verbindungen belegen. Sie können auch die Oberfläche beenden oder nachahmen. Windows bietet dagegen keine verlässliche Trennung.
+**Residual risk:** Programs under the same account can also use the pipe. They can read data, acknowledge alerts or occupy all connections. They can also terminate or imitate the user interface. Windows offers no reliable separation against this.
 
-## Was OpenSentinel nie tut
+## What OpenSentinel never does
 
-Eingaben, Bildschirm, Ton oder Zwischenablage aufzeichnen, TLS aufbrechen, Prozesse beenden oder manipulieren, Firewallregeln ändern, sich verstecken oder sich ohne Zustimmung aktualisieren.
+Record input, screen, audio or clipboard, break TLS, terminate or manipulate processes, change firewall rules, hide itself, or update itself without consent.

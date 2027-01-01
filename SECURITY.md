@@ -1,13 +1,13 @@
-# Sicherheitsrichtlinie
+# Security policy
 
-## Schwachstellen melden
+## Reporting vulnerabilities
 
-Bitte nicht als öffentliches Issue, sondern auf GitHub unter **Security → Report a vulnerability**. Hilfreich sind betroffene Version, Schritte zum Nachstellen und mögliche Auswirkungen. Bitte keine echten Protokolle anhängen, sie können persönliche Daten enthalten.
+Please do not open a public issue. Use **Security → Report a vulnerability** on GitHub. Helpful details are the affected version, steps to reproduce and the possible impact. Please do not attach real logs, as they can contain personal data.
 
-## Unterstützte Versionen
+## Supported versions
 
-Korrekturen gibt es nur für die neueste veröffentlichte Version, als neue Version.
+Only the latest published version receives fixes, in the form of a new version.
 
-## Einordnung
+## Scope
 
-Rechte und Schutzmaßnahmen: [SecurityModel.md](docs/SecurityModel.md). Bekannte Erkennungslücken aus [Limitations.md](docs/Limitations.md) gelten nicht als Schwachstelle.
+Rights and protective measures: [SecurityModel.md](docs/SecurityModel.md). Known detection gaps from [Limitations.md](docs/Limitations.md) are not considered vulnerabilities.

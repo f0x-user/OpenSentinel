@@ -1,210 +1,208 @@
-# Architekturkonzept
+# Architecture
 
-Beschreibt den Aufbau von OpenSentinel 1.0.0. Einzelheiten je Komponente nennt ihre `README.md` unter `src/`.
-Grenzen stehen in [Limitations.md](Limitations.md).
+Describes the structure of OpenSentinel 1.0.0. The `README.md` files under `src/` describe each component in detail.
+Limits are listed in [Limitations.md](Limitations.md).
 
-## 1. Überblick
+## 1. Overview
 
 ```mermaid
 flowchart LR
   subgraph K[Windows]
-    E1[ETW-Provider]
+    E1[ETW providers]
     E2[Npcap, optional]
   end
   subgraph S[OpenSentinel.Service - LocalSystem]
-    C[Collector] --> N[Normalisierung und Prozesszuordnung]
-    N --> Q[Begrenzte Puffer]
-    Q --> A[Analyse]
-    Q --> D[Speicher]
+    C[Collector] --> N[Normalization and process attribution]
+    N --> Q[Bounded buffers]
+    Q --> A[Analysis]
+    Q --> D[Storage]
     A --> D
-    D --> P[Pipe-Server]
+    D --> P[Pipe server]
   end
-  subgraph U[OpenSentinel.UI - normale Benutzerrechte]
-    V[Dashboard, Tray, Benachrichtigungen]
+  subgraph U[OpenSentinel.UI - normal user rights]
+    V[Dashboard, tray, notifications]
   end
   E1 --> C
   E2 --> C
-  D --- F[(SQLite und JSONL)]
-  P <-->|Named Pipe, nur lokal| V
+  D --- F[(SQLite and JSONL)]
+  P <-->|Named Pipe, local only| V
 ```
 
-Zwei Prozesse mit getrennten Rechten: Nur der Dienst ist privilegiert. Die Oberfläche öffnet weder ETW-Sitzungen noch die Datenbank, sondern spricht ausschließlich über die Pipe mit dem Dienst.
+Two processes run with separate rights. Only the service is privileged. The user interface opens neither ETW sessions nor the database. It communicates with the service only through the pipe.
 
-## 2. Komponenten
+## 2. Components
 
-| Projekt | Aufgabe | Darf abhängen von |
+| Project | Task | May depend on |
 |---|---|---|
-| `OpenSentinel.Core` | Ereignismodell, Prozessidentität, Konfiguration, Schnittstellen, Pipe-Nachrichten | – |
-| `OpenSentinel.ETW` | ETW-Sitzungen starten, beenden, überwachen; Verlustzähler | Core |
-| `OpenSentinel.Process` | Prozessbaum, Hash, Signatur, Module | Core, ETW |
-| `OpenSentinel.FileSystem` | Dateiereignisse, Auflösung Dateiobjekt → Pfad | Core, ETW |
-| `OpenSentinel.Registry` | Registry-Ereignisse | Core, ETW |
-| `OpenSentinel.Network` | Verbindungen, DNS, optional Paketmitschnitt | Core, ETW |
-| `OpenSentinel.Analysis` | Korrelation, Regeln, Risikostufen | Core |
-| `OpenSentinel.Storage` | SQLite, JSONL, Aufbewahrung | Core |
-| `OpenSentinel.Notifications` | Aufbereitung und Anzeige von Warnungen | Core |
-| `OpenSentinel.Service` | Host, verbindet alle Dienstkomponenten | alle außer UI, Notifications |
-| `OpenSentinel.UI` | WPF, Tray | Core, Notifications |
+| `OpenSentinel.Core` | Event model, process identity, configuration, interfaces, pipe messages | – |
+| `OpenSentinel.ETW` | Start, stop and monitor ETW sessions; loss counter | Core |
+| `OpenSentinel.Process` | Process tree, hash, signature, modules | Core, ETW |
+| `OpenSentinel.FileSystem` | File events, resolution of file object → path | Core, ETW |
+| `OpenSentinel.Registry` | Registry events | Core, ETW |
+| `OpenSentinel.Network` | Connections, DNS, optional packet capture | Core, ETW |
+| `OpenSentinel.Analysis` | Correlation, rules, risk levels | Core |
+| `OpenSentinel.Storage` | SQLite, JSONL, retention | Core |
+| `OpenSentinel.Notifications` | Preparation and display of alerts | Core |
+| `OpenSentinel.Service` | Host, connects all service components | all except UI, Notifications |
+| `OpenSentinel.UI` | WPF, tray | Core, Notifications |
 
-`OpenSentinel.Process` fehlt in der Strukturvorgabe, obwohl jede Überwachungsfunktion eine eigene Komponente sein soll. Deshalb wurde es ergänzt.
+## 3. ETW sessions
 
-## 3. ETW-Sitzungen
+Seven persistent named sessions and one short session at startup, so that a flood of file events does not crowd out process or network events:
 
-Sieben dauerhafte benannte Sitzungen und eine kurze beim Start, damit ein Ereignissturm bei Dateien keine Prozess- oder Netzwerkereignisse verdrängt:
-
-| Sitzung | Quelle | Zweck |
+| Session | Source | Purpose |
 |---|---|---|
-| `OpenSentinel-System` | System Trace Provider (`Process`) als private Systemsitzung | Kommandozeile |
-| `OpenSentinel-Core` | `Microsoft-Windows-Kernel-Process` | Prozesse |
-| `OpenSentinel-Network` | `Microsoft-Windows-Kernel-Network`, `-DNS-Client` | Verbindungen, Bytes, DNS |
-| `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Dateien |
-| `OpenSentinel-Registry` | System Trace Provider (`Registry`) als private Systemsitzung | Registry |
-| `OpenSentinel-Modules` | `Microsoft-Windows-Kernel-Process`, Ereignis 5, Schlüsselwort 0x40 | geladene Bibliotheken, nur bei eingeschalteter Analyse |
-| `OpenSentinel-Wmi` | `Microsoft-Windows-WMI-Activity`, Ereignis 11 | lokale WMI-Abfragen nach Computerdaten, nur bei eingeschalteter Analyse; weitergegeben werden nur Klassenname, PID, Startzeit und Zeit |
-| `OpenSentinel-Inventory` | System Trace Provider, je Start zweimal kurz (rund 0,5 s) | Namen bereits offener Dateien und Schlüssel |
+| `OpenSentinel-System` | System Trace Provider (`Process`) as a private system session | Command line |
+| `OpenSentinel-Core` | `Microsoft-Windows-Kernel-Process` | Processes |
+| `OpenSentinel-Network` | `Microsoft-Windows-Kernel-Network`, `-DNS-Client` | Connections, bytes, DNS |
+| `OpenSentinel-Volume` | `Microsoft-Windows-Kernel-File` | Files |
+| `OpenSentinel-Registry` | System Trace Provider (`Registry`) as a private system session | Registry |
+| `OpenSentinel-Modules` | `Microsoft-Windows-Kernel-Process`, event 5, keyword 0x40 | loaded libraries, only when analysis is enabled |
+| `OpenSentinel-Wmi` | `Microsoft-Windows-WMI-Activity`, event 11 | local WMI queries for computer data, only when analysis is enabled; only class name, PID, start time and time are passed on |
+| `OpenSentinel-Inventory` | System Trace Provider, twice briefly at each start (about 0.5 s) | names of files and keys that are already open |
 
-- Windows erlaubt höchstens 8 Systemsitzungen, zwei davon sind reserviert. OpenSentinel belegt dauerhaft zwei, beim Start kurz drei, und meldet verständlich, wenn keine frei ist.
-- Der gemeinsam genutzte `NT Kernel Logger` wird nicht verwendet, weil das andere Werkzeuge stören kann.
-- Nach einem Absturz können Sitzungen weiterlaufen. Der Dienst übernimmt oder beendet beim Start nur Sitzungen mit seinen eigenen Namen.
-- `EventsLost` wird laufend gelesen. Verluste erscheinen als eigenes Ereignis „Überwachungslücke“ und senken die Sicherheit betroffener Bewertungen.
+- Windows allows at most 8 system sessions, two of which are reserved. OpenSentinel permanently uses two, briefly three at startup, and reports clearly when none is free.
+- The shared `NT Kernel Logger` is not used, because it can disturb other tools.
+- After a crash, sessions can keep running. At startup, the service takes over or ends only sessions with its own names.
+- `EventsLost` is read continuously. Losses appear as a separate event "Monitoring gap" and lower the confidence of affected assessments.
 
-## 4. Prozessidentität
+## 4. Process identity
 
-Eine PID allein ist nicht eindeutig: Im Versuch wurden PIDs nach nur 0,2 s neu vergeben. Interner Schlüssel: **PID + Erstellungszeit** (Auflösung 100 ns). Eine Boot-Kennung ist nicht nötig, weil die Zeit absolut ist.
-`ProcessSequenceNumber` und `ParentProcessSequenceNumber` aus dem Startereignis (ab Version 3) werden zusätzlich gespeichert und für die Elternzuordnung bevorzugt.
+A PID alone is not unique: in a test, PIDs were reassigned after only 0.2 s. Internal key: **PID + creation time** (resolution 100 ns). A boot identifier is not needed, because the time is absolute.
+`ProcessSequenceNumber` and `ParentProcessSequenceNumber` from the start event (from version 3) are also stored and are preferred for parent attribution.
 
-Ablauf:
-1. Sitzungen starten, danach über `CaptureState` den Bestand laufender Prozesse anfordern (Ereignis 15) und anhand des Schlüssels zusammenführen. Diese Reihenfolge vermeidet eine Lücke.
-2. Startereignis legt den Prozess an; die Kommandozeile kommt aus der Systemsitzung und wird über PID und Zeit zugeordnet (Toleranz 50 ms, gemessener Abstand höchstens 0,053 ms).
-3. Das Startereignis wird mit einem eigenen Leser ausgewertet, weil TraceEvent 4.0.2 alle Felder hinter `MandatoryLabel` auslässt, auch den Pfad.
-4. SHA-256 und Signatur werden asynchron ermittelt. Der Hash wird jedes Mal neu berechnet, das Signaturergebnis je Pfad und Hash zwischengespeichert.
-5. Beendete Prozesse bleiben 5 Minuten im Speicher, damit verspätete Ereignisse zugeordnet werden können.
+Procedure:
+1. Start the sessions, then request the list of running processes through `CaptureState` (event 15) and merge it with the key. This order avoids a gap.
+2. The start event creates the process. The command line comes from the system session and is matched via PID and time (tolerance 50 ms, measured difference at most 0.053 ms).
+3. The start event is read with a dedicated reader, because TraceEvent 4.0.2 drops all fields after `MandatoryLabel`, including the path.
+4. SHA-256 and signature are determined asynchronously. The hash is recalculated every time. The signature result is cached per path and hash.
+5. Ended processes stay in memory for 5 minutes, so late events can still be attributed.
 
-### Dateien und Registry
+### Files and registry
 
-- Datei- und Registry-Ereignisse nennen Pfade nur beim Öffnen oder Anlegen. Spätere Zugriffe werden über Objektadressen zugeordnet; für schon offene Objekte liefert `OpenSentinel-Inventory` die Namen.
-- Schreibt Windows im Auftrag eines Programms (PID 4, etwa beim Kopieren), zählt der Prozess, der die Datei geöffnet hat, mit der Qualität `inferred`. Schreibvorgänge des Caches werden nicht doppelt gezählt.
-- Ereignis 30 (`CreateNewFile`) wird nicht ausgewertet: Es wiederholt Ereignis 12, aber ohne eigenes Ergebnis.
-- Löschen beim Schließen (`DELETE_ON_CLOSE`) hat kein eigenes Löschereignis. Gezählt wird es, wenn das letzte Handle schließt (Ereignis 13).
+- File and registry events give paths only when a file or key is opened or created. Later accesses are matched via object addresses. For objects that were already open, `OpenSentinel-Inventory` supplies the names.
+- If Windows writes on behalf of a program (PID 4, for example when copying), the process that opened the file is counted with quality `inferred`. Cache writes are not counted twice.
+- Event 30 (`CreateNewFile`) is not evaluated. It repeats event 12, but without its own result.
+- Deletion on close (`DELETE_ON_CLOSE`) has no deletion event of its own. It is counted when the last handle closes (event 13).
 
-### Netzwerk
+### Network
 
-- **Verbindungen:** Die Prozess-ID stammt aus den Nutzdaten des Ereignisses, nicht aus dem Kopf. Verkehr wird je Prozess, Protokoll und Endpunktpaar zu einer Verbindung mit Bytezahlen zusammengefasst. Vor dem Dienststart geöffnete Verbindungen erscheinen ohne Startzeit.
-- **DNS:** Ausgewertet werden die Ereignisse 3018 und 3020 des Windows-DNS-Dienstes, die den anfragenden Prozess nennen. Sie gelten nur, wenn der Ereigniskopf die Prozess-ID dieses Dienstes trägt. Andere werden verworfen und als Lücke `UntrustedEvents` gemeldet.
-- **Hostname einer Verbindung:** abgeleitet aus den DNS-Antworten an denselben Prozess.
-- **Paketmitschnitt:** standardmäßig aus. Npcap liest ohne Promiscuous-Modus höchstens 2048 Byte je Paket. Daraus entstehen Kopfdaten, die erste DNS-Frage und die unverschlüsselten Angaben des TLS-ClientHello; die Rohdaten werden danach verworfen.
-- **Flüsse** zählen jedes gelesene Paket je Minute und Endpunktpaar. Einzeln gespeichert werden höchstens 2000 Pakete je Sekunde, dazu mit eigener Grenze gleicher Höhe die Pakete mit DNS- oder TLS-Namen.
-- **Zuordnung:** Pakete tragen keine Prozess-ID. Sie werden beim Lesen über Protokoll, Endpunkte und Zeit mit den Verbindungen verknüpft und sind immer `inferred`.
+- **Connections:** The process ID comes from the event payload, not from the header. Traffic is combined per process, protocol and endpoint pair into one connection with byte counts. Connections opened before the service started appear without a start time.
+- **DNS:** Events 3018 and 3020 of the Windows DNS service are evaluated. They name the requesting process. They count only if the event header carries the process ID of this service. Others are discarded and reported as the gap `UntrustedEvents`.
+- **Host name of a connection:** Derived from the DNS responses to the same process.
+- **Packet capture:** Off by default. Npcap reads at most 2048 bytes per packet without promiscuous mode. The result is header data, the first DNS question and the unencrypted details of the TLS ClientHello. The raw data is discarded afterwards.
+- **Flows** count every packet read per minute per endpoint pair. At most 2000 packets per second are stored individually. In addition, packets with DNS or TLS names are stored under their own limit of the same size.
+- **Attribution:** Packets carry no process ID. They are linked to connections when read, using protocol, endpoints and time, and are always `inferred`.
 
-## 5. Ereignismodell
+## 5. Event model
 
-Gemeinsame Felder: Zeit (UTC), Prozessschlüssel, Kategorie, Aktion, Ziel, Ergebnis, Bytezahl (falls bekannt), Quelle und **Zuordnungsqualität** (`exact`, `inferred`, `unknown`).
+Common fields: time (UTC), process key, category, action, target, result, byte count (if known), source and **attribution quality** (`exact`, `inferred`, `unknown`).
 
-Dateizugriffe werden in drei Stufen unterschieden: *geöffnet*, *Leseanforderung beobachtet*, *Bytes angefordert*. „Inhalt gelesen“ behauptet das System nicht.
+File access is divided into three levels: *opened*, *read request observed*, *bytes requested*. The system does not claim "content read".
 
-Bei Analyseaussagen wird getrennt ausgewiesen: Beobachtung, Ableitung, Hypothese.
+Analysis statements are labeled separately as observation, inference and hypothesis.
 
-## 6. Datenfluss und Last
+## 6. Data flow and load
 
-- ETW-Rückrufe wandeln nur um und schreiben in begrenzte `Channel<T>`. Hash, Signatur und Datenbank laufen außerhalb.
-- Der Dienst läuft eine Prioritätsstufe über normal, damit die Verarbeitung auch bei ausgelasteten Kernen nachkommt. Sie wartet 3 s auf verspätete Prozessstarts, bei sehr vollem Puffer nicht mehr.
-- Ereigniszeiten folgen der Systemuhr (`EventClock`), auch wenn diese umgestellt wird.
-- Zugriffe werden je Prozess, Pfad und Minute zusammengefasst, bevor sie gespeichert werden.
-- **Einzeln** gespeichert werden alle Änderungen und abgelehnten Zugriffe, jedes Öffnen oder Lesen von Zugangsdaten, das Öffnen und Lesen anderer Dateien außerhalb der Windows- und Programmordner sowie das Lesen überwachter Registry-Bereiche. Alles Übrige und die Zugriffe des Dienstes selbst stehen in einer Sammelzeile je Prozess und Minute.
-- Bei vollem Puffer werden zuerst Datei- und Registry-Leseereignisse verworfen, Prozess- und Netzwerkereignisse zuletzt. Jeder Verwurf wird gezählt und angezeigt.
-- Die TraceEvent-Dokumentation nennt rund 10.000 Ereignisse/s als Schwelle für spürbare Last (etwa 5 %). Gemessene Werte stehen in [Limitations.md](Limitations.md#5-praktisch-geprüft).
+- ETW callbacks only convert events and write them to a bounded `Channel<T>`. Hash, signature and database work runs outside the callbacks.
+- The service runs one priority level above normal, so processing keeps up even when the cores are busy. It waits 3 s for late process starts, but not when the buffer is very full.
+- Event times follow the system clock (`EventClock`), even when the clock is changed.
+- Accesses are combined per process, path and minute before they are stored.
+- **Stored individually** are all changes and denied accesses, every opening or reading of credentials, the opening and reading of other files outside the Windows and program folders, and the reading of monitored registry areas. Everything else, and the service's own accesses, appear in one summary line per process and minute.
+- When the buffer is full, file and registry read events are dropped first, process and network events last. Every drop is counted and shown.
+- The TraceEvent documentation cites about 10,000 events/s as the threshold for noticeable load (about 5%). Measured values are in [Limitations.md](Limitations.md#5-tested-in-practice).
 
-## 7. Speicher
+## 7. Storage
 
-- `%ProgramData%\OpenSentinel\`, Zugriff nur für SYSTEM und Administratoren.
-- SQLite (Schema 9) im WAL-Modus mit genau einem Schreiber; Tabellen für Prozesse, Ereignisse, Verbindungen, Warnungen und Konfigurationsprotokoll.
-- **Größengrenze:** `MaxTotalSizeMB` gilt für Datenbank, `-wal`, `-shm` und Archive zusammen. Wird es eng, wandern die ältesten Ereignisse und beendeten Prozesse in Archive und verschwinden aus der Datenbank. Frei gewordener Platz wird wiederverwendet und bei Bedarf zurückgegeben.
-- **Archive:** `archive-JJJJ-MM-TT-NNNNNN.jsonl.gz`, je Datei ein UTC-Tag, zusammen höchstens ein Viertel der Grenze. Darüber wird die älteste Datei gelöscht. Pakete werden nicht archiviert, sondern gelöscht, an der Größengrenze aber erst oberhalb von einem Zehntel der Grenze.
-- **Vermerke:** Verdrängtes und Gelöschtes steht als Überwachungslücke in der Zeitleiste, mit Anzahl und Zeitraum.
-- Warnungen (`alerts`) und Lernstand (`baseline`) liegen ab Schema 4 in eigenen Tabellen, getrennt von normalen Ereignissen, damit die Bereinigung sie nicht mitlöscht. Warnungen haben eigene Obergrenzen (Abschnitt 10).
-- Die Bereinigung läuft nach jedem Speichern über denselben Schreiber, in kurzen Schritten mit Zeitgrenze. Dadurch ist keine offene Transaktion betroffen, und die Überwachung stockt nicht.
-- **Störungen:** `StoreOpener` öffnet die Ablage und ersetzt eine beschädigte Datenbank. Bei voller Festplatte hält der Dienst Daten zurück, höchstens 20.000 Prozesse und 100.000 Aktivitäten; was darüber verworfen wird, steht danach als Lücke. Eine Sperrdatei lässt je Datenordner nur einen Dienst zu.
+- `%ProgramData%\OpenSentinel\`, access only for SYSTEM and administrators.
+- SQLite (schema 9) in WAL mode with exactly one writer. Tables for processes, events, connections, alerts and the configuration log.
+- **Size limit:** `MaxTotalSizeMB` applies to the database, `-wal`, `-shm` and archives together. When space runs short, the oldest events and ended processes move into archives and disappear from the database. Freed space is reused and returned when needed.
+- **Archives:** `archive-YYYY-MM-DD-NNNNNN.jsonl.gz`, one UTC day per file, together at most a quarter of the limit. Above that, the oldest file is deleted. Packets are not archived; they are deleted instead. At the size limit, however, they are deleted only once they exceed a tenth of the limit.
+- **Notes:** Evicted and deleted data appears in the timeline as a monitoring gap, with count and time span.
+- Alerts (`alerts`) and baseline (`baseline`) are in their own tables from schema 4, separate from normal events, so cleanup does not delete them. Alerts have their own limits (section 10).
+- Cleanup runs after every save, through the same writer, in short steps with a time limit. This way no open transaction is affected and monitoring does not stall.
+- **Faults:** `StoreOpener` opens the store and replaces a damaged database. When the disk is full, the service holds data back, up to 20,000 processes and 100,000 activities. What is dropped beyond that is recorded afterwards as a gap. A lock file allows only one service per data folder.
 
-## 8. Sicherheit und Datenschutz
+## 8. Security and privacy
 
-- **Pipe:** nur lokal, Größenlimit je Nachricht, fester Satz geprüfter Anfragen, kein TCP-Port. Konzept und Restrisiken in [SecurityModel.md](SecurityModel.md#pipe-zwischen-dienst-und-oberfläche).
-- **Berechtigung über die Benutzer-SID,** nicht über die Administratorengruppe: In einer nicht erhöhten Oberfläche ist diese Gruppe nur zum Ablehnen aktiv (auf dem Entwicklungssystem bestätigt). Der berechtigte Benutzer wird bei der Installation festgelegt.
-- **Echtheit:** Die Oberfläche prüft, ob die Pipe dem Dienst gehört, damit kein anderer Prozess sie vortäuscht.
-- **Registry-Inhalte:** Die Quelle liefert keine Wertdaten. Gespeichert werden nur Schlüssel, Wertname und Art des Zugriffs.
-- **Kommandozeilen** können Passwörter oder Tokens enthalten. Bekannte Muster werden vor dem Speichern geschwärzt; das ist keine vollständige Garantie.
-- **Keine Inhalte:** Dateiinhalte und Paket-Nutzdaten werden nicht gespeichert.
-- **Netzwerkfreiheit:** Kein Code baut ausgehende Verbindungen auf. Die Signaturprüfung muss ohne Online-Sperrprüfung laufen, sonst würde Windows Sperrlisten abrufen. Folge: Widerrufene Zertifikate werden nicht sicher erkannt.
-- **Nur beobachten:** keine Prozessbeendigung, keine Datei- oder Firewalländerung.
+- **Pipe:** Local only, size limit per message, fixed set of checked requests, no TCP port. Concept and residual risks in [SecurityModel.md](SecurityModel.md#pipe-between-service-and-user-interface).
+- **Authorization by user SID,** not by the Administrators group. In a non-elevated interface, this group is active only for denying access (confirmed on the development system). The authorized user is set during installation.
+- **Authenticity:** The interface checks that the pipe belongs to the service, so no other process can impersonate it.
+- **Registry contents:** The source delivers no value data. Only keys, value names and the type of access are stored.
+- **Command lines** can contain passwords or tokens. Known patterns are redacted before storage. This is not a complete guarantee.
+- **No content:** File contents and packet payloads are not stored.
+- **No network activity:** No code opens outbound connections. The signature check must run without online revocation checks, otherwise Windows would fetch revocation lists. Consequence: revoked certificates are not reliably detected.
+- **Observe only:** No process termination, no file or firewall changes.
 
-## 9. Dienst und Oberfläche
+## 9. Service and user interface
 
-- Die Oberfläche fragt, der Dienst antwortet; er sendet nie von sich aus. Alle 3 s fragt sie den Status ab. Darin steht eine Kennung des Warnungsstands, Warnungen lädt sie nur bei einer Änderung.
-- `RequestHandler` liest über eine eigene, nur lesende Datenbankverbindung (`HistoryReader`) mit 5 s Zeitgrenze. Bestätigungen gehen an die Verarbeitungsschleife, damit es bei einem Schreiber bleibt.
-- Die Zeitleiste enthält Prozesse, Dateien, Registry, Verbindungen, DNS, Warnungen, Lücken und geänderte Einstellungen, höchstens 1000 Einträge je Abfrage. Sammelzeilen stehen nur beim Prozess.
-- Warnungen erreichen die Oberfläche erst aus der Datenbank. Eine Benachrichtigung ohne gespeicherte Warnung gibt es daher nicht.
-- **Meldestufe:** Sie steht nur in den Einstellungen der Oberfläche und bestimmt, welche Warnungen sie meldet. Der Dienst kennt sie nicht.
-- **Sprache:** Der Dienst speichert und sendet Kennungen mit Werten (`LocalText`), erst die Anzeige macht daraus deutschen oder englischen Text. Umgeschaltet wird ohne Neustart.
-- **Designs:** „Modern“ (Standard) und „Klassisch“ nutzen dieselben ViewModels und Texte, aber eigene Ansichten und Farben.
-- **Export:** Er läuft nicht über die Pipe. Die Oberfläche startet den Befehl `export` des Dienstes mit Adminrechten, Windows fragt jedes Mal nach.
+- The interface asks, the service answers. The service never sends anything on its own. Every 3 s the interface queries the status. The status contains an identifier of the alert state. The interface loads alerts only when that state changes.
+- `RequestHandler` reads through its own read-only database connection (`HistoryReader`) with a 5 s time limit. Acknowledgements go to the processing loop, so there remains a single writer.
+- The timeline contains processes, files, registry, connections, DNS, alerts, gaps and changed settings, at most 1000 entries per query. Summary lines appear only for processes.
+- Alerts reach the interface only from the database. A notification without a stored alert therefore does not exist.
+- **Notification level:** Set only in the interface settings. It determines which alerts the interface reports. The service does not know it.
+- **Language:** The service stores and sends identifiers with values (`LocalText`). Only the display turns them into German or English text. The language can be switched without a restart.
+- **Designs:** "Modern" (default) and "Classic" use the same view models and texts, but have their own views and colors.
+- **Export:** It does not go through the pipe. The interface starts the service's `export` command with administrator rights. Windows asks each time.
 
-## 10. Verhaltensanalyse
+## 10. Behavior analysis
 
-Die Analyse (`OpenSentinel.Analysis`) fasst Beobachtungen zu **Vorgängen** zusammen und bewertet sie. Sie läuft im Dienst hinter einer eigenen Fehlergrenze (`AnalysisPipeline`): Ein Fehler erzeugt eine Lücke, der Analysezustand wird höchstens einmal je Minute neu aufgebaut.
+The analysis (`OpenSentinel.Analysis`) groups observations into **operations** and rates them. It runs in the service behind its own error boundary (`AnalysisPipeline`). An error creates a gap. The analysis state is rebuilt at most once per minute.
 
-**Vorgang:** ein Prozessbaum, verbunden mit anderen Bäumen, wenn ein Prozess ein Archiv schreibt und ein anderer es innerhalb von 10 Minuten liest. Kinder von geschützten oder vertrauten Prozessen gehören nicht zum Baum.
+**Operation:** A process tree, linked with other trees when one process writes an archive and another process reads it within 10 minutes. Children of protected or trusted processes do not belong to the tree.
 
-**Computerdaten:** Erkannt werden das Lesen gezielter Registry-Werte, WMI-Abfragen bestimmter Klassen und vom Vorgang gestartete Auskunftsprogramme (`systeminfo`, `ipconfig`, `whoami`, `net user` und andere), eingeteilt in Prozessor, Arbeitsspeicher, Firmware und Hardware, TPM, Benutzerkonten, Standort, Netzwerk, Sicherheitsstatus, virtuelle Maschine und Betriebssystem (`SystemDataClassifier`). Lesezugriffe geschützter Programme zählen nur als gestartete Auskunftsprogramme. Geschriebene Datendateien außerhalb geschützter Orte werden je Prozess begrenzt gemerkt.
+**Computer data:** Detected are reading of targeted registry values, WMI queries of certain classes, and information tools started by the operation (`systeminfo`, `ipconfig`, `whoami`, `net user` and others). They are classified into processor, memory, firmware and hardware, TPM, user accounts, location, network, security status, virtual machine and operating system (`SystemDataClassifier`). Read access by protected programs counts only as started information tools. Written data files outside protected locations are remembered per process, up to a limit.
 
-**Vergleich nach Updates:** Für installierte und gültig signierte Programme außerhalb von `C:\Windows` merkt sich der Lernstand, welche Computerdaten, Ziele, Zugangsdaten und Dokumente sie nutzen und wann sie aktualisiert wurden. Kommt nach einem Update Verhalten erstmals hinzu, wird es als Niedrig oder Mittel gemeldet, bekanntes bleibt Information.
+**Comparison after updates:** For installed and validly signed programs outside `C:\Windows`, the baseline remembers which computer data, targets, credentials and documents they use, and when they were updated. If behavior appears for the first time after an update, it is reported as Low or Medium. Known behavior stays at Information.
 
-**Bewertung:** Merkmale zählen in einem Fenster von 10 Minuten; Fakten bleiben 15 Minuten gemerkt. Die Punkte je Merkmal sind unten aufgeführt.
+**Rating:** Indicators count within a 10-minute window. Facts are remembered for 15 minutes. The points for each indicator are listed below.
 
-| Stufe | Bedingung |
+| Level | Condition |
 |---|---|
-| Niedrig | ab 30 Punkte und mindestens ein Verhaltensmerkmal |
-| Mittel | ab 45 Punkte, mindestens zwei Merkmale und ein Verhaltensmerkmal |
-| Hoch | ab 70 Punkte, eine Kette und mindestens zwei Verhaltensmerkmale |
-| Kritisch | ab 95 Punkte, eine Kette und mindestens vier Verhaltensmerkmale |
+| Low | from 30 points and at least one behavior indicator |
+| Medium | from 45 points, at least two indicators and one behavior indicator |
+| High | from 70 points, one chain and at least two behavior indicators |
+| Critical | from 95 points, one chain and at least four behavior indicators |
 
-Ohne mindestens ein Verhaltensmerkmal bleibt die Stufe Information. Verhaltensmerkmale sind alle außer den Programmmerkmalen „Unbekanntes Programm“, „Neues Programm“ und „Geänderte Programmdatei“.
+Without at least one behavior indicator, the level remains Information. Behavior indicators are all except the program indicators "Unknown program", "New program" and "Changed program file".
 
-Begrenzungen senken die Stufe:
-- Nur geschützte Programme: Information.
-- Nur geschützte oder signierte Programme: höchstens Mittel. Ohne Zugangsdaten, Start aus einer Dokumentanwendung, Windows-Name am falschen Ort oder neues oder geändertes Programm: Information.
-- Option `ReportSignedSystemProfiling` (Standard aus): Bei „Computerdaten ausgelesen“ gilt die Begrenzung auf Information für signierte Programme nicht, und die Stufe ist mindestens Niedrig. Höchstens Mittel bleibt; nur geschützte Programme bleiben bei Information.
-- Ohne unbekanntes Programm, Zugriff auf Zugangsdaten, Start aus einer Dokumentanwendung und versteckten Befehl: höchstens Mittel.
-- Ein wesentlicher Schritt ohne sichere Zuordnung zu einem Prozess oder mit ausstehender Programmprüfung: höchstens Mittel.
-- Ein wesentlicher Schritt ohne exakte Zuordnung oder eine Lücke im Zeitraum: höchstens Hoch.
+Limits lower the level:
+- Only protected programs: Information.
+- Only protected or signed programs: at most Medium. Without credential access, a start from a document application, a Windows name in the wrong place, or a new or changed program: Information.
+- Option `ReportSignedSystemProfiling` (default off): For "computer data read", the limit to Information for signed programs does not apply, and the level is at least Low. At most Medium remains. Only protected programs stay at Information.
+- Without an unknown program, credential access, a start from a document application and a hidden command: at most Medium.
+- An essential step without a reliable attribution to a process, or with a pending program check: at most Medium.
+- An essential step without exact attribution, or a gap in the time span: at most High.
 
-**Ketten:** Datenabfluss (Senden nach dem Lesen), Festsetzung (Start aus Dokument, unbekanntem Programm oder versteckter Befehl, Windows-Name am falschen Ort oder ungewöhnliche Bibliothek, dann Autostart oder Sicherheitseinstellung), Schutz abgeschaltet (Sicherheitseinstellung, dann Senden oder Autostart), Dokument führt Programm aus (Start aus Dokumentanwendung, dann Internetverbindung).
+**Chains:** data exfiltration (sending after reading), persistence (start from a document, unknown program or hidden command, Windows name in the wrong place or unusual library, then autostart or a security setting), protection turned off (security setting, then sending or autostart), document runs program (start from a document application, then an internet connection).
 
-**Herabstufung:** Eine Warnung sinkt nur, wenn alle Programme, auf denen sie beruht, als vertraut gelten und ihre Belege noch im Fenster liegen. Ein später hinzukommendes Merkmal, das nicht im selben Fenster liegt, wird ohne Punkte ergänzt, damit nichts verloren geht.
+**Downgrade:** An alert drops only if all programs it is based on are considered trusted and their evidence is still in the window. An indicator added later that does not lie in the same window is added without points, so that nothing is lost.
 
-| Merkmal | Punkte | Auslöser (vereinfacht) |
+| Indicator | Points | Trigger (simplified) |
 |---|---|---|
-| Unbekanntes Programm | 15 | unsigniert, ungültig signiert oder nicht prüfbar |
-| Neues Programm | 10 | Pfad und Hash erstmals innerhalb von 24 Stunden gesehen, nach Ablauf der Lernzeit |
-| Geänderte Programmdatei | 10 | bekannter Pfad, neuer Hash innerhalb von 24 Stunden, nach Ablauf der Lernzeit |
-| Viele persönliche Dateien gelesen | 20 | 20 verschiedene Dateien in 2 Minuten |
-| Zugriff auf Zugangsdaten | 30 | Browser-Profile oder Windows-Tresor, von einem Programm, dem sie nicht gehören |
-| Archiv nach dem Lesen | 15 | Archiv nach 5 gelesenen Dateien |
-| Archiv an anderen Prozess übergeben | 10 | anderer Prozess liest das Archiv innerhalb von 10 Minuten |
-| Computerdaten ausgelesen | 20 | mindestens 4 verschiedene Arten innerhalb von 2 Minuten im Vorgang |
-| Computerdaten vermutlich in Datei gespeichert | 15 | danach, höchstens 5 Minuten später, schreibt ein Prozess des Vorgangs eine Datendatei oder ein Archiv |
-| Senden nach dem Lesen | 30 | mindestens 1 MiB, oder 2 KiB und ein Viertel der gelesenen Bytes, an Internetadresse |
-| Große Datenmenge gesendet | 10 | mindestens 10 MiB gesendet, mehr als doppelt so viel wie empfangen |
-| Neues Ziel | 10 | Programm spricht Ziel erstmals an (nach Lernzeit) |
-| Verbindung ohne Domain | 10 | Verbindung direkt zu einer Adresse, ohne Hostname |
-| Viele Adressen ohne Domain | 15 | 20 Adressen ohne Domain in 5 Minuten |
-| Internetverbindung nach Start aus Dokument | 25 | Verbindung ins Internet aus einem Start aus einer Dokumentanwendung |
-| Start aus Dokumentanwendung | 35 | Office-, PDF- oder Mailprogramm startet Werkzeug oder unbekanntes Programm |
-| Interpreter von unbekanntem Programm | 10 | Werkzeug von unbekanntem Programm gestartet |
-| Versteckter oder kodierter Befehl | 10 | `certutil -urlcache`, PowerShell mit kodiertem Befehl oder verstecktem Fenster und Download |
-| Name einer Windows-Komponente am falschen Ort | 30 | etwa `svchost` außerhalb des Windows-Ordners |
-| Ungewöhnlich geladene Bibliothek | 15 | Bibliothek mit Systemnamen außerhalb der geschützten Ordner; bei `rundll32` und `regsvr32` auch eine aus einem Benutzerordner |
-| Autostart geändert | 20 | Autostart-Eintrag, Dienst oder geplante Aufgabe mit Wert angelegt oder geändert |
-| Sicherheitseinstellung geändert | 35 | Defender-, Firewall- oder Anmeldeeinstellung geändert |
+| Unknown program | 15 | unsigned, invalidly signed or not verifiable |
+| New program | 10 | path and hash first seen within 24 hours, after the learning period has ended |
+| Changed program file | 10 | known path, new hash within 24 hours, after the learning period has ended |
+| Many personal files read | 20 | 20 different files in 2 minutes |
+| Credential access | 30 | browser profiles or Windows vault, by a program they do not belong to |
+| Archive after reading | 15 | archive after 5 files read |
+| Archive handed to other process | 10 | other process reads the archive within 10 minutes |
+| Computer data read | 20 | at least 4 different kinds within 2 minutes in the operation |
+| Computer data probably saved to file | 15 | afterwards, at most 5 minutes later, a process of the operation writes a data file or an archive |
+| Sending after reading | 30 | at least 1 MiB, or 2 KiB and a quarter of the bytes read, to an internet address |
+| Large amount of data sent | 10 | at least 10 MiB sent, more than twice as much as received |
+| New destination | 10 | program contacts the destination for the first time (after the learning period) |
+| Connection without domain | 10 | connection directly to an address, without host name |
+| Many addresses without domain | 15 | 20 addresses without domain within 5 minutes |
+| Internet connection after start from document | 25 | connection to the internet from a start from a document application |
+| Start from document application | 35 | Office, PDF or mail program starts a tool or unknown program |
+| Interpreter from unknown program | 10 | tool started by an unknown program |
+| Hidden or encoded command | 10 | `certutil -urlcache`, PowerShell with encoded command, or hidden window and download |
+| Name of a Windows component in the wrong place | 30 | e.g. `svchost` outside the Windows folder |
+| Unusual library loaded | 15 | library with a system name outside protected folders; for `rundll32` and `regsvr32` also one from a user folder |
+| Autostart changed | 20 | autostart entry, service or scheduled task created or changed with a value |
+| Security setting changed | 35 | Defender, firewall or sign-in setting changed |
 
-**Ausgabe:** Warnungen stehen in `alerts` mit Zeitleiste, Einschränkungen und Kennung. Im Ereignisprotokoll erscheinen neue Warnungen ab Mittel und Anstiege; die Protokolltexte enthalten keine Pfade. Eine Warnung wird vorübergehend zurückgehalten, bis die Frist abgelaufen ist, und dann mit ihrem Stand gemeldet.
+**Output:** Alerts are stored in `alerts` with timeline, limitations and identifier. The event log shows new alerts from Medium upward, and increases. The log texts contain no paths. An alert is temporarily held back until its deadline has passed, and then reported with its current state.
 
-**Speicher:** Warnungen bleiben für Stufe Hoch und Kritisch 365 Tage, sonst `RetentionDays`. Es gibt höchstens 2000 Warnungen unter Hoch und 5000 ab Hoch sowie einen Anteil der Größengrenze (1/20 bzw. 1/5, mindestens 5 MiB). Eine Zeitleiste ist auf etwa 64 KiB begrenzt. Unter Hoch gehen beim Überschreiten die ältesten. Ab Hoch gehen zuerst bestätigte; offene verlieren zunächst nur ihre Zeitleiste und werden erst über der Höchstzahl gelöscht, zuerst beim Programm mit den meisten. Beides wird als Lücke vermerkt.
+**Storage:** Alerts remain 365 days for levels High and Critical, otherwise `RetentionDays`. There are at most 2000 alerts below High and 5000 from High upward. In addition, a share of the size limit applies (1/20 or 1/5, at least 5 MiB). A timeline is limited to about 64 KiB. Below High, the oldest alerts are removed when the limit is exceeded. From High upward, acknowledged alerts go first. Open alerts first lose only their timeline. They are deleted only above the maximum number, starting with the program that has the most. Both cases are recorded as gaps.

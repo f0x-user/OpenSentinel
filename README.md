@@ -1,123 +1,124 @@
 # OpenSentinel
 
-Quelloffenes, rein lokales Überwachungssystem für Windows 10 und 11 (64 Bit). Es zeigt, welche Programme laufen, auf welche Dateien und Registry-Einträge sie zugreifen und mit welchen Servern sie kommunizieren, und meldet verdächtige Ereignisketten verständlich.
+Open-source monitoring for Windows 10 and 11 (64-bit) that stays entirely on your computer. It shows which programs are running, which files and registry entries they access and which servers they talk to, and it reports suspicious chains of events in plain language.
 
-Ein Windows-Dienst zeichnet Prozesse, Dateien, Registry, Verbindungen und DNS-Anfragen auf und bewertet sie im Zusammenhang. Die Oberfläche, deutsch oder englisch, zeigt Warnungen, Prozesse und Zeitleiste und meldet neue Warnungen.
+A Windows service records processes, files, registry, connections and DNS queries and evaluates them in context. The user interface, in English or German, shows alerts, processes and a timeline and notifies you of new alerts.
 
-> **Version 1.0.0.** Getestet ist nur Windows 11. Der Installer ist nicht signiert, Windows warnt deshalb vor einem unbekannten Herausgeber. Der optionale Paketmitschnitt braucht ein selbst installiertes Npcap und ist standardmäßig aus. Blockierte Verbindungen werden nicht erfasst. OpenSentinel ersetzt keinen Virenschutz.
+> **Version 1.0.0.** Only tested on Windows 11. The installer is not signed, so Windows warns about an unknown publisher. The optional packet capture needs Npcap, which you install yourself, and is off by default. Blocked connections are not recorded. The Windows event log entries are in German only. OpenSentinel does not replace antivirus software.
 
-## Installieren
+## Install
 
-Voraussetzung: Windows 11, 64 Bit, und Administratorrechte für die Installation. .NET ist enthalten.
+You need Windows 11, 64-bit, and administrator rights for the installation. .NET is included.
 
-1. Von der [Release-Seite](https://github.com/f0x-user/OpenSentinel/releases) `OpenSentinel-1.0.0-setup.exe` und die `.sha256`-Datei laden.
-2. Prüfsumme vergleichen, beide Werte müssen gleich sein:
+1. Download `OpenSentinel-1.0.0-setup.exe` and the `.sha256` file from the [releases page](https://github.com/f0x-user/OpenSentinel/releases).
+2. Compare the checksum. Both values must be the same:
 
    ```powershell
    Get-FileHash .\OpenSentinel-1.0.0-setup.exe
    Get-Content .\OpenSentinel-1.0.0-setup.exe.sha256
    ```
 
-3. Installer starten. SmartScreen warnt eventuell: „Weitere Informationen“ → „Trotzdem ausführen“.
-4. Auf Wunsch „Oberfläche mit Windows starten“ ankreuzen.
+3. Start the installer. SmartScreen may warn you: "More info" → "Run anyway".
+4. If you like, select "Start the OpenSentinel window with Windows".
 
-Danach läuft der Dienst automatisch, auch nach jedem Neustart. „OpenSentinel“ im Startmenü öffnet die Oberfläche. In den ersten 24 Stunden lernt OpenSentinel, welche Programme und Ziele üblich sind. Erst danach fließt in die Bewertung ein, ob etwas neu oder geändert ist.
+The service then runs automatically, also after every restart. "OpenSentinel" in the Start menu opens the user interface. During the first 24 hours, OpenSentinel learns which programs and destinations are usual. Only after that does the evaluation consider whether something is new or has changed.
 
-**Aktualisieren oder reparieren:** Installer erneut starten, Einstellungen und Daten bleiben. **Entfernen:** Windows-Einstellungen → Apps → Installierte Apps. Die Deinstallation fragt, ob auch die Daten gelöscht werden sollen. Mehr dazu in [Installation.md](docs/Installation.md).
+**Update or repair:** run the installer again. Settings and data are kept. **Uninstall:** Windows Settings → Apps → Installed apps. The uninstaller asks whether to delete the data too. More in [Installation.md](docs/Installation.md).
 
-## Einstellungen
+## Settings
 
-**In der Oberfläche** unter „Einstellungen“, gilt sofort und ohne Administratorrechte:
+**In the user interface**, under "Settings". Changes take effect immediately and need no administrator rights:
 
-| Einstellung | Wirkung |
+| Setting | Effect |
 |---|---|
-| Sprache, Design | Deutsch oder Englisch, „Modern“ oder „Klassisch“ |
-| Mit Windows starten | startet die Oberfläche ausgeblendet im Infobereich. Der Dienst läuft unabhängig davon |
-| Meldestufe | ab welcher Warnstufe Hinweise erscheinen. Gespeichert wird immer alles |
-| Alle Daten exportieren | ZIP-Datei mit allen Daten, Windows fragt nach Administratorrechten |
+| Language, Design | English or German, "Modern" or "Classic" |
+| Start with Windows | starts the user interface hidden in the notification area. The service runs regardless |
+| Notification level | the alert level from which you are notified. Everything is always stored |
+| Export all data | ZIP file with all data. Windows asks for administrator rights |
 
-**Im Dienst** nur als Administrator, damit kein Programm die Überwachung abschalten kann. Datei öffnen, ändern, Dienst neu starten:
+**In the service**, only as an administrator, so that no program can turn monitoring off. Open the file, change it, restart the service:
 
 ```powershell
-# in einer PowerShell als Administrator
+# in PowerShell, run as administrator
 notepad "C:\Program Files\OpenSentinel\Service\opensentinel.json"
 Restart-Service OpenSentinel
 ```
 
-| Schlüssel | Standard | Wirkung |
+| Key | Default | Effect |
 |---|---|---|
-| `Storage` → `RetentionDays` | 7 | so viele Tage bleiben Daten gespeichert |
-| `Storage` → `MaxTotalSizeMB` | 1024 | Obergrenze für alle Daten zusammen |
-| `PacketCapture` → `Enabled` | `false` | Paketmitschnitt, braucht [Npcap](https://npcap.com) |
-| `Analysis` → `AllowedSha256` | leer | Programme, denen Sie ausdrücklich vertrauen |
-| `Interface` → `AllowedUserSid` | angemeldetes Konto | das eine Konto, das die Daten ansehen darf |
+| `Storage` → `RetentionDays` | 7 | how many days data is kept |
+| `Storage` → `MaxTotalSizeMB` | 1024 | upper limit for all data together |
+| `PacketCapture` → `Enabled` | `false` | packet capture, needs [Npcap](https://npcap.com) |
+| `Analysis` → `AllowedSha256` | empty | programs you explicitly trust |
+| `Interface` → `AllowedUserSid` | signed-in account | the one account that may view the data |
 
-Alle Schlüssel und erlaubten Werte: [Konfiguration](docs/Installation.md#konfiguration). Startet der Dienst nach einer Änderung nicht, steht der Grund in der Ereignisanzeige unter Windows-Protokolle → Anwendung, Quelle „OpenSentinel“.
+All keys and allowed values: [Configuration](docs/Installation.md#configuration). If the service does not start after a change, Event Viewer shows the reason under Windows Logs → Application, source "OpenSentinel".
 
-**Wo liegt was?**
+**Where things are**
 
-| Ort | Inhalt |
+| Location | Content |
 |---|---|
-| `C:\Program Files\OpenSentinel` | Programme und `Service\opensentinel.json` |
-| `C:\ProgramData\OpenSentinel` | Datenbank und Archive, nur für Administratoren lesbar |
-| `%LocalAppData%\OpenSentinel\ui.json` | Einstellungen der Oberfläche, entsteht bei der ersten Änderung |
+| `C:\Program Files\OpenSentinel` | programs and `Service\opensentinel.json` |
+| `C:\ProgramData\OpenSentinel` | database and archives, readable by administrators only |
+| `%LocalAppData%\OpenSentinel\ui.json` | settings of the user interface, created with the first change |
 
-## Administratorrechte
+## Administrator rights
 
-**Im Normalfall ist nichts zu tun:** Der Dienst hat immer alle nötigen Rechte. Die Oberfläche braucht keine und sollte ohne laufen. „Als Administrator ausführen“ funktioniert mit demselben Konto, zeigt aber nicht mehr an.
+**Normally there is nothing to do:** the service always has the rights it needs. The user interface needs none and should run without them. "Run as administrator" works with the same account but shows nothing more.
 
-**Nur Administratoren sollen die Daten sehen:** Normalerweise können auch Programme, die unter Ihrem Konto laufen, die Daten über dieselbe Schnittstelle wie die Oberfläche abfragen. So schließen Sie das aus:
+**If only administrators should see the data:** by default, programs running under your account can query the data through the same channel as the user interface. To prevent that:
 
-1. In `opensentinel.json` den Wert von `AllowedUserSid` leeren (`""`) und den Dienst neu starten. Die Überwachung läuft weiter, die Oberfläche zeigt dann „Keine Verbindung zum Dienst“, und Hinweise auf neue Warnungen entfallen.
-2. Die Daten in einer PowerShell **als Administrator** ansehen:
+1. In `opensentinel.json`, empty the value of `AllowedUserSid` (`""`) and restart the service. Monitoring continues. The user interface then shows "No connection to the service", and you are no longer notified of new alerts.
+2. View the data in PowerShell **run as administrator**:
 
    ```powershell
    cd "C:\Program Files\OpenSentinel\Service"
-   .\OpenSentinel.Service.exe alerts                                  # Warnungen anzeigen
-   .\OpenSentinel.Service.exe export --output "C:\Ordner\alles.zip"   # alle Daten speichern
+   .\OpenSentinel.Service.exe alerts --language en
+   .\OpenSentinel.Service.exe export --output "C:\Folder\all.zip" --language en
    ```
 
-Ein Update trägt bei leerem Wert wieder das angemeldete Konto ein, danach also erneut leeren. Wer die Oberfläche trotzdem nutzen will, trägt stattdessen die SID eines eigenen Administratorkontos ein (`whoami /user` in diesem Konto) und startet sie unter diesem Konto. Dieser Eintrag bleibt bei Updates erhalten.
+If the value is empty, an update enters the signed-in account again, so empty it again afterwards. If you still want to use the user interface, enter the SID of a separate administrator account instead (`whoami /user` in that account) and start the user interface under that account. Updates keep this entry.
 
-**Den Dienst steuern** (PowerShell als Administrator):
+**Control the service** (PowerShell, run as administrator):
 
 ```powershell
-Get-Service OpenSentinel                              # Zustand, geht auch ohne Administratorrechte
-Stop-Service OpenSentinel                             # Überwachung anhalten
+Get-Service OpenSentinel                              # status, also works without administrator rights
+Stop-Service OpenSentinel                             # stop monitoring
 Start-Service OpenSentinel
-Set-Service OpenSentinel -StartupType Manual          # nicht mehr mit Windows starten; ein Update stellt das zurück
+Set-Service OpenSentinel -StartupType Manual          # no longer start with Windows; an update reverts this
 ```
 
-## Grundsätze
+## Principles
 
-- **Lokal:** keine Telemetrie, keine Cloud, keine Benutzerkonten.
-- **Nur beobachten:** beendet keine Programme und ändert keine Dateien oder Firewallregeln.
-- **Keine Benutzereingaben:** keine Tastatur-, Bildschirm-, Mikrofon-, Kamera- oder Zwischenablageaufzeichnung.
-- **Ehrlich:** Bekannte Lücken stehen in [Limitations.md](docs/Limitations.md).
+- **Local:** no telemetry, no cloud, no user accounts.
+- **Only observes:** does not stop programs and does not change files or firewall rules.
+- **No user input:** does not record keyboard, screen, microphone, camera or clipboard.
+- **Honest:** known gaps are listed in [Limitations.md](docs/Limitations.md).
 
-## Bauen und testen
+## Build and test
 
-Voraussetzung: Windows und .NET SDK 10.0.400 oder neuer (10.0.x).
+You need Windows and the .NET SDK 10.0.400 or later (10.0.x).
 
 ```powershell
 dotnet build
 dotnet test
-./scripts/Build-Installer.ps1   # Installer nach artifacts/installer
+./scripts/Build-Installer.ps1   # installer in artifacts/installer
 ```
 
-Dienst und Oberfläche ohne Installer starten: [Aus dem Quellcode](docs/Installation.md#aus-dem-quellcode).
+Start the service and the user interface without the installer: [From source](docs/Installation.md#from-source).
 
-## Dokumentation
+## Documentation
 
-| Dokument | Inhalt |
+| Document | Content |
 |---|---|
-| [Architecture.md](docs/Architecture.md) | Aufbau und Komponenten |
-| [SecurityModel.md](docs/SecurityModel.md) | Rechte, Schutz der Daten |
-| [ThreatModel.md](docs/ThreatModel.md) | Angreifer, Bedrohungen, Gegenmaßnahmen |
-| [Limitations.md](docs/Limitations.md) | Grenzen und offene Prüfungen |
+| [Installation.md](docs/Installation.md) | Installation, configuration, commands |
+| [Limitations.md](docs/Limitations.md) | Limits, test results and open checks |
+| [Architecture.md](docs/Architecture.md) | Structure and components |
+| [SecurityModel.md](docs/SecurityModel.md) | Rights, protection of the data |
+| [ThreatModel.md](docs/ThreatModel.md) | Attackers, threats, countermeasures |
 
-Jede Komponente unter `src/` hat eine eigene `README.md`.
+Each component under `src/` has its own `README.md`. Comments in the source code are in German.
 
-## Lizenz
+## License
 
-[MIT](LICENSE). Die mitgelieferten Pakete und ihre Lizenzen stehen in [licenses/](licenses/THIRD-PARTY-NOTICES.txt).
+[MIT](LICENSE). The included packages and their licenses are listed in [licenses/](licenses/THIRD-PARTY-NOTICES.txt).

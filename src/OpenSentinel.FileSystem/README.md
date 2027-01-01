@@ -1,5 +1,5 @@
 # OpenSentinel.FileSystem
 
-Dateiereignisse und Auflösung von Dateiobjekten zu Pfaden.
+File events and resolution of file objects to paths.
 
-`FileActivityCorrelator` ordnet Dateiereignisse Prozessen zu, auch für vorher offene Dateien (`AddInventory`). `FileClassifier` vergibt Kategorien nach Pfad und Dateiname, `FileAccessRecord` ist der Datensatz.
+`FileActivityCorrelator` attributes file events to processes, including for files that were already open (`AddInventory`). `FileClassifier` assigns categories by path and file name. `FileAccessRecord` is the record.

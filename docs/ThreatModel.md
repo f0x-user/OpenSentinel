@@ -1,58 +1,58 @@
-# Bedrohungsmodell
+# Threat model
 
-Umsetzungsstand der Maßnahmen: [SecurityModel.md](SecurityModel.md).
+Implementation status of the measures: [SecurityModel.md](SecurityModel.md).
 
-## Schützenswert
+## What needs protection
 
-- Die gesammelten Daten: Dateipfade, Kommandozeilen, DNS-Namen und Verbindungen ergeben ein genaues Nutzungsprofil.
-- Die Rechte des Dienstes.
-- Die Verlässlichkeit der Warnungen.
+- The collected data: file paths, command lines, DNS names and connections add up to a precise usage profile.
+- The rights of the service.
+- The reliability of the alerts.
 
-## Angreifer
+## Attackers
 
-| Angreifer | Im Schutzumfang? |
+| Attacker | In scope? |
 |---|---|
-| Programm mit normalen Benutzerrechten | ja |
-| Anderer Benutzer desselben PCs | ja |
-| Manipuliertes Paket oder CI-Schritt | ja, soweit prüfbar |
-| Programm mit Adminrechten | nein, kann den Dienst stoppen; wird nach Möglichkeit sichtbar gemacht |
-| Kerneltreiber, Rootkit, physischer Zugriff | nein |
+| Program with normal user rights | yes |
+| Another user of the same PC | yes |
+| Manipulated package or CI step | yes, as far as it can be verified |
+| Program with administrator rights | no, it can stop the service; it is made visible where possible |
+| Kernel driver, rootkit, physical access | no |
 
-## Bedrohungen
+## Threats
 
-| Nr. | Bedrohung | Geplante Maßnahme |
+| No. | Threat | Measure |
 |---|---|---|
-| T1 | Benutzerprogramm liest die Datenbank | Zugriffsrechte auf dem Datenordner |
-| T2 | Benutzerprogramm fragt Daten über die Pipe ab | Zugriffsliste und Vergleich der Benutzer-SID, keine entfernten Clients. **Restrisiko:** Programme unter demselben Konto lassen sich so nicht zuverlässig ausschließen |
-| T3 | Fremder Prozess gibt sich als Dienst aus | Name unter einem Präfix, das nur Administratoren belegen können; Oberfläche prüft den Pipe-Besitzer |
-| T4 | Präparierte Pipe-Nachricht greift den Dienst an | feste Nachrichtentypen, Größenlimit vor dem Reservieren, strikte Prüfung, Suchtext nur als Parameter |
-| T5 | Austausch von Programm- oder Konfigurationsdateien | geschützter Installationsordner |
-| T6 | Vorab angelegter Datenordner oder Verknüpfung lenkt Schreibzugriffe um | Besitzer und Rechte beim Start prüfen, Verknüpfungen ablehnen |
-| T7 | Ereignisflut verdeckt eine Aktivität | getrennte Sitzungen, Verlustzähler, Meldung „Überwachungslücke“ |
-| T8 | Irreführende Namen oder Pfade, auch mit Steuerzeichen | Hash und Signatur anzeigen, Texte vor der Anzeige bereinigen |
-| T9 | Geheimnisse in Kommandozeilen gelangen in die Datenbank | Schwärzung, kurze Aufbewahrung |
-| T10 | Kompromittierte Abhängigkeit | wenige Pakete, feste Versionen, Schwachstellenprüfung |
-| T11 | Programm fälscht DNS-Ereignisse, um andere zu belasten | nur Ereignisse des Windows-DNS-Dienstes zählen, andere werden als Lücke gemeldet |
-| T12 | Präpariertes Netzwerkpaket greift den Dienst an | Mitschnitt standardmäßig aus, eigener Leser mit festen Grenzen, Fehler je Paket abgefangen. **Restrisiko:** Fehler in Npcap selbst |
-| T13 | Untergeschobene `wpcap.dll` läuft mit den Rechten des Dienstes | Laden nur mit absolutem Pfad aus `System32\Npcap` |
-| T14 | Paketflut verdeckt einzelne Pakete | Flüsse zählen alles, eigene Grenze für Pakete mit DNS- oder TLS-Namen |
-| T15 | Ein Ablauf wird auf mehrere Programme verteilt oder über lange Zeit gestreckt, damit keine Kette entsteht | Vorgänge über Eltern-Kind-Beziehung und Archivübergabe; umbenannte Werkzeuge über die Versionsressource erkannt. **Restrisiko:** Archivübergaben über mehr als 10 Minuten |
-| T16 | Viele Warnungen verdrängen ältere oder überfluten das Protokoll | Obergrenzen je Stufe, Lückeneintrag bei Löschung, Meldungen je Warnung gedrosselt. Ab Hoch weichen bestätigte vor offenen und zuerst das Programm mit den meisten. **Restrisiko:** Bei wechselnden Programmpfaden können ältere Warnungen verschwinden |
-| T17 | Ein vertrauenswürdiges Programm wird mitgestartet oder abgewartet, um eine Warnung zu senken | Herabstufung nur, wenn alle beteiligten Programme vertraut sind und die Belege noch vorliegen |
-| T18 | Eine Prüfsummen-Ausnahme erweitert die Bewertung unbemerkt | Nur vollständige SHA-256-Werte; Ausnahmen werden beim Start im Protokoll gezählt. **Restrisiko:** Nutzer trägt den Wert eines fremden Programms ein |
-| T19 | Namen oder Pfade täuschen oder gelangen ins Protokoll | Protokoll ohne Pfade, Ziele und Programmnamen; Steuerzeichen in Warnungstexten ersetzt |
-| T20 | Eine präparierte Kommandozeile lässt die Musterprüfung zu lange laufen | Zeitlimit je Auswertung; Analyse startet bei einem Ausfall neu und vermerkt eine Lücke |
-| T21 | Sehr große Prozessbäume verlangsamen die Überwachung | Obergrenzen von 5000 Prozessen je Vorgang und 20.000 je Analyse; Bewertung pausiert das Zehnfache ihrer Dauer |
-| T22 | Programm belegt alle Verbindungen, sendet teure Abfragen oder trennt sofort wieder, um die Oberfläche auszusperren | Zeitgrenzen, höchstens 4 Verbindungen, Abbruch langer Abfragen, Ersatz einzelner Instanzen; die Überwachung läuft unabhängig davon. **Restrisiko:** Programme unter dem Benutzerkonto können die Oberfläche behindern |
-| T23 | Programm bestätigt Warnungen, damit sie nicht auffallen | Bestätigen löscht nichts, gilt nur bis zur gesehenen Stufe und steht im Ereignisprotokoll (1604). **Restrisiko:** Die Warnung gilt als gesehen, obwohl der Benutzer sie nicht kennt |
-| T24 | Flut von Bestätigungen oder falschen Nachrichten füllt das Protokoll oder hält die Überwachung auf | höchstens 5 Bestätigungen je Durchlauf, jede nur einmal protokolliert, Abweisungen höchstens einmal je Minute |
-| T25 | Ein Programm erzeugt Massen an Ereignissen, damit seine Spuren wegen der Größengrenze gelöscht werden | Verdrängtes geht zuerst ins komprimierte Archiv, jeder Verlust steht mit Zeitraum in der Zeitleiste, offene Warnungen ab Hoch bleiben. **Restrisiko:** Bei sehr langer Flut werden auch die ältesten Archive gelöscht |
-| T26 | Ein Programm lastet alle Kerne aus, damit Ereignisse verloren gehen | Dienst eine Prioritätsstufe über normal, Verluste stehen als Lücke. **Restrisiko:** Programme können ihre eigene Priorität ebenso erhöhen |
-| T27 | Uhr wird zurückgestellt, damit Speichern oder Auswertung ruhen | Fristen gelten auch nach einem Uhrsprung als erreicht, Ereigniszeiten folgen der Systemuhr. Die Uhr stellen können nur Administratoren und Windows-Dienste |
-| T28 | Ein Update rüstet bei einem installierten Programm eine Überwachung nach | Vergleich mit dem Verhalten vor dem Update, Meldung ab Mittel. **Restrisiko:** Überwacht das Programm von Anfang an, wartet es über 30 Tage oder nutzt es nur schon bekannte Ziele und Merkmale, bleibt es bei Niedrig oder Information |
-| T29 | Viele niedrige Warnungen verdrängen wichtige, eine Flut neuer Ziele verdrängt die Vorgeschichte | eigene Obergrenzen je Stufe, Information je Programm nur einmal, eigenes Kontingent für gemerkte Merkmale |
-| T30 | Ein Programm stellt die Meldestufe der Oberfläche herunter | betrifft nur Hinweise; Erkennung und Speicherung kennen die Stufe nicht, die Oberfläche zeigt die Zahl nicht gemeldeter Warnungen. **Restrisiko:** Hinweise lassen sich so unterdrücken |
-| T31 | Ein Programm des Benutzers holt über den Export das ganze Nutzungsprofil ab | Export nur mit Adminrechten, Windows fragt je Export nach; keine Datenanfrage über die Pipe. **Restrisiko:** Die fertige Datei kann jedes Programm des Benutzers lesen |
-| T32 | Der Export mit Adminrechten wird auf ein fremdes Ziel umgelenkt | nur neue Dateien auf lokalen Laufwerken, keine Verknüpfungen im Pfad, nie überschreiben |
-| T34 | Das Programm des Dienstes wird ausgetauscht, bevor die Oberfläche es für den Export mit Adminrechten startet | Pfad nur über die geprüfte Pipe, nur `OpenSentinel.Service.exe` auf lokalen Laufwerken. Der Installer legt ihn nach `C:\Program Files`, wo normale Benutzer nichts ändern können. **Restrisiko:** Wer den Dienst selbst aus einem anderen Ordner startet, hat diesen Schutz nicht |
-| T33 | Ein Programmname täuscht einen Warnungstext vor | fremde Angaben sind nur Werte, nie Kennung oder Vorlage |
+| T1 | User program reads the database | access rights on the data folder |
+| T2 | User program queries data through the pipe | access list and comparison of the user SID, no remote clients. **Residual risk:** Programs under the same account cannot be reliably excluded this way |
+| T3 | Another process poses as the service | name under a prefix that only administrators can occupy; user interface checks the pipe owner |
+| T4 | Crafted pipe message attacks the service | fixed message types, size limit before memory is reserved, strict checks, search text only as parameter |
+| T5 | Exchange of program or configuration files | protected installation folder |
+| T6 | Pre-created data folder or link redirects write access | check owner and rights at startup, reject links |
+| T7 | Flood of events hides an activity | separate sessions, loss counter, "Monitoring gap" message |
+| T8 | Misleading names or paths, including with control characters | show hash and signature, clean up texts before display |
+| T9 | Secrets in command lines reach the database | redaction, short retention |
+| T10 | Compromised dependency | few packages, fixed versions, vulnerability check |
+| T11 | Program forges DNS events to incriminate others | only events of the Windows DNS service count; others are reported as a gap |
+| T12 | Crafted network packet attacks the service | capture off by default, own reader with fixed limits, errors caught per packet. **Residual risk:** bugs in Npcap itself |
+| T13 | Substituted `wpcap.dll` runs with the service's rights | load only with an absolute path from `System32\Npcap` |
+| T14 | Packet flood hides individual packets | flows count everything; own limit for packets with DNS or TLS names |
+| T15 | A sequence is split across several programs or stretched over a long time so that no chain forms | operations via parent-child relationship and archive handover; renamed tools detected via the version resource. **Residual risk:** archive handovers over more than 10 minutes |
+| T16 | Many alerts push out older ones or flood the log | upper limits per level, gap entry on deletion, messages per alert throttled. From High upward, acknowledged alerts give way before open ones, and the program with the most first. **Residual risk:** with changing program paths, older alerts can disappear |
+| T17 | A trusted program is started along or waited for in order to lower an alert | downgrade only if all involved programs are trusted and the evidence is still present |
+| T18 | A checksum exception silently extends the assessment | only complete SHA-256 values; exceptions are counted in the log at startup. **Residual risk:** the user enters the value of a harmful program |
+| T19 | Names or paths deceive or reach the log | log without paths, destinations and program names; control characters in alert texts replaced |
+| T20 | A crafted command line lets pattern matching run too long | time limit per evaluation; analysis restarts after a failure and records a gap |
+| T21 | Very large process trees slow down monitoring | limits of 5000 processes per operation and 20,000 per analysis; evaluation pauses for ten times its duration |
+| T22 | Program occupies all connections, sends expensive queries or disconnects immediately to lock out the user interface | time limits, at most 4 connections, cancellation of long queries, replacement of individual instances; monitoring runs independently of this. **Residual risk:** programs under the user account can hinder the user interface |
+| T23 | Program acknowledges alerts so that they go unnoticed | acknowledging deletes nothing, applies only up to the level seen, and is recorded in the event log (1604). **Residual risk:** the alert counts as seen even if the user does not know it |
+| T24 | Flood of acknowledgements or false messages fills the log or holds up monitoring | at most 5 acknowledgements per cycle, each logged only once, rejections at most once per minute |
+| T25 | A program generates masses of events so that its traces are deleted because of the size limit | evicted data goes first into the compressed archive; every loss is shown with its time span in the timeline; open alerts from High upward remain. **Residual risk:** with a very long flood, the oldest archives are also deleted |
+| T26 | A program loads all cores so that events are lost | service one priority level above normal; losses are recorded as a gap. **Residual risk:** programs can raise their own priority just as well |
+| T27 | Clock is set back so that storage or analysis stalls | deadlines count as reached even after a clock jump; event times follow the system clock. Only administrators and Windows services can set the clock |
+| T28 | An update adds spying to an installed program | comparison with the behavior before the update, reported from Medium. **Residual risk:** if the program spies from the start, waits more than 30 days, or uses only targets and indicators that are already known, it stays at Low or Information |
+| T29 | Many low alerts push out important ones, a flood of new targets pushes out the history | own upper limits per level, Information only once per program, own quota for remembered indicators |
+| T30 | A program lowers the user interface's notification level | affects only notices; detection and storage do not know the level, and the interface shows the number of unreported alerts. **Residual risk:** notices can be suppressed this way |
+| T31 | A program of the user retrieves the entire usage profile through the export | export only with administrator rights, Windows asks for each export; no data request through the pipe. **Residual risk:** the finished file can be read by any program of the user |
+| T32 | The export with administrator rights is redirected to an unintended target | only new files on local drives, no links in the path, never overwrite |
+| T34 | The service program is replaced before the user interface starts it for export with administrator rights | path only via the checked pipe, only `OpenSentinel.Service.exe` on local drives. The installer places it in `C:\Program Files`, where normal users cannot change anything. **Residual risk:** whoever starts the service itself from another folder does not have this protection |
+| T33 | A program name fakes an alert text | details from other programs are only values, never identifier or template |
