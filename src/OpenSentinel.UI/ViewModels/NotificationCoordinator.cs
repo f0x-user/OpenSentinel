@@ -25,12 +25,16 @@ public sealed class NotificationCoordinator(PopupViewModel popup, Func<RiskLevel
         }
 
         await popup.UpdateAsync(alerts);
-        var popups = due.Where(entry => entry.ShowPopup).Select(entry => entry.Alert).ToList();
+        // Während des Wartens kann die Meldestufe strenger geworden sein.
+        var popups = due.Where(entry => entry.ShowPopup && entry.Alert.Level >= minimumLevel()).Select(entry => entry.Alert).ToList();
         if (popups.Count > 0)
         {
             await popup.AddAsync(popups);
         }
     }
+
+    /// <summary>Die Meldestufe wurde geändert: Was sie nicht mehr meldet, verschwindet aus dem Popup.</summary>
+    public void ApplyMinimumLevel() => popup.RemoveBelow(minimumLevel());
 
     // Die Längen sind die Grenzen der Windows-Benachrichtigung im Infobereich.
     internal static TrayHint? Compose(IReadOnlyList<AlertNotification> due, Localizer text)

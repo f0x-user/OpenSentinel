@@ -1,4 +1,5 @@
 using OpenSentinel.Core.Alerts;
+using OpenSentinel.Core.Messages;
 using OpenSentinel.Core.Text;
 using OpenSentinel.Notifications;
 using OpenSentinel.UI.Localization;
@@ -86,6 +87,49 @@ public class NotificationCoordinatorTests
         await _coordinator.UpdateAsync(
             [SampleData.Alert(1, RiskLevel.Medium), SampleData.Alert(2, RiskLevel.High), SampleData.Alert(3, RiskLevel.Low)]);
         Assert.Equal(SampleData.Alert(3, RiskLevel.Low).Id, Assert.Single(_hints).AlertId);
+    }
+
+    [Fact]
+    public async Task Strengere_Stufe_raeumt_das_Popup_und_lockerere_holt_nichts_zurueck()
+    {
+        IReadOnlyList<AlertSummary> alerts = [SampleData.Alert(1, RiskLevel.High), SampleData.Alert(2, RiskLevel.Critical)];
+        await _coordinator.UpdateAsync(alerts);
+        Assert.Equal(2, _popup.Count);
+
+        _minimum = RiskLevel.High;
+        _coordinator.ApplyMinimumLevel();
+        Assert.Equal(2, _popup.Count);
+
+        _minimum = RiskLevel.Critical;
+        _coordinator.ApplyMinimumLevel();
+        Assert.Equal(1, _popup.Count);
+
+        _minimum = RiskLevel.Information;
+        _coordinator.ApplyMinimumLevel();
+        await _coordinator.UpdateAsync(alerts);
+        Assert.Equal(1, _popup.Count);
+        Assert.Single(_hints);
+    }
+
+    [Fact]
+    public async Task Waehrend_des_Ladens_strenger_gestellt_kommt_nichts_Neues_ins_Popup()
+    {
+        var client = new FakeClient();
+        var popup = new PopupViewModel(client, new FixedTime());
+        var coordinator = new NotificationCoordinator(popup, () => _minimum);
+        await popup.AddAsync([SampleData.Alert(1, RiskLevel.Critical)]);
+        var answer = new TaskCompletionSource<PipeResponse>();
+        client.Answer = (_, _) => answer.Task;
+
+        // Die geänderte erste Warnung lädt ihr Ziel neu; währenddessen wird die Stufe geändert.
+        var update = coordinator.UpdateAsync(
+            [SampleData.Alert(1, RiskLevel.Critical, title: "neu"), SampleData.Alert(2, RiskLevel.High)]);
+        _minimum = RiskLevel.Critical;
+        coordinator.ApplyMinimumLevel();
+        answer.SetResult(SampleData.Details(SampleData.Alert(1, RiskLevel.Critical).Id));
+        await update;
+
+        Assert.Equal(1, popup.Count);
     }
 
     [Fact]

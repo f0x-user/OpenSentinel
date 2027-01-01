@@ -59,6 +59,13 @@ public partial class App : Application, IDisposable
 
         var notifications = new NotificationCoordinator(popup, () => settings.MinimumLevel);
         notifications.HintRequested += _tray.Show;
+        settings.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(SettingsViewModel.NotifyLevel))
+            {
+                notifications.ApplyMinimumLevel();
+            }
+        };
         // async void: Unerwartete Fehler landen so in der Meldung statt unbemerkt zu verschwinden.
         _viewModel.AlertsUpdated += async alerts => await notifications.UpdateAsync(alerts);
         _viewModel.PropertyChanged += (_, _) => _tray.Update(_viewModel.TrayState, _viewModel.ToolTip);

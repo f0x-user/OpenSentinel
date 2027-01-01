@@ -113,6 +113,51 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(_main.Alerts.HasUnreported);
     }
 
+    [Theory]
+    [InlineData(1, "offene kritische Warnungen: 1")]
+    [InlineData(2, "ab Hoch: 2")]
+    [InlineData(5, "ab Hoch: 2")]
+    public async Task Symbol_zeigt_nur_was_die_Meldestufe_meldet(int level, string toolTip)
+    {
+        await _main.RefreshAsync();
+        var changed = new List<string?>();
+        _main.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _main.Settings.NotifyLevel = level;
+
+        Assert.Equal(TrayState.Alert, _main.TrayState);
+        Assert.Contains(toolTip, _main.ToolTip, StringComparison.Ordinal);
+        Assert.Contains(nameof(MainViewModel.ToolTip), changed);
+    }
+
+    [Fact]
+    public async Task Auf_Nur_Kritisch_warnt_Hoch_allein_nicht()
+    {
+        var status = SampleData.Status() with { Alerts = [new(RiskLevel.High, 3, 3)] };
+        Answer(status);
+        await _main.RefreshAsync();
+        Assert.Equal(TrayState.Alert, _main.TrayState);
+
+        _main.Settings.NotifyLevel = 1;
+        Assert.Equal(TrayState.Ok, _main.TrayState);
+        Assert.Equal("Offen unter der Meldestufe: 3", _main.Overview.Unreported);
+
+        _main.Settings.NotifyLevel = 3;
+        Assert.Equal(TrayState.Alert, _main.TrayState);
+    }
+
+    [Fact]
+    public async Task Ohne_Verbindung_aendert_die_Meldestufe_das_Symbol_nicht()
+    {
+        await _main.RefreshAsync();
+        Fail(new ConnectionException(ConnectionFailure.Broken));
+        await _main.RefreshAsync();
+
+        _main.Settings.NotifyLevel = 1;
+
+        Assert.Equal(TrayState.NoMonitoring, _main.TrayState);
+    }
+
     [Fact]
     public async Task Ausgefallene_Quelle_heisst_eingeschraenkt()
     {

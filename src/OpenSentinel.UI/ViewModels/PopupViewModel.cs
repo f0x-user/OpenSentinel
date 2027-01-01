@@ -58,7 +58,7 @@ public sealed partial class PopupViewModel : ObservableObject
     public const int Capacity = 20;
 
     private readonly List<PopupItem> _items = [];
-    private readonly HashSet<Guid> _overflow = [];
+    private readonly Dictionary<Guid, RiskLevel> _overflow = [];
     private int _index;
 
     public PopupViewModel(ISentinelClient client, TimeProvider time, Localizer? text = null)
@@ -110,7 +110,7 @@ public sealed partial class PopupViewModel : ObservableObject
             .ToList();
         foreach (var dropped in sorted.Skip(Capacity))
         {
-            _overflow.Add(dropped.Alert.Summary.Id);
+            _overflow[dropped.Alert.Summary.Id] = dropped.Alert.Level;
         }
 
         _items.Clear();
@@ -128,7 +128,21 @@ public sealed partial class PopupViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(alerts);
         var byId = alerts.ToDictionary(alert => alert.Id);
         var current = Current;
-        _overflow.RemoveWhere(id => byId.TryGetValue(id, out var alert) && alert.AcknowledgedUtc is not null);
+        foreach (var id in _overflow.Keys.ToList())
+        {
+            if (byId.TryGetValue(id, out var alert))
+            {
+                if (alert.AcknowledgedUtc is null)
+                {
+                    _overflow[id] = alert.Level;
+                }
+                else
+                {
+                    _overflow.Remove(id);
+                }
+            }
+        }
+
         _items.RemoveAll(item => byId.TryGetValue(item.Alert.Summary.Id, out var alert) && alert.AcknowledgedUtc is not null);
         foreach (var item in _items)
         {
@@ -140,6 +154,19 @@ public sealed partial class PopupViewModel : ObservableObject
 
         Keep(current);
         await LoadTargetsAsync();
+    }
+
+    /// <summary>Nimmt Warnungen unter der Stufe heraus, ohne sie zu bestätigen; sie kommen nicht von selbst zurück.</summary>
+    public void RemoveBelow(RiskLevel minimum)
+    {
+        var current = Current;
+        foreach (var id in _overflow.Where(entry => entry.Value < minimum).Select(entry => entry.Key).ToList())
+        {
+            _overflow.Remove(id);
+        }
+
+        _items.RemoveAll(item => item.Alert.Level < minimum);
+        Keep(current);
     }
 
     /// <summary>Schließt das Popup; die Warnungen bleiben offen.</summary>

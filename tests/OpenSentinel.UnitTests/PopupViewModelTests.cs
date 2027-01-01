@@ -117,4 +117,38 @@ public class PopupViewModelTests
 
         Assert.EndsWith("Mietvertrag 2026.pdf", _popup.Current!.Target, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Strengere_Stufe_nimmt_heraus_ohne_zu_bestaetigen()
+    {
+        await _popup.AddAsync([High(1), SampleData.Alert(2, RiskLevel.Critical), High(3)]);
+        _popup.NextCommand.Execute(null);
+
+        _popup.RemoveBelow(RiskLevel.Critical);
+
+        Assert.Equal((1, RiskLevel.Critical), (_popup.Count, _popup.Current!.Alert.Level));
+        Assert.Equal(0, _client.Count<AcknowledgeRequest>());
+    }
+
+    [Fact]
+    public async Task Strengere_Stufe_zaehlt_auch_die_ueberzaehligen_nicht_mehr()
+    {
+        await _popup.AddAsync(Enumerable.Range(1, 23).Select(High));
+
+        _popup.RemoveBelow(RiskLevel.Critical);
+
+        Assert.Equal((false, ""), (_popup.HasItems, _popup.Overflow));
+    }
+
+    [Fact]
+    public async Task Ueberzaehlige_mit_gestiegener_Stufe_bleiben_gezaehlt()
+    {
+        await _popup.AddAsync(Enumerable.Range(1, 21).Select(High));
+
+        // Nummer 21 ist die älteste und steht nicht mehr in der Liste.
+        await _popup.UpdateAsync([SampleData.Alert(21, RiskLevel.Critical)]);
+        _popup.RemoveBelow(RiskLevel.Critical);
+
+        Assert.Equal("Weitere Warnungen: 1", _popup.Overflow);
+    }
 }

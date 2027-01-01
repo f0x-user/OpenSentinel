@@ -48,6 +48,7 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _alertsRevision;
     private DateTime? _lastUpdateUtc;
     private int _openSevere;
+    private IReadOnlyList<AlertCount> _alertCounts = [];
     private Func<(string Title, string Detail)> _statusText;
 
     [ObservableProperty]
@@ -152,8 +153,11 @@ public sealed partial class MainViewModel : ObservableObject
     public TimeSpan NextDelay { get; private set; } = PollInterval;
 
     public string ToolTip => TrayState == TrayState.Alert
-        ? Text.Format("Main.ToolTipAlerts", _openSevere)
+        ? Text.Format(TrayLevel == RiskLevel.Critical ? "Main.ToolTipCritical" : "Main.ToolTipAlerts", _openSevere)
         : Text.Format("Main.ToolTip", StatusTitle);
+
+    // Das Symbol warnt ab Hoch, aber nie vor etwas, das die Meldestufe nicht meldet.
+    private RiskLevel TrayLevel => Settings.MinimumLevel > RiskLevel.High ? Settings.MinimumLevel : RiskLevel.High;
 
     public void ShowAlert(Guid id)
     {
@@ -289,7 +293,13 @@ public sealed partial class MainViewModel : ObservableObject
         Overview.Update(status);
         Export.SetService(status.ServicePath);
         Settings.SetServiceStatus(status);
-        _openSevere = status.Alerts.Where(count => count.Level >= RiskLevel.High).Sum(count => count.Open);
+        _alertCounts = status.Alerts;
+        ShowTray();
+    }
+
+    private void ShowTray()
+    {
+        _openSevere = _alertCounts.Where(count => count.Level >= TrayLevel).Sum(count => count.Open);
         TrayState = Health == Health.Down ? TrayState.NoMonitoring : _openSevere > 0 ? TrayState.Alert : TrayState.Ok;
         OnPropertyChanged(nameof(ToolTip));
     }
@@ -315,7 +325,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ShowNotificationState() => Overview.NotificationsDisabled = Settings.NotificationsDisabled;
 
-    private void ShowNotifyLevel() => Overview.MinimumLevel = Alerts.MinimumLevel = Settings.MinimumLevel;
+    private void ShowNotifyLevel()
+    {
+        Overview.MinimumLevel = Alerts.MinimumLevel = Settings.MinimumLevel;
+        ShowTray();
+    }
 
     private void Fail(string titleKey, string detailKey)
     {
